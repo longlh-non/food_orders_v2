@@ -60,12 +60,8 @@ class ImagesApi {
     // who can already put any file there. Reads are small (1 MiB at most),
     // so reading synchronously is fine at this scale.
     try {
-      if (FileSystemEntity.typeSync(path, followLinks: false) !=
-          FileSystemEntityType.file) {
-        return _notFound();
-      }
+      if (!isServableImageFile(path)) return _notFound();
       final picture = File(path);
-      if (picture.lengthSync() > maxImageBytes) return _notFound();
       final bytes = picture.readAsBytesSync();
       if (bytes.length > maxImageBytes) return _notFound();
       return Response.ok(
@@ -79,6 +75,23 @@ class ImagesApi {
     } on FileSystemException {
       return _notFound();
     }
+  }
+}
+
+/// True when [path] is a regular file (not a folder, not a symbolic link,
+/// which is not followed) of at most [maxImageBytes]. A read error counts as
+/// false. The images route and the `STATIC_QR_IMAGE` check share this, so
+/// both agree on what "the picture exists" means. [path] must already be
+/// built from a name that passed [isValidImageName].
+bool isServableImageFile(String path) {
+  try {
+    if (FileSystemEntity.typeSync(path, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return false;
+    }
+    return File(path).lengthSync() <= maxImageBytes;
+  } on FileSystemException {
+    return false;
   }
 }
 

@@ -1,3 +1,8 @@
+import 'dart:io';
+
+import 'images_api.dart';
+import 'menu_image.dart';
+
 // Control characters (newline, tab, NUL, DEL, the C1 range and the Unicode
 // line and paragraph separators U+2028 and U+2029) are never allowed, so a
 // pasted newline can't break a report or a log line.
@@ -27,7 +32,8 @@ class ShopSettings {
       bankBin = _matching(env['BANK_BIN'], 6, 6, _digits),
       bankAccount = _matching(env['BANK_ACCOUNT'], 1, 19, _digits),
       bankAccountName = _text(env['BANK_ACCOUNT_NAME'], 100),
-      bankName = _text(env['BANK_NAME'], 100);
+      bankName = _text(env['BANK_NAME'], 100),
+      staticQrImage = _staticQrName(env['STATIC_QR_IMAGE']);
 
   /// Each field is the valid trimmed value, or null when unset or invalid.
   final String? shopName;
@@ -40,11 +46,33 @@ class ShopSettings {
   final String? bankAccountName;
   final String? bankName;
 
+  /// `STATIC_QR_IMAGE`: the picture file name when it is set and passes the
+  /// picture-name rule, otherwise null. Whether the file exists is a separate
+  /// question, see [staticQrEnabled]. Needs no `BANK_*` value.
+  final String? staticQrImage;
+
   /// All five `SHOP_*` values are valid.
   bool get reportEnabled => _missingShop.isEmpty;
 
   /// All four `BANK_*` values are valid.
   bool get transferEnabled => _missingBank.isEmpty;
+
+  /// The QR picture is usable right now: the name is valid **and** the file
+  /// is a regular file of at most 1 MiB in [imagesDir], by the same check the
+  /// images route uses. Looks at the disk on every call (cheap, read-only), so
+  /// copying the file in needs no restart. Never throws.
+  bool staticQrEnabled(Directory imagesDir) {
+    final name = staticQrImage;
+    if (name == null) return false;
+    return isServableImageFile(
+      '${imagesDir.path}${Platform.pathSeparator}$name',
+    );
+  }
+
+  /// The startup line for the static QR. Names only: neither the value nor
+  /// the folder path is printed.
+  String describeStaticQr(Directory imagesDir) =>
+      'static QR transfer: ${staticQrEnabled(imagesDir) ? 'enabled' : 'disabled (missing or invalid: STATIC_QR_IMAGE)'}';
 
   List<String> get _missingShop => [
     if (shopName == null) 'SHOP_NAME',
@@ -69,6 +97,11 @@ class ShopSettings {
   static String _state(List<String> missing) => missing.isEmpty
       ? 'enabled'
       : 'disabled (missing or invalid: ${missing.join(', ')})';
+
+  static String? _staticQrName(String? raw) {
+    final value = _matching(raw, 1, 80, null);
+    return (value != null && isValidImageName(value)) ? value : null;
+  }
 
   static String? _text(String? raw, int max) => _matching(raw, 1, max, null);
 

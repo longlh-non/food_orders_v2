@@ -109,6 +109,7 @@ void main() async {
               '$minStaffPasswordLength, printable ASCII)',
   );
   print(shopSettings.describe());
+  print(shopSettings.describeStaticQr(imagesDir));
   // The old single token is no longer used; say so instead of failing
   // silently. Only the name is printed, never a value.
   if ((Platform.environment['STAFF_TOKEN'] ?? '').isNotEmpty) {

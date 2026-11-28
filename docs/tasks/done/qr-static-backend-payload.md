@@ -3,6 +3,7 @@ executor: task-executor
 scopes: [backend]
 workKinds: [backend, quality-gate]
 blockedBy: [qr-static-api-contract]
+securityReview: required
 ---
 
 # Backend: the `STATIC_QR_IMAGE` setting (this card replaced the "QR payload function" idea; the slug is historical)
