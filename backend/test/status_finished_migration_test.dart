@@ -44,7 +44,7 @@ void main() {
 
     migrate(db);
 
-    expect(db.userVersion, 9);
+    expect(db.userVersion, 10);
     final after = db.select('SELECT * FROM orders ORDER BY rowid');
     expect(after.map((r) => r['id']), rows.map((r) => r.$1));
     expect(after.map((r) => r['status']), [
@@ -85,7 +85,7 @@ void main() {
       "VALUES ('b', 'x', 'delivered', '2026-11-01T10:00:00', '[]')",
     );
     migrate(db);
-    expect(db.userVersion, 9);
+    expect(db.userVersion, 10);
     expect(
       db
           .select('SELECT id, status FROM orders ORDER BY rowid')
@@ -121,9 +121,9 @@ void main() {
     );
   });
 
-  test('a fresh database ends at version 9', () {
+  test('a fresh database ends at version 10', () {
     final db = openDatabase(':memory:');
     addTearDown(db.close);
-    expect(db.userVersion, 9);
+    expect(db.userVersion, 10);
   });
 }

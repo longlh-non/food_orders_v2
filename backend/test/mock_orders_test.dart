@@ -92,7 +92,10 @@ void main() {
   test('mixes statuses and methods, and uses toppings', () {
     final rows = _build();
     expect(rows.map((r) => r['status']).toSet(), {'finished', 'cancelled'});
-    expect(rows.map((r) => r['paymentMethod']).toSet(), paymentMethods);
+    expect(rows.map((r) => r['paymentMethod']).toSet(), {
+      'cash',
+      'bank_transfer',
+    });
     final withTop = rows
         .expand((r) => r['items'] as List)
         .any((i) => (i as Map).containsKey('toppings'));

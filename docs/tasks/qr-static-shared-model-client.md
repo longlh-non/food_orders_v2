@@ -42,3 +42,7 @@ Screens (next cards). A new state class. Any QR drawing or download code.
 | Gates, no import-boundary break | `make analyze`, `make format-check`, `make boundaries` (gates) |
 | Parsing is strict and never trusts the field type or lets a bad name reach a URL | `security-reviewer` (review) |
 | Backend and app agree on the method, status and `staticQrImage` names | `code-reviewer` compares with `orders_api.dart` (review) |
+
+## Note from `qr-static-backend-schema-and-create` (2026-11-28)
+
+The security review asks the executor to confirm that the stream parser (`OrderApiClient.streamUpdates`) skips ONE order it cannot parse (an unknown status such as `paid`, or the unknown method `bank_transfer_static`) without dropping the whole stream or blanking the restaurant screen, as the list parser already does. Add a test for it. Until the apps know the new method, an order posted by hand with `bank_transfer_static` is invisible in the restaurant app but still counts toward the 10,000-order cap.

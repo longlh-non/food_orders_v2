@@ -38,12 +38,30 @@ class OrdersApi {
     StaffGate? staffGate,
     ShopSettings? shopSettings,
     DateTime Function()? now,
+    this._imagesDir,
+    this._bankTransferSuspended = bankTransferSuspendedForNewOrders,
   }) : _gate = staffGate ?? StaffGate(),
        _settings = shopSettings ?? ShopSettings({}),
        _now = now ?? DateTime.now;
 
   /// Bank details; bank transfer orders need [ShopSettings.transferEnabled].
   final ShopSettings _settings;
+
+  /// The folder `GET /images` serves, where the `STATIC_QR_IMAGE` file must
+  /// be. Without it the static QR counts as not set up (fail closed).
+  final Directory? _imagesDir;
+
+  /// Whether a new `bank_transfer` order is refused. [bankTransferSuspended]
+  /// in the constructor is the seam tests (and a future switch-on) use; the
+  /// server takes the default, [bankTransferSuspendedForNewOrders].
+  final bool _bankTransferSuspended;
+
+  /// The static QR is usable right now: valid name and the file present in
+  /// the images folder. Looked up on every call, so no restart is needed.
+  bool get _staticQrReady {
+    final dir = _imagesDir;
+    return dir != null && _settings.staticQrEnabled(dir);
+  }
 
   /// The server's own clock (never the client's).
   final DateTime Function() _now;
@@ -387,8 +405,18 @@ class OrdersApi {
       final problem = _orderProblem(body);
       if (problem != null) return Response.badRequest(body: problem);
       final method = body['paymentMethod'] ?? paymentCash;
-      if (method == paymentBankTransfer && !_settings.transferEnabled) {
-        return Response(503, body: 'Bank transfer is not set up');
+      // After the 400 checks: first the suspension (old transfer only), then
+      // the "not set up" answers. Fixed texts; nothing from the request.
+      if (method == paymentBankTransfer) {
+        if (_bankTransferSuspended) {
+          return Response(503, body: 'Bank transfer is suspended');
+        }
+        if (!_settings.transferEnabled) {
+          return Response(503, body: 'Bank transfer is not set up');
+        }
+      }
+      if (method == paymentBankTransferStatic && !_staticQrReady) {
+        return Response(503, body: 'Static QR transfer is not set up');
       }
       if (_findOrder(body['id'] as String) != null) {
         return Response(409, body: 'An order with this id already exists');
@@ -399,6 +427,7 @@ class OrdersApi {
       }
       // Always `?` placeholders: request data is never pasted into SQL text.
       // The server sets the deadline from its own clock; a client can't.
+      // The no-amount transfer has no deadline: `paymentDueAt` stays null.
       final dueAt = method == paymentBankTransfer ? _deadline() : null;
       _db.execute(
         'INSERT INTO orders (id, customer_name, status, placed_at, items_json, '
@@ -463,6 +492,14 @@ class OrdersApi {
           body: isTransfer
               ? 'Use the payment routes'
               : "A cancelled order can't be changed",
+        );
+      }
+      // `paid` is not reachable yet for any method: the rules for the static
+      // transfer arrive with the transitions task.
+      if (status == statusPaid) {
+        return Response(
+          409,
+          body: "That status doesn't fit this payment method",
         );
       }
       // `awaiting_payment` is reached by a bank transfer order only through
@@ -564,6 +601,9 @@ class OrdersApi {
           'accountNumber': s.bankAccount,
           'accountName': s.bankAccountName,
         },
+        // The picture's file name, only while it is set up (file checked now).
+        // Independent of the BANK_* values.
+        if (_staticQrReady) 'staticQrImage': s.staticQrImage,
       });
     });
 
@@ -749,14 +789,19 @@ Future<Map<String, dynamic>?> _readJsonObject(Request req) async {
 /// Valid order status names. `backend/` can't import the Flutter code, so
 /// this is a copy of `OrderStatus` in lib/shared/models/order.dart — keep
 /// the two lists in sync. (`ready` and `delivered` no longer exist: schema
-/// step 9 turned them into `preparing` and `finished`. `paid` comes with the
-/// static QR work.)
+/// step 9 turned them into `preparing` and `finished`.)
 const orderStatuses = {
   statusAwaitingPayment,
   'preparing',
+  statusPaid,
   statusFinished,
   statusCancelled,
 };
+
+/// The status of a no-amount transfer order that staff have confirmed. Never
+/// accepted by POST; PATCH rules for it come with the transitions task. Keep
+/// in sync by hand with `OrderStatus` in lib/shared/models/order.dart.
+const statusPaid = 'paid';
 
 /// The status of a served order; the Excel reports count only these.
 const statusFinished = 'finished';
@@ -771,7 +816,18 @@ const statusCancelled = 'cancelled';
 /// Valid `paymentMethod` values.
 const paymentCash = 'cash';
 const paymentBankTransfer = 'bank_transfer';
-const paymentMethods = {paymentCash, paymentBankTransfer};
+const paymentBankTransferStatic = 'bank_transfer_static';
+const paymentMethods = {
+  paymentCash,
+  paymentBankTransfer,
+  paymentBankTransferStatic,
+};
+
+/// The one switch for the owner's decision of 2026-11-26: while true, a new
+/// order with `paymentMethod: bank_transfer` is refused (503 "Bank transfer is
+/// suspended"). Orders already stored keep working through their routes.
+/// Flip it (and the cart constant in the app) to offer the old flow again.
+const bankTransferSuspendedForNewOrders = true;
 
 /// How long a new (or renewed) bank transfer order may wait for payment.
 const paymentWindow = Duration(minutes: 5);
@@ -823,8 +879,8 @@ const maxPrice = 1000000;
 /// Checks that [order] has exactly the shape of `Order.toJson()` (plus the
 /// optional `paymentMethod`) and obeys the limits above: id, name, status,
 /// payment method, `placedAt`, line count, quantity and prices. Also that the
-/// method and status agree (`cash` needs `preparing`; `bank_transfer` needs
-/// `awaiting_payment` and a total above 0).
+/// method and status agree (`cash` needs `preparing`; `bank_transfer` and
+/// `bank_transfer_static` need `awaiting_payment` and a total above 0).
 /// Returns a short message naming the first problem, or null if valid.
 /// Messages are fixed strings — request data is never echoed back.
 String? _orderProblem(Map<String, dynamic> order) {
@@ -851,7 +907,7 @@ String? _orderProblem(Map<String, dynamic> order) {
       ? order['paymentMethod']
       : paymentCash;
   if (method is! String || !paymentMethods.contains(method)) {
-    return 'paymentMethod must be cash or bank_transfer';
+    return 'paymentMethod must be cash, bank_transfer or bank_transfer_static';
   }
   final placedAt = order['placedAt'];
   if (placedAt is! String ||
@@ -902,6 +958,14 @@ String? _orderProblem(Map<String, dynamic> order) {
     }
     if (_orderTotal(items) <= 0) {
       return 'a bank_transfer order must have a total above 0';
+    }
+  }
+  if (method == paymentBankTransferStatic) {
+    if (status != statusAwaitingPayment) {
+      return 'a bank_transfer_static order must have status awaiting_payment';
+    }
+    if (_orderTotal(items) <= 0) {
+      return 'a bank_transfer_static order must have a total above 0';
     }
   }
   return null;

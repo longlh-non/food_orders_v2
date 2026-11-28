@@ -33,7 +33,9 @@ Database openDatabase(String path) {
 /// 3 categories, toppings and the real menu; 4 the `nibble` category;
 /// 5 `image` column; 6 `available` column; 7 payment columns on `orders`;
 /// 8 `pending`/`accepted` orders become `preparing`;
-/// 9 `delivered` orders become `finished`, `ready` orders become `preparing`.
+/// 9 `delivered` orders become `finished`, `ready` orders become `preparing`;
+/// 10 `orders` is rebuilt so `payment_method` also accepts
+/// `bank_transfer_static`.
 void migrate(Database db) {
   // Step 1: the `orders` table (id, customer name, status, placement time, and
   // the items as one JSON string).
@@ -307,6 +309,49 @@ void migrate(Database db) {
         "UPDATE orders SET status = 'preparing' WHERE status = 'ready'",
       );
       db.userVersion = 9;
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  // Step 10: `payment_method` also accepts `bank_transfer_static` (the
+  // no-amount QR image). SQLite can't change a CHECK on an existing column,
+  // so `orders` is rebuilt the documented way, like step 4: new table, copy
+  // every row in rowid order with every column (including `payment_method`
+  // and `payment_due_at`), drop, rename. `GET /orders` sorts by rowid, so
+  // keeping the order keeps "newest inserted first". `orders` has no other
+  // index, trigger or view besides the one SQLite makes for the PRIMARY KEY,
+  // which the new table gets again by itself. `status` still has no CHECK.
+  // Can't be undone: make a dated backup first.
+  if (db.userVersion < 10) {
+    db.execute('BEGIN');
+    try {
+      db.execute('''
+        CREATE TABLE orders_new (
+          id             TEXT PRIMARY KEY,
+          customer_name  TEXT NOT NULL,
+          status         TEXT NOT NULL,
+          placed_at      TEXT NOT NULL,
+          items_json     TEXT NOT NULL,
+          payment_method TEXT
+                         CHECK (payment_method IS NULL
+                                OR payment_method IN
+                                   ('cash', 'bank_transfer', 'bank_transfer_static')),
+          payment_due_at TEXT
+        )
+      ''');
+      db.execute(
+        'INSERT INTO orders_new '
+        '(id, customer_name, status, placed_at, items_json, payment_method, '
+        'payment_due_at) '
+        'SELECT id, customer_name, status, placed_at, items_json, '
+        'payment_method, payment_due_at FROM orders ORDER BY rowid',
+      );
+      db.execute('DROP TABLE orders');
+      db.execute('ALTER TABLE orders_new RENAME TO orders');
+      db.userVersion = 10;
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');

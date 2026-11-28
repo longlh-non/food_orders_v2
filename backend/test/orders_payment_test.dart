@@ -51,6 +51,8 @@ void main() {
       db,
       shopSettings: ShopSettings(env),
       now: () => clock,
+      // These tests exercise the old transfer flow, so the suspension is off.
+      bankTransferSuspended: false,
       staffGate: StaffGate(id: _staffId, password: _staffPassword),
     );
   }
@@ -118,6 +120,7 @@ void main() {
         db,
         shopSettings: ShopSettings(_bankEnv),
         now: () => DateTime.utc(2026, 11, 19, 8, 0, 0, 123, 456),
+        bankTransferSuspended: false,
       );
       addTearDown(micro.close);
       final r = await micro.handler(
@@ -135,6 +138,7 @@ void main() {
         db,
         shopSettings: ShopSettings(_bankEnv),
         now: () => DateTime.utc(2030, 1, 1, 0, 0),
+        bankTransferSuspended: false,
       );
       addTearDown(late.close);
       final r = await late.handler(
@@ -258,7 +262,7 @@ void main() {
     test(
       'a default OrdersApi (no settings) treats transfer as not set up',
       () async {
-        final plain = OrdersApi(db);
+        final plain = OrdersApi(db, bankTransferSuspended: false);
         addTearDown(plain.close);
         final r = await plain.handler(
           Request(
@@ -471,12 +475,12 @@ void main() {
   });
 
   group('migration', () {
-    test('a fresh database reaches version 9', () {
-      expect(db.userVersion, 9);
+    test('a fresh database reaches version 10', () {
+      expect(db.userVersion, 10);
     });
 
     test(
-      'version 6 -> 9 keeps every row; pending/accepted/delivered change',
+      'version 6 -> 10 keeps every row; pending/accepted/delivered change',
       () {
         final v6 = openDatabase(':memory:');
         addTearDown(v6.close);
@@ -502,7 +506,7 @@ void main() {
 
         migrate(v6);
 
-        expect(v6.userVersion, 9);
+        expect(v6.userVersion, 10);
         final rows = v6.select(
           'SELECT id, status, payment_method, payment_due_at FROM orders ORDER BY rowid',
         );

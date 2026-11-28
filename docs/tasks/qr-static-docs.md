@@ -50,3 +50,7 @@ None. Re-read each command in the new text against the files it names.
 | No real env value, secret or personal value appears in the text (only the placeholder image name) | `code-reviewer` (review) |
 | `make check` green | `make check` exit 0 (gate) |
 | The owner can follow the runbook section on their machine and the server | owner acceptance, "unverified" until done |
+
+## Note from `qr-static-backend-schema-and-create` (2026-11-28)
+
+`GET /payment-info` now returns the QR image's file name to every visitor, and the same name is served publicly by `GET /images/{file}`. The runbook must tell the owner to pick a **neutral** file name (for example `thanh-toan.png`), never one that contains an account number, a name or a bank detail. It must also repeat that steps 9 and 10 (and 11 and 12 when they ship) run together on the first start and cannot be undone: dated backup first, and test the migration on a copy of the real `orders.db`.

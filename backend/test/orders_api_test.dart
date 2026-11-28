@@ -773,11 +773,11 @@ void main() {
 
     // Was 1, then 2 (menu_items), 3 (categories and toppings), 4 (the
     // nibble category), 5 (menu pictures), 6 (sold out), 7 and 8 (payment), now 9 (finished).
-    test('a fresh file gets user_version 9', () {
+    test('a fresh file gets user_version 10', () {
       final fileDb = openDatabase(dbPath);
       addTearDown(fileDb.close);
 
-      expect(fileDb.userVersion, 9);
+      expect(fileDb.userVersion, 10);
     });
 
     test('reopening does not re-run the migration or lose data', () async {
@@ -789,7 +789,7 @@ void main() {
 
       final reopenedDb = openDatabase(dbPath);
       addTearDown(reopenedDb.close);
-      expect(reopenedDb.userVersion, 9);
+      expect(reopenedDb.userVersion, 10);
       expect(reopenedDb.select('SELECT id FROM orders').length, 1);
     });
 

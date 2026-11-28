@@ -59,6 +59,7 @@ void main() async {
     db,
     staffGate: staffGate,
     shopSettings: shopSettings,
+    imagesDir: imagesDir,
   )..startExpirySweep();
   final apis = Cascade()
       .add(MenuApi(db, staffGate: staffGate).handler)

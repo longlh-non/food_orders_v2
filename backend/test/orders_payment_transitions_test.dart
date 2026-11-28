@@ -51,6 +51,8 @@ void main() {
       db,
       shopSettings: ShopSettings(env),
       now: () => clock,
+      // These tests exercise the old transfer flow, so the suspension is off.
+      bankTransferSuspended: false,
       staffGate: gate ?? StaffGate(id: _staffId, password: _staffPassword),
     );
   }
