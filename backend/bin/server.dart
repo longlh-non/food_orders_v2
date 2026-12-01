@@ -8,7 +8,9 @@ import 'package:food_orders_backend/menu_api.dart';
 import 'package:food_orders_backend/no_sniff.dart';
 import 'package:food_orders_backend/orders_api.dart';
 import 'package:food_orders_backend/shop_settings.dart';
+import 'package:food_orders_backend/staff_api.dart';
 import 'package:food_orders_backend/staff_gate.dart';
+import 'package:food_orders_backend/staff_sessions.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as io;
 
@@ -39,9 +41,15 @@ void main() async {
 
   // The shared staff ID and password for staff-only routes. Unset or invalid
   // means those routes answer 403. Never print the values, not even lengths.
+  // The login sessions use the same ID and password as their HMAC key; every
+  // stored session is deleted right here at startup (staff log in again).
+  final staffId = Platform.environment['STAFF_ID'];
+  final staffPassword = Platform.environment['STAFF_PASSWORD'];
+  final staffSessions = StaffSessions(db, id: staffId, password: staffPassword);
   final staffGate = StaffGate(
-    id: Platform.environment['STAFF_ID'],
-    password: Platform.environment['STAFF_PASSWORD'],
+    id: staffId,
+    password: staffPassword,
+    sessions: staffSessions,
   );
 
   // Shop and bank details (reports, bank transfer orders).
@@ -61,7 +69,9 @@ void main() async {
     shopSettings: shopSettings,
     imagesDir: imagesDir,
   )..startExpirySweep();
+  // The staff login routes come first and have no CORS middleware.
   final apis = Cascade()
+      .add(StaffApi(staffGate, staffSessions).handler)
       .add(MenuApi(db, staffGate: staffGate).handler)
       .add(ImagesApi(imagesDir).handler)
       .add(ordersApi.handler)
@@ -108,6 +118,11 @@ void main() async {
         : 'staff routes: disabled (STAFF_ID / STAFF_PASSWORD unset or invalid: '
               'ID 1-$maxStaffIdLength characters, password at least '
               '$minStaffPasswordLength, printable ASCII)',
+  );
+  print(
+    staffGate.enabled && staffSessions.enabled
+        ? 'staff login: enabled (all sessions cleared at startup)'
+        : 'staff login: disabled',
   );
   print(shopSettings.describe());
   print(shopSettings.describeStaticQr(imagesDir));

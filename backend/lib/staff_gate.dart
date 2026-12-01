@@ -2,9 +2,15 @@ import 'dart:convert';
 
 import 'package:shelf/shelf.dart';
 
+import 'staff_sessions.dart';
+
 /// The headers a staff request carries the shared staff ID and password in.
 const staffIdHeader = 'x-staff-id';
 const staffPasswordHeader = 'x-staff-password';
+
+/// The header a staff session token is sent in (never `Authorization`: the
+/// proxy strips it).
+const staffSessionHeader = 'x-staff-session';
 
 /// Longest staff ID accepted.
 const maxStaffIdLength = 64;
@@ -45,14 +51,24 @@ class StaffGate {
   /// [id] and [password] normally come from `STAFF_ID` and `STAFF_PASSWORD`.
   /// A value that is missing or breaks the rules is dropped, which leaves the
   /// gate disabled. [now] is the clock for the lockout; tests inject one.
-  StaffGate({String? id, String? password, DateTime Function()? now})
-    : _id = _usableId(id?.trim()),
-      _password = _usablePassword(password?.trim()),
-      _now = now ?? DateTime.now;
+  ///
+  /// [sessions] are the staff login sessions the five session-accepting
+  /// routes also take (see [check]); without them a request carrying
+  /// `X-Staff-Session` is always refused.
+  StaffGate({
+    String? id,
+    String? password,
+    DateTime Function()? now,
+    this._sessions,
+  }) : _id = usableId(id?.trim()),
+       _password = usablePassword(password?.trim()),
+       _now = now ?? DateTime.now;
+
+  final StaffSessions? _sessions;
 
   /// [id] if it is 1 to [maxStaffIdLength] printable ASCII characters, else
   /// null.
-  static String? _usableId(String? id) =>
+  static String? usableId(String? id) =>
       (id != null &&
           id.isNotEmpty &&
           id.length <= maxStaffIdLength &&
@@ -62,7 +78,7 @@ class StaffGate {
 
   /// [password] if it is at least [minStaffPasswordLength] printable ASCII
   /// characters, else null.
-  static String? _usablePassword(String? password) =>
+  static String? usablePassword(String? password) =>
       (password != null &&
           password.length >= minStaffPasswordLength &&
           _printableAscii.hasMatch(password))
@@ -88,37 +104,84 @@ class StaffGate {
   /// nothing about the ID or password.
   bool get enabled => _id != null && _password != null;
 
-  /// Null when [req] may go on; otherwise the 403, 429 or 401 response.
+  /// The staff check for the five routes that also take a session (menu
+  /// price and sold-out, adding a menu item, confirm payment, staff switch to
+  /// cash, order status change). Null when [req] may go on; otherwise the
+  /// 403, 429 or 401 response. Same as [checkRequest] without the session id.
+  ///
+  /// **If `X-Staff-Session` is present it alone is judged** and the password
+  /// headers are ignored: valid goes on (even during a lock), anything else is
+  /// the fixed 401, never counted toward the lock and never refused by it.
+  /// Disabled staff routes are still 403. Without the header it is exactly
+  /// [checkPassword].
+  Response? check(Request req) => checkRequest(req).denied;
+
+  /// Like [check], and also tells which session let the request through
+  /// (`sessionId` is null when the password headers did).
+  ({Response? denied, String? sessionId}) checkRequest(Request req) {
+    if (!req.headers.containsKey(staffSessionHeader)) {
+      return (denied: checkPassword(req), sessionId: null);
+    }
+    if (!enabled) return (denied: _disabled(), sessionId: null);
+    final session = _sessions?.validate(req.headers[staffSessionHeader]);
+    if (session == null) {
+      return (
+        denied: staffError(401, 'Missing, unknown or expired staff session'),
+        sessionId: null,
+      );
+    }
+    return (denied: null, sessionId: session.id);
+  }
+
+  /// The password-header check, for routes that never take a session (the
+  /// month export). **Ignores `X-Staff-Session` completely**: a session alone
+  /// is 401, and a junk session header gives no exemption from the lock.
   ///
   /// Bodies are fixed text, so neither the configured nor the sent values can
   /// ever appear in a response. No `WWW-Authenticate` header, so browsers
   /// never pop up their own login box.
-  Response? check(Request req) {
-    final id = _id;
-    final password = _password;
-    if (id == null || password == null) {
-      return _error(403, 'Staff routes are disabled on this server');
-    }
+  Response? checkPassword(Request req) {
+    final blocked = refusedWhileDisabledOrLocked();
+    if (blocked != null) return blocked;
+    return checkPair(
+      req.headers[staffIdHeader] ?? '',
+      req.headers[staffPasswordHeader] ?? '',
+    );
+  }
 
+  Response _disabled() =>
+      staffError(403, 'Staff routes are disabled on this server');
+
+  /// The 403 (staff routes disabled) or 429 (locked) response, or null. Used
+  /// by every password-based check and by the login, before any body is read.
+  Response? refusedWhileDisabledOrLocked() {
+    if (!enabled) return _disabled();
     final now = _now();
     final lockedUntil = _lockedUntil;
     if (lockedUntil != null && now.isBefore(lockedUntil)) {
       final seconds = (lockedUntil.difference(now).inMilliseconds / 1000)
           .ceil();
-      return _error(
+      return staffError(
         429,
         'Too many wrong attempts; try again later',
         headers: {'retry-after': '$seconds'},
       );
     }
+    return null;
+  }
 
-    // Compare both halves every time (no short-circuit), so the time taken
-    // doesn't tell which half was right.
-    final idMatches = constantTimeEquals(req.headers[staffIdHeader] ?? '', id);
-    final passwordMatches = constantTimeEquals(
-      req.headers[staffPasswordHeader] ?? '',
-      password,
-    );
+  /// Compares [id] and [password] with the configured pair (both halves
+  /// always, in constant time). Null when right; otherwise counts a wrong
+  /// attempt toward the one lock (this is the single counter, shared by the
+  /// password headers and `POST /staff/login`) and returns the fixed 401. Call
+  /// [refusedWhileDisabledOrLocked] first.
+  Response? checkPair(String id, String password) {
+    final expectedId = _id;
+    final expectedPassword = _password;
+    if (expectedId == null || expectedPassword == null) return _disabled();
+    final now = _now();
+    final idMatches = constantTimeEquals(id, expectedId);
+    final passwordMatches = constantTimeEquals(password, expectedPassword);
     if (idMatches & passwordMatches) return null;
 
     _failures
@@ -128,18 +191,21 @@ class StaffGate {
       _lockedUntil = now.add(lockoutWindow);
       _failures.clear();
     }
-    return _error(401, 'Missing or wrong staff ID or password');
+    return staffError(401, 'Missing or wrong staff ID or password');
   }
 }
 
 /// A JSON `{"error": message}` reply with a fixed [message], plus any extra
-/// [headers] (the 429 adds `retry-after`).
-Response _error(int status, String message, {Map<String, String>? headers}) =>
-    Response(
-      status,
-      body: jsonEncode({'error': message}),
-      headers: {'content-type': 'application/json', ...?headers},
-    );
+/// [headers] (the 429 adds `retry-after`). Shared by the staff routes.
+Response staffError(
+  int status,
+  String message, {
+  Map<String, String>? headers,
+}) => Response(
+  status,
+  body: jsonEncode({'error': message}),
+  headers: {'content-type': 'application/json', ...?headers},
+);
 
 /// Compares [sent] with [expected] in a time that depends only on the
 /// length of [sent], so response timing doesn't reveal how many leading

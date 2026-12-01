@@ -267,7 +267,8 @@ class OrdersApi {
     // with a fixed message. 200 = the file. Reads only; the file holds
     // customer names, so it is never cached and its content never logged.
     router.get('/orders/export', (Request req) {
-      final denied = _gate.check(req);
+      // Password headers only: a session is never enough here.
+      final denied = _gate.checkPassword(req);
       if (denied != null) return denied;
 
       final String? month;

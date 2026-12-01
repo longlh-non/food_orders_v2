@@ -35,7 +35,8 @@ Database openDatabase(String path) {
 /// 8 `pending`/`accepted` orders become `preparing`;
 /// 9 `delivered` orders become `finished`, `ready` orders become `preparing`;
 /// 10 `orders` is rebuilt so `payment_method` also accepts
-/// `bank_transfer_static`.
+/// `bank_transfer_static`;
+/// 11 the `staff_sessions` table (token hashes only).
 void migrate(Database db) {
   // Step 1: the `orders` table (id, customer name, status, placement time, and
   // the items as one JSON string).
@@ -352,6 +353,28 @@ void migrate(Database db) {
       db.execute('DROP TABLE orders');
       db.execute('ALTER TABLE orders_new RENAME TO orders');
       db.userVersion = 10;
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  // Step 11: the staff login sessions. Only a keyed hash of each token is
+  // stored (never the token); see `staff_sessions.dart`. Nothing else changes.
+  if (db.userVersion < 11) {
+    db.execute('BEGIN');
+    try {
+      db.execute('''
+        CREATE TABLE staff_sessions (
+          id           TEXT PRIMARY KEY,
+          token_hash   TEXT NOT NULL UNIQUE,
+          created_at   TEXT NOT NULL,
+          expires_at   TEXT NOT NULL,
+          device_label TEXT
+        )
+      ''');
+      db.userVersion = 11;
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');
