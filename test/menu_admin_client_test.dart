@@ -68,7 +68,7 @@ void main() {
 
       final item = await api.updateItem(
         'tra-da',
-        credentials: creds,
+        staffHeaders: creds.headers,
         available: false,
       );
 
@@ -90,13 +90,13 @@ void main() {
   test('price only, and both fields together', () async {
     final api = answering(() async => json(itemJson(price: 5000)));
 
-    await api.updateItem('tra-da', credentials: creds, price: 5000);
+    await api.updateItem('tra-da', staffHeaders: creds.headers, price: 5000);
     expect(jsonDecode(sent.single.body), {'price': 5000});
 
     final both = answering(() async => json(itemJson()));
     await both.updateItem(
       'tra-da',
-      credentials: creds,
+      staffHeaders: creds.headers,
       price: 5000,
       available: true,
     );
@@ -105,7 +105,11 @@ void main() {
 
   test('the id is encoded into one path segment', () async {
     final api = answering(() async => json(itemJson()));
-    await api.updateItem('../orders?x=1', credentials: creds, available: true);
+    await api.updateItem(
+      '../orders?x=1',
+      staffHeaders: creds.headers,
+      available: true,
+    );
     expect(sent.single.url.pathSegments, ['api', 'menu', '../orders?x=1']);
     expect(sent.single.url.hasQuery, isFalse);
   });
@@ -114,7 +118,7 @@ void main() {
     test('id "$bad": throws without sending anything', () async {
       final api = answering(() async => json(itemJson()));
       expect(
-        () => api.updateItem(bad, credentials: creds, available: true),
+        () => api.updateItem(bad, staffHeaders: creds.headers, available: true),
         throwsArgumentError,
       );
       expect(sent, isEmpty);
@@ -124,7 +128,7 @@ void main() {
   test('no fields: throws without sending anything', () async {
     final api = answering(() async => json(itemJson()));
     expect(
-      () => api.updateItem('tra-da', credentials: creds),
+      () => api.updateItem('tra-da', staffHeaders: creds.headers),
       throwsArgumentError,
     );
     expect(sent, isEmpty);
@@ -143,7 +147,7 @@ void main() {
         () async => http.Response('server text $token', status),
       );
       await expectFailure(
-        api.updateItem('tra-da', credentials: creds, price: 1000),
+        api.updateItem('tra-da', staffHeaders: creds.headers, price: 1000),
         failure,
         status: status,
       );
@@ -153,7 +157,7 @@ void main() {
   test('no answer -> other, no status', () async {
     final api = answering(() async => throw http.ClientException('refused'));
     await expectFailure(
-      api.updateItem('tra-da', credentials: creds, price: 1000),
+      api.updateItem('tra-da', staffHeaders: creds.headers, price: 1000),
       MenuAdminFailure.other,
     );
   });
@@ -167,7 +171,7 @@ void main() {
     test('a 200 with $label -> other', () async {
       final api = answering(() async => body);
       await expectFailure(
-        api.updateItem('tra-da', credentials: creds, price: 1000),
+        api.updateItem('tra-da', staffHeaders: creds.headers, price: 1000),
         MenuAdminFailure.other,
         status: 200,
       );
@@ -179,7 +183,7 @@ void main() {
       () async => http.Response('locked', 429, headers: {'retry-after': '42'}),
     );
     try {
-      await api.updateItem('tra-da', credentials: creds, price: 1000);
+      await api.updateItem('tra-da', staffHeaders: creds.headers, price: 1000);
       fail('should throw');
     } on MenuAdminException catch (e) {
       expect(e.failure, MenuAdminFailure.tooManyTries);
@@ -187,27 +191,16 @@ void main() {
     }
     final noHeader = answering(() async => http.Response('locked', 429));
     try {
-      await noHeader.updateItem('tra-da', credentials: creds, price: 1000);
+      await noHeader.updateItem(
+        'tra-da',
+        staffHeaders: creds.headers,
+        price: 1000,
+      );
       fail('should throw');
     } on MenuAdminException catch (e) {
       expect(e.failure, MenuAdminFailure.tooManyTries);
       expect(e.retryAfterSeconds, isNull);
     }
-  });
-
-  test('non-ASCII or empty credentials are refused without sending', () {
-    final api = answering(() async => json(itemJson()));
-    for (final bad in [
-      const StaffCredentials(id: 'nhân-viên', password: token),
-      const StaffCredentials(id: staffId, password: 'mật-khẩu-dài'),
-      const StaffCredentials(id: '', password: token),
-    ]) {
-      expect(
-        () => api.updateItem('tra-da', credentials: bad, price: 1000),
-        throwsArgumentError,
-      );
-    }
-    expect(sent, isEmpty);
   });
 
   test('StaffCredentials never shows its values', () {
@@ -231,7 +224,7 @@ void main() {
 
     test('sends POST /api/menu with exactly the draft keys', () async {
       final api = answering(() async => json(created(), 201));
-      final item = await api.addItem(draft, credentials: creds);
+      final item = await api.addItem(draft, staffHeaders: creds.headers);
       final request = sent.single;
       expect(request.method, 'POST');
       expect(request.url.toString(), '/api/menu');
@@ -258,7 +251,7 @@ void main() {
           category: MenuCategory.drink,
           image: 'a.webp',
         ),
-        credentials: creds,
+        staffHeaders: creds.headers,
       );
       expect(jsonDecode(sent.single.body)['image'], 'a.webp');
     });
@@ -280,7 +273,7 @@ void main() {
           () async => http.Response('server text $token', status),
         );
         await expectFailure(
-          api.addItem(draft, credentials: creds),
+          api.addItem(draft, staffHeaders: creds.headers),
           failure,
           status: status,
         );
@@ -292,7 +285,7 @@ void main() {
         () async => http.Response('x', 429, headers: {'retry-after': '30'}),
       );
       try {
-        await api.addItem(draft, credentials: creds);
+        await api.addItem(draft, staffHeaders: creds.headers);
         fail('should throw');
       } on MenuAdminException catch (e) {
         expect(e.retryAfterSeconds, 30);
@@ -302,7 +295,7 @@ void main() {
     test('no answer -> other', () async {
       final api = answering(() async => throw http.ClientException('x'));
       await expectFailure(
-        api.addItem(draft, credentials: creds),
+        api.addItem(draft, staffHeaders: creds.headers),
         MenuAdminFailure.other,
       );
     });
@@ -315,22 +308,11 @@ void main() {
       test('a 201 with $label -> other', () async {
         final api = answering(() async => body);
         await expectFailure(
-          api.addItem(draft, credentials: creds),
+          api.addItem(draft, staffHeaders: creds.headers),
           MenuAdminFailure.other,
           status: 201,
         );
       });
     }
-
-    test('unsendable credentials: ArgumentError, nothing sent', () {
-      final api = answering(() async => json(created(), 201));
-      for (final bad in [
-        const StaffCredentials(id: 'nhân-viên', password: token),
-        const StaffCredentials(id: staffId, password: ''),
-      ]) {
-        expect(() => api.addItem(draft, credentials: bad), throwsArgumentError);
-      }
-      expect(sent, isEmpty);
-    });
   });
 }

@@ -188,6 +188,19 @@ void main() {
     expect(patches, isEmpty);
   });
 
+  test('unsendable credentials: nothing is sent, error is other', () async {
+    StaffCredentialsHolder.instance.value = const StaffCredentials(
+      id: 'nhân-viên',
+      password: password,
+    );
+    final state = build();
+    addTearDown(state.dispose);
+    await state.load();
+    expect(await state.setPrice('a', 5000), MenuSaveResult.failed);
+    expect(state.saveError, MenuSaveError.other);
+    expect(patches, isEmpty);
+  });
+
   test('403 says editing is disabled', () async {
     onPatch = (_) async => http.Response('x', 403);
     final state = build();
@@ -352,6 +365,18 @@ void main() {
       final state = buildAdd();
       addTearDown(state.dispose);
       expect(await state.addItem(draft), MenuSaveResult.needsCredentials);
+      expect(posts, isEmpty);
+    });
+
+    test('unsendable credentials: nothing is sent, error is other', () async {
+      StaffCredentialsHolder.instance.value = const StaffCredentials(
+        id: 'nhân-viên',
+        password: password,
+      );
+      final state = buildAdd();
+      addTearDown(state.dispose);
+      expect(await state.addItem(draft), MenuSaveResult.failed);
+      expect(state.saveError, MenuSaveError.other);
       expect(posts, isEmpty);
     });
 

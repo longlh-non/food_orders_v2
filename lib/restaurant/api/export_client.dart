@@ -58,7 +58,12 @@ final _month = RegExp(r'^\d{4}-(0[1-9]|1[0-2])$');
 /// Restaurant-only, like the menu admin client. The staff ID and password
 /// are passed to each call and sent only in the `X-Staff-Id` and
 /// `X-Staff-Password` headers (never in the URL, which servers log); they
-/// are never stored here.
+/// are never stored here. **A `StaffSessionController` session is never
+/// enough for this route** (the server always needs the password headers
+/// for the export, since the CSV holds customer names), so the dialog asks
+/// for the staff ID and password every time, even while signed in; a 401
+/// here means a wrong password for this one call and must not end a
+/// session the staff happen to be signed in with elsewhere.
 class ExportClient {
   ExportClient({http.Client? client}) : _client = client ?? http.Client();
 

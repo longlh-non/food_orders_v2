@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../shared/models/menu_item.dart';
-import '../state/staff_credentials.dart';
+import '../state/staff_credentials.dart' show retryAfterSeconds;
 
 /// Why a staff menu edit failed. UI code shows its own short text for each;
 /// [MenuAdminException.message] is for developers only.
@@ -96,9 +96,11 @@ class NewMenuItem {
 /// `POST /api/menu`.
 ///
 /// Restaurant-only on purpose (it isn't in `lib/shared/`): customers never
-/// carry staff code. The staff ID and password are passed to each call, sent
-/// only in the `X-Staff-Id` and `X-Staff-Password` headers, and never
-/// stored, printed or put in an error.
+/// carry staff code. [staffHeaders] (the `X-Staff-Id`/`X-Staff-Password`
+/// pair, or `X-Staff-Session` once a session exists) are sent as request
+/// headers only, and never stored, printed or put in an error here; building
+/// them, and deciding whether credentials are usable, is the caller's job
+/// (see `StaffCredentials.isSendable`).
 class MenuAdminClient {
   MenuAdminClient({http.Client? client}) : _client = client ?? http.Client();
 
@@ -106,12 +108,11 @@ class MenuAdminClient {
 
   /// Changes [price] and/or [available] of item [id], and returns the item
   /// as the server now has it. Throws [ArgumentError] (without sending
-  /// anything) when neither is given, [id] is empty, `.` or `..`, or
-  /// [credentials] aren't sendable, and [MenuAdminException] when the server
-  /// says no or can't be reached.
+  /// anything) when neither is given, or [id] is empty, `.` or `..`, and
+  /// [MenuAdminException] when the server says no or can't be reached.
   Future<MenuItem> updateItem(
     String id, {
-    required StaffCredentials credentials,
+    required Map<String, String> staffHeaders,
     double? price,
     bool? available,
   }) async {
@@ -123,9 +124,6 @@ class MenuAdminClient {
     if (id.isEmpty || id == '.' || id == '..') {
       throw ArgumentError.value(id, 'id', 'not a menu item id');
     }
-    if (!credentials.isSendable) {
-      throw ArgumentError('Staff ID and password must be plain characters');
-    }
     final body = {'price': ?price, 'available': ?available};
 
     final http.Response response;
@@ -133,7 +131,7 @@ class MenuAdminClient {
       response = await _client.patch(
         // Encoded, so an id stays one path segment with no query.
         Uri(path: '/api/menu/${Uri.encodeComponent(id)}'),
-        headers: {'Content-Type': 'application/json', ...credentials.headers},
+        headers: {'Content-Type': 'application/json', ...staffHeaders},
         body: jsonEncode(body),
       );
     } on http.ClientException {
@@ -176,23 +174,18 @@ class MenuAdminClient {
   }
 
   /// Adds [draft] to the menu and returns the item as the server made it
-  /// (with its new id). Throws [ArgumentError] (without sending anything)
-  /// when [credentials] aren't sendable, and [MenuAdminException] when the
-  /// server says no, can't be reached, or sends something unreadable.
+  /// (with its new id). Throws [MenuAdminException] when the server says no,
+  /// can't be reached, or sends something unreadable.
   Future<MenuItem> addItem(
     NewMenuItem draft, {
-    required StaffCredentials credentials,
+    required Map<String, String> staffHeaders,
   }) async {
-    if (!credentials.isSendable) {
-      throw ArgumentError('Staff ID and password must be plain characters');
-    }
-
     final http.Response response;
     try {
       response = await _client.post(
         // A constant path: no user text in the URL.
         Uri(path: '/api/menu'),
-        headers: {'Content-Type': 'application/json', ...credentials.headers},
+        headers: {'Content-Type': 'application/json', ...staffHeaders},
         body: jsonEncode(draft.toJson()),
       );
     } on http.ClientException {

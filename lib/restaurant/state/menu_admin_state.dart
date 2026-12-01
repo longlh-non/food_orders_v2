@@ -232,9 +232,12 @@ class MenuAdminState extends ChangeNotifier {
     _saveErrorWaitSeconds = null;
     _notify();
     try {
+      if (!credentials.isSendable) {
+        throw ArgumentError('Staff ID and password must be plain characters');
+      }
       final updated = await _admin.updateItem(
         id,
-        credentials: credentials,
+        staffHeaders: credentials.headers,
         price: price,
         available: available,
       );
@@ -288,7 +291,13 @@ class MenuAdminState extends ChangeNotifier {
     _saveErrorWaitSeconds = null;
     _notify();
     try {
-      final created = await _admin.addItem(draft, credentials: credentials);
+      if (!credentials.isSendable) {
+        throw ArgumentError('Staff ID and password must be plain characters');
+      }
+      final created = await _admin.addItem(
+        draft,
+        staffHeaders: credentials.headers,
+      );
       // A reply that repeats an id already in the list replaces that row, so
       // the list never holds two rows with one id.
       final known = _items.any((i) => i.id == created.id);

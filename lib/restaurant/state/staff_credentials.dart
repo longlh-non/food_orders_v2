@@ -36,6 +36,12 @@ int? retryAfterSeconds(String? header) {
 /// only, so staff type them once per visit (month export, and later menu
 /// editing). Never saved anywhere: no localStorage, no cookie. A page reload
 /// forgets them. Cleared when the server says they are wrong.
+///
+/// Soon to be replaced by `StaffSessionController` (`staff_session_controller.dart`)
+/// for everything except the export, which keeps asking for the password
+/// every time. Still used by `menu_admin_state.dart` and `orders_page.dart`
+/// until `staff-login-restaurant` moves those callers over and deletes this
+/// class.
 class StaffCredentialsHolder {
   StaffCredentialsHolder._();
 
