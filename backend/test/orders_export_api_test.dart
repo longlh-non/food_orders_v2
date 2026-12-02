@@ -394,6 +394,50 @@ void main() {
       expect(col(find('Cash dish')!), isNot('C'));
     });
 
+    test('a finished bank_transfer_static order lands under Chuyển khoản too '
+        '(QS8); a paid (not finished) one counts nowhere', () async {
+      storeWith(
+        'static-finished',
+        '2026-11-08T08:00:00.000',
+        method: 'bank_transfer_static',
+        items: [
+          {'name': 'QR dish', 'quantity': 1, 'price': 33000},
+        ],
+      );
+      storeWith(
+        'static-paid',
+        '2026-11-08T09:00:00.000',
+        status: 'paid',
+        method: 'bank_transfer_static',
+        items: [
+          {'name': 'Unfinished QR dish', 'quantity': 1, 'price': 99000},
+        ],
+      );
+      for (final report in ['summary', 'detail']) {
+        final values = allValues(
+          ReadWorkbook.read(
+            await bytes(await call('?month=2026-11&report=$report')),
+          ),
+        );
+        expect(values, isNot(contains(99000)), reason: report);
+      }
+      final sheet = ReadWorkbook.read(
+        await bytes(await call('?month=2026-11&report=detail')),
+      ).sheets.single;
+      ReadCell? find(String text) => sheet.cells.values
+          .where((c) => c.text?.contains(text) ?? false)
+          .firstOrNull;
+      int rowOf(ReadCell c) => int.parse(c.ref.replaceAll(RegExp(r'\D'), ''));
+      num? amountOn(String text, String column) {
+        final row = rowOf(find(text)!);
+        return sheet.cell('$column$row')?.number;
+      }
+
+      expect(amountOn('QR dish', 'D'), 33000);
+      expect(amountOn('QR dish', 'C'), isNull);
+      expect(find('Unfinished QR dish'), isNull);
+    });
+
     for (final report in ['summary', 'detail']) {
       for (final (label, sent, gate, status) in [
         ('no token', null, StaffGate(id: testStaffId, password: token), 401),

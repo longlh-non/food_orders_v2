@@ -51,16 +51,19 @@ void main() {
       expect(result.map((o) => o.day), ['2026-11-01', '2026-11-30']);
     });
 
-    test('method: bank_transfer, cash, missing (cash), and an unknown '
-        'value (cash, PAY6)', () {
+    test('method: bank_transfer, bank_transfer_static (QS8, normalised to '
+        'bank_transfer), cash, missing (cash), and an unknown value (cash, '
+        'PAY6)', () {
       final orders = [
         order('2026-11-05T10:00:00.000', paymentMethod: 'bank_transfer'),
+        order('2026-11-05T10:00:30.000', paymentMethod: 'bank_transfer_static'),
         order('2026-11-05T10:01:00.000', paymentMethod: 'cash'),
         order('2026-11-05T10:02:00.000'),
         order('2026-11-05T10:03:00.000', paymentMethod: 'something-else'),
       ];
       final result = finishedOrders(orders, '2026-11');
       expect(result.map((o) => o.method), [
+        'bank_transfer',
         'bank_transfer',
         'cash',
         'cash',
@@ -331,6 +334,21 @@ void main() {
       final orders = finishedOrders([
         order('2026-11-05T10:00:00.000', paymentMethod: 'cash'),
         order('2026-11-05T10:01:00.000', paymentMethod: 'bank_transfer'),
+      ], '2026-11');
+      final day = dailyTotals(
+        orders,
+        '2026-11',
+      ).firstWhere((d) => d.day == '2026-11-05');
+      expect(day.cash, 25000);
+      expect(day.transfer, 25000);
+      expect(day.total, 50000);
+    });
+
+    test('a finished bank_transfer_static order lands under transfer too '
+        '(QS8)', () {
+      final orders = finishedOrders([
+        order('2026-11-05T10:00:00.000', paymentMethod: 'cash'),
+        order('2026-11-05T10:01:00.000', paymentMethod: 'bank_transfer_static'),
       ], '2026-11');
       final day = dailyTotals(
         orders,

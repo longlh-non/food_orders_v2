@@ -196,14 +196,22 @@ class OrdersApi {
         !_now().isAfter(due.add(renewWindow));
   }
 
-  /// A `bank_transfer` order still in `awaiting_payment`. The routes call
-  /// [_expireIfOverdue] first, so an overdue one is already cancelled.
+  /// Either transfer method, old or no-amount.
+  bool _isTransferMethod(Object? method) =>
+      method == paymentBankTransfer || method == paymentBankTransferStatic;
+
+  /// A transfer order (either method) still in `awaiting_payment`. The
+  /// routes call [_expireIfOverdue] first, so an overdue old-style one is
+  /// already cancelled; a `bank_transfer_static` order never expires (it has
+  /// no `paymentDueAt`), so it is always "live" while in this status.
   bool _isLiveAwaiting(Map<String, dynamic> o) =>
       o['status'] == statusAwaitingPayment &&
-      o['paymentMethod'] == paymentBankTransfer;
+      _isTransferMethod(o['paymentMethod']);
 
   /// Makes [order] a cash order in `preparing`, conditional on the state it
-  /// was read in. Null when no row matched (someone got there first).
+  /// was read in. Null when no row matched (someone got there first). The
+  /// guard matches [order]'s own method (old or no-amount transfer), not a
+  /// fixed one, so this one write serves both switch routes for either kind.
   Map<String, dynamic>? _switchToCash(Map<String, dynamic> order) {
     final id = order['id'] as String;
     _db.execute(
@@ -215,7 +223,7 @@ class OrdersApi {
         'preparing',
         id,
         order['status'],
-        paymentBankTransfer,
+        order['paymentMethod'],
         order['paymentDueAt'],
       ],
     );
@@ -468,7 +476,9 @@ class OrdersApi {
       final current = _findOrder(id);
       if (current == null) return Response.notFound('Order not found');
       final from = current['status'] as String;
-      final isTransfer = current['paymentMethod'] == paymentBankTransfer;
+      final method = current['paymentMethod'];
+      final isOldTransfer = method == paymentBankTransfer;
+      final isAnyTransfer = _isTransferMethod(method);
 
       // Same status: nothing changes, and this wins over the rules below.
       // One exception: cancelled -> cancelled on an order that still has its
@@ -490,22 +500,26 @@ class OrdersApi {
       if (from == statusCancelled) {
         return Response(
           409,
-          body: isTransfer
+          body: isAnyTransfer
               ? 'Use the payment routes'
               : "A cancelled order can't be changed",
         );
       }
-      // `paid` is not reachable yet for any method: the rules for the static
-      // transfer arrive with the transitions task.
-      if (status == statusPaid) {
+      // `paid` is a legal target for either transfer method, from any
+      // non-cancelled status (cancelled is already refused above); a cash
+      // order can never reach it (owner decided).
+      if (status == statusPaid && !isAnyTransfer) {
         return Response(
           409,
           body: "That status doesn't fit this payment method",
         );
       }
-      // `awaiting_payment` is reached by a bank transfer order only through
-      // POST. A cash order may be put there by staff; it stays cash.
-      if (status == statusAwaitingPayment && isTransfer) {
+      // `awaiting_payment`: the old bank_transfer method is reached only
+      // through POST or the payment routes, never by PATCH. A cash order
+      // may be put there by staff (stays cash); `bank_transfer_static` may
+      // too, from any non-cancelled status (including back from `paid`,
+      // `preparing` or `finished` — owner decided staff are trusted here).
+      if (status == statusAwaitingPayment && isOldTransfer) {
         return Response(409, body: 'Use the payment routes');
       }
       // One guarded write: only if the status is still the one just read. A
@@ -538,8 +552,10 @@ class OrdersApi {
     // POST /orders/{id}/renew-payment (customer, no staff ID): a fresh
     // 5-minute deadline for an order that expired within the last 15 minutes;
     // it goes back to `awaiting_payment` and stays a transfer order. 200 the
-    // order, 404, 409 not renewable (or someone else changed it first), 503
-    // bank transfer not set up.
+    // order, 404, 409 not renewable (or someone else changed it first; a
+    // `bank_transfer_static` order is always "not renewable" since it has no
+    // deadline to renew and `_isExpired` never matches it), 503 bank
+    // transfer not set up.
     router.post('/orders/<id>/renew-payment', (Request req, String id) {
       _expireIfOverdue(id);
       final order = _findOrder(id);
@@ -565,9 +581,12 @@ class OrdersApi {
     });
 
     // POST /orders/{id}/confirm-payment (staff only): the money arrived, so a
-    // live `awaiting_payment` transfer order becomes `preparing` and loses its
-    // deadline. 200 the order, 401 / 403 / 429 from the staff check, 404, 409
-    // otherwise. A cancelled (expired) order is refused.
+    // live `awaiting_payment` transfer order is confirmed: the old
+    // `bank_transfer` becomes `preparing`, `bank_transfer_static` becomes
+    // `paid` (no deadline to lose either way; it never depends on
+    // `STATIC_QR_IMAGE` being set up). 200 the order, 401 / 403 / 429 from
+    // the staff check, 404, 409 otherwise. A cancelled (expired) order is
+    // refused.
     router.post('/orders/<id>/confirm-payment', (Request req, String id) {
       final denied = _gate.check(req);
       if (denied != null) return denied;
@@ -575,16 +594,14 @@ class OrdersApi {
       final order = _findOrder(id);
       if (order == null) return Response.notFound('Order not found');
       if (!_isLiveAwaiting(order)) return _conflict();
+      final method = order['paymentMethod'];
+      final newStatus = method == paymentBankTransferStatic
+          ? statusPaid
+          : 'preparing';
       _db.execute(
         'UPDATE orders SET status = ?, payment_due_at = NULL WHERE id = ? '
         'AND status = ? AND payment_method = ? AND payment_due_at IS ?',
-        [
-          'preparing',
-          id,
-          statusAwaitingPayment,
-          paymentBankTransfer,
-          order['paymentDueAt'],
-        ],
+        [newStatus, id, statusAwaitingPayment, method, order['paymentDueAt']],
       );
       final updated = _publishIfChanged(id);
       return updated == null ? _conflict() : _json(updated);
@@ -608,12 +625,14 @@ class OrdersApi {
       });
     });
 
-    // GET /orders/{id}/payment-qr (public): the QR text for a live transfer
-    // order. 200 `{payload, amount, reference, dueAt, bank details}` (never
-    // cached), 404 unknown id, 409 not payable (not a live `awaiting_payment`
-    // transfer order, past its deadline, or a total that isn't whole VND
-    // above 0), 503 bank transfer not set up, 500 a stored order is
-    // malformed. The amount is computed
+    // GET /orders/{id}/payment-qr (public): the QR text for a live old-style
+    // `bank_transfer` order. 200 `{payload, amount, reference, dueAt, bank
+    // details}` (never cached), 404 unknown id, 409 not payable (not a live
+    // `awaiting_payment` transfer order, past its deadline, or a total that
+    // isn't whole VND above 0 — this also covers every `bank_transfer_static`
+    // order, which has no `paymentDueAt` so `due == null` always, and whose
+    // QR is the picture named by `staticQrImage` instead), 503 bank transfer
+    // not set up, 500 a stored order is malformed. The amount is computed
     // from the stored items only, so it equals what the restaurant sees (also
     // after a renewal); the request carries nothing but the id.
     router.get('/orders/<id>/payment-qr', (Request req, String id) {
@@ -799,9 +818,10 @@ const orderStatuses = {
   statusCancelled,
 };
 
-/// The status of a no-amount transfer order that staff have confirmed. Never
-/// accepted by POST; PATCH rules for it come with the transitions task. Keep
-/// in sync by hand with `OrderStatus` in lib/shared/models/order.dart.
+/// The status of a confirmed transfer order (either method). Never accepted
+/// by POST; reached by `confirm-payment` (static only) or a staff PATCH
+/// (either transfer method, never cash). Keep in sync by hand with
+/// `OrderStatus` in lib/shared/models/order.dart.
 const statusPaid = 'paid';
 
 /// The status of a served order; the Excel reports count only these.

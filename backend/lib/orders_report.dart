@@ -12,7 +12,9 @@ import 'orders_export.dart' show isValidMonth, ordersInMonth;
 
 /// One finished order, in the shape the reports need. [method] is always
 /// `'cash'` or `'bank_transfer'` (an order with no payment method counts
-/// as cash, PAY6).
+/// as cash, PAY6; a `bank_transfer_static` order is normalised to
+/// `'bank_transfer'` here too, QS8, so the report builders never need to
+/// know about the no-amount method at all).
 class ReportOrder {
   const ReportOrder({
     required this.day,
@@ -74,7 +76,9 @@ List<ReportOrder> finishedOrders(
           day: _day(order['placedAt'] as String),
           description: describeOrder(order),
           total: orderTotal(order),
-          method: order['paymentMethod'] == 'bank_transfer'
+          method:
+              order['paymentMethod'] == 'bank_transfer' ||
+                  order['paymentMethod'] == 'bank_transfer_static'
               ? 'bank_transfer'
               : 'cash',
         ),
