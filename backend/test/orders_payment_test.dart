@@ -476,7 +476,7 @@ void main() {
 
   group('migration', () {
     test('a fresh database reaches version 10', () {
-      expect(db.userVersion, 11);
+      expect(db.userVersion, 12);
     });
 
     test(
@@ -485,6 +485,7 @@ void main() {
         final v6 = openDatabase(':memory:');
         addTearDown(v6.close);
         v6.execute('DROP TABLE staff_sessions'); // step 11 runs again
+        v6.execute('DROP TABLE order_status_log'); // step 12 runs again
         v6.execute('ALTER TABLE orders DROP COLUMN payment_method');
         v6.execute('ALTER TABLE orders DROP COLUMN payment_due_at');
         v6.userVersion = 6;
@@ -507,7 +508,7 @@ void main() {
 
         migrate(v6);
 
-        expect(v6.userVersion, 11);
+        expect(v6.userVersion, 12);
         final rows = v6.select(
           'SELECT id, status, payment_method, payment_due_at FROM orders ORDER BY rowid',
         );

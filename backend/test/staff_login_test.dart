@@ -152,13 +152,14 @@ void main() {
       final db = openDatabase(':memory:');
       addTearDown(db.close);
       db.execute('DROP TABLE staff_sessions');
+      db.execute('DROP TABLE order_status_log'); // step 12 runs again
       db.userVersion = 10;
       db.execute(
         "INSERT INTO orders (id, customer_name, status, placed_at, items_json) "
         "VALUES ('keep', 'N', 'preparing', '2026-11-28T10:00:00', '[]')",
       );
       migrate(db);
-      expect(db.userVersion, 11);
+      expect(db.userVersion, 12);
       expect(db.select('SELECT id FROM orders').single['id'], 'keep');
       expect(
         db
@@ -183,7 +184,7 @@ void main() {
         throwsA(isA<SqliteException>()),
       );
       migrate(db); // a second run changes nothing
-      expect(db.userVersion, 11);
+      expect(db.userVersion, 12);
     });
   });
 

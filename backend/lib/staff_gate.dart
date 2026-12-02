@@ -117,20 +117,25 @@ class StaffGate {
   Response? check(Request req) => checkRequest(req).denied;
 
   /// Like [check], and also tells which session let the request through
-  /// (`sessionId` is null when the password headers did).
-  ({Response? denied, String? sessionId}) checkRequest(Request req) {
+  /// (`sessionId` is null when the password headers did; `label` is that
+  /// session's device label, for the audit log, null unless `sessionId` is
+  /// set and a label was given at login).
+  ({Response? denied, String? sessionId, String? label}) checkRequest(
+    Request req,
+  ) {
     if (!req.headers.containsKey(staffSessionHeader)) {
-      return (denied: checkPassword(req), sessionId: null);
+      return (denied: checkPassword(req), sessionId: null, label: null);
     }
-    if (!enabled) return (denied: _disabled(), sessionId: null);
+    if (!enabled) return (denied: _disabled(), sessionId: null, label: null);
     final session = _sessions?.validate(req.headers[staffSessionHeader]);
     if (session == null) {
       return (
         denied: staffError(401, 'Missing, unknown or expired staff session'),
         sessionId: null,
+        label: null,
       );
     }
-    return (denied: null, sessionId: session.id);
+    return (denied: null, sessionId: session.id, label: session.label);
   }
 
   /// The password-header check, for routes that never take a session (the

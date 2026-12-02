@@ -36,7 +36,8 @@ Database openDatabase(String path) {
 /// 9 `delivered` orders become `finished`, `ready` orders become `preparing`;
 /// 10 `orders` is rebuilt so `payment_method` also accepts
 /// `bank_transfer_static`;
-/// 11 the `staff_sessions` table (token hashes only).
+/// 11 the `staff_sessions` table (token hashes only);
+/// 12 the `order_status_log` table (who changed which order's status).
 void migrate(Database db) {
   // Step 1: the `orders` table (id, customer name, status, placement time, and
   // the items as one JSON string).
@@ -375,6 +376,40 @@ void migrate(Database db) {
         )
       ''');
       db.userVersion = 11;
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  // Step 12: a record of every order status change (order-status-audit-log,
+  // AL1): who or what did it, from which status to which, through which
+  // route, and when. Only the facts (AL6): never a customer name, an item,
+  // an amount, a token or a password. No foreign key to `orders`, so
+  // deleting an old order by hand never touches its history. Indexed on
+  // `order_id` for the owner's "one order's history" query.
+  if (db.userVersion < 12) {
+    db.execute('BEGIN');
+    try {
+      db.execute('''
+        CREATE TABLE order_status_log (
+          id           INTEGER PRIMARY KEY AUTOINCREMENT,
+          at           TEXT NOT NULL,
+          order_id     TEXT NOT NULL,
+          from_status  TEXT,
+          to_status    TEXT NOT NULL,
+          via          TEXT NOT NULL,
+          actor_kind   TEXT NOT NULL,
+          session_id   TEXT,
+          device_label TEXT
+        )
+      ''');
+      db.execute(
+        'CREATE INDEX order_status_log_order_id '
+        'ON order_status_log(order_id)',
+      );
+      db.userVersion = 12;
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');

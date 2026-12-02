@@ -6,6 +6,10 @@ import 'orders_api.dart' show defaultMaxStoredOrders;
 
 /// Database side of the mock-order dev tool (`bin/seed_mock_orders.dart`).
 /// Kept out of `bin/` so the tests can call it. Never opens a file itself.
+///
+/// Writes `orders` rows with raw SQL, never through `OrdersApi`, so it never
+/// calls `OrderStatusLog.record` and writes no audit-log rows (AL goal 5):
+/// mock orders are a dev-only fixture, not a real status change by anyone.
 
 /// The one statement that removes mock rows (and only mock rows).
 const cleanupSql = "DELETE FROM orders WHERE id LIKE 'mock-%'";

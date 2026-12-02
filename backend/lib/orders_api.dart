@@ -7,6 +7,7 @@ import 'package:shelf_cors_headers/shelf_cors_headers.dart';
 import 'package:shelf_router/shelf_router.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'order_status_log.dart';
 import 'orders_export.dart';
 import 'orders_report.dart';
 import 'report_detail.dart';
@@ -32,6 +33,8 @@ class OrdersApi {
   /// confirm payment) answer 403 (fail closed).
   /// Without [shopSettings] bank transfer counts as not set up (fail closed).
   /// [now] is the server clock used for `paymentDueAt`; tests inject one.
+  /// [orderStatusLogCap] is for tests (the ring buffer, AL5); the server
+  /// uses the default, [maxOrderStatusLogRows].
   OrdersApi(
     this._db, {
     this.maxStoredOrders = defaultMaxStoredOrders,
@@ -40,9 +43,11 @@ class OrdersApi {
     DateTime Function()? now,
     this._imagesDir,
     this._bankTransferSuspended = bankTransferSuspendedForNewOrders,
+    int? orderStatusLogCap,
   }) : _gate = staffGate ?? StaffGate(),
        _settings = shopSettings ?? ShopSettings({}),
-       _now = now ?? DateTime.now;
+       _now = now ?? DateTime.now,
+       _statusLog = OrderStatusLog(_db, now: now, cap: orderStatusLogCap);
 
   /// Bank details; bank transfer orders need [ShopSettings.transferEnabled].
   final ShopSettings _settings;
@@ -69,6 +74,11 @@ class OrdersApi {
   /// Guards the staff-only routes (the month export, `staff-switch-to-cash`
   /// and `confirm-payment`).
   final StaffGate _gate;
+
+  /// Records who/what changed an order's status, from what to what, and
+  /// when (schema step 12, order-status-audit-log). Every write below that
+  /// changes `orders.status` logs it in the same transaction (AL4).
+  final OrderStatusLog _statusLog;
 
   /// New orders are refused (503) once this many are stored, so a flood of
   /// POSTs can't fill the disk. Old orders are never deleted automatically.
@@ -146,17 +156,31 @@ class OrdersApi {
   }
 
   /// The conditional cancel behind both the sweep and the lazy check. [due]
-  /// is the deadline as read; the write only matches that exact state.
-  /// Publishes the full order only when a row changed.
+  /// is the deadline as read; the write only matches that exact state. The
+  /// write and its audit-log row (`via: expiry-sweep`, [Actor.system]) are
+  /// one transaction (AL4); publishes the full order only when a row
+  /// changed.
   bool _cancelIfOverdue(String id, Object? due) {
     final deadline = _parseDue(due);
     if (deadline == null || deadline.isAfter(_now())) return false;
-    _db.execute(
-      'UPDATE orders SET status = ? WHERE id = ? AND status = ? '
-      'AND payment_method = ? AND payment_due_at = ?',
-      [statusCancelled, id, statusAwaitingPayment, paymentBankTransfer, due],
-    );
-    if (_db.updatedRows == 0) return false;
+    var changed = false;
+    _atomically(() {
+      _db.execute(
+        'UPDATE orders SET status = ? WHERE id = ? AND status = ? '
+        'AND payment_method = ? AND payment_due_at = ?',
+        [statusCancelled, id, statusAwaitingPayment, paymentBankTransfer, due],
+      );
+      changed = _db.updatedRows > 0;
+      if (!changed) return;
+      _statusLog.record(
+        orderId: id,
+        fromStatus: statusAwaitingPayment,
+        toStatus: statusCancelled,
+        via: 'expiry-sweep',
+        actor: Actor.system,
+      );
+    });
+    if (!changed) return false;
     try {
       _events.add(_findOrder(id)!);
     } on Object {
@@ -165,8 +189,12 @@ class OrdersApi {
     return true;
   }
 
-  /// Lazy check at the start of a payment route: cancels this one order if it
-  /// is an overdue `awaiting_payment` transfer order, like the sweep does.
+  /// Lazy check at the start of a payment route: cancels this one order if
+  /// it is an overdue `awaiting_payment` transfer order, like the sweep
+  /// does. A failure here (most likely the audit log, AL4) never stops the
+  /// route that called this — it is swallowed, the same way the periodic
+  /// sweep already tolerates one order failing; the order is simply still
+  /// `awaiting_payment` and will be tried again on the next tick or call.
   void _expireIfOverdue(String id) {
     final rows = _db.select(
       'SELECT payment_due_at FROM orders WHERE id = ? AND status = ? '
@@ -174,7 +202,11 @@ class OrdersApi {
       [id, statusAwaitingPayment, paymentBankTransfer],
     );
     if (rows.isEmpty) return;
-    _cancelIfOverdue(id, rows.first['payment_due_at']);
+    try {
+      _cancelIfOverdue(id, rows.first['payment_due_at']);
+    } on Object {
+      stderr.writeln('expiry sweep: order ${jsonEncode(id)} failed');
+    }
   }
 
   /// The deadline as an instant, or null when absent or unreadable.
@@ -209,46 +241,101 @@ class OrdersApi {
       _isTransferMethod(o['paymentMethod']);
 
   /// Makes [order] a cash order in `preparing`, conditional on the state it
-  /// was read in. Null when no row matched (someone got there first). The
-  /// guard matches [order]'s own method (old or no-amount transfer), not a
-  /// fixed one, so this one write serves both switch routes for either kind.
-  Map<String, dynamic>? _switchToCash(Map<String, dynamic> order) {
+  /// was read in. Null when no row matched (someone got there first) --
+  /// nothing is written, not even the log. The guard matches [order]'s own
+  /// method (old or no-amount transfer), not a fixed one, so this one write
+  /// serves both switch routes for either kind. The write and its audit-log
+  /// row ([via], [actor]) are one transaction (AL4); may throw (having
+  /// rolled back) if the log insert itself fails.
+  Map<String, dynamic>? _switchToCash(
+    Map<String, dynamic> order, {
+    required String via,
+    required Actor actor,
+  }) {
     final id = order['id'] as String;
-    _db.execute(
-      'UPDATE orders SET payment_method = ?, payment_due_at = NULL, '
-      'status = ? WHERE id = ? AND status = ? AND payment_method = ? '
-      'AND payment_due_at IS ?',
-      [
-        paymentCash,
-        'preparing',
-        id,
-        order['status'],
-        order['paymentMethod'],
-        order['paymentDueAt'],
-      ],
-    );
-    return _publishIfChanged(id);
+    var changed = false;
+    _atomically(() {
+      _db.execute(
+        'UPDATE orders SET payment_method = ?, payment_due_at = NULL, '
+        'status = ? WHERE id = ? AND status = ? AND payment_method = ? '
+        'AND payment_due_at IS ?',
+        [
+          paymentCash,
+          'preparing',
+          id,
+          order['status'],
+          order['paymentMethod'],
+          order['paymentDueAt'],
+        ],
+      );
+      changed = _db.updatedRows > 0;
+      if (!changed) return;
+      _statusLog.record(
+        orderId: id,
+        fromStatus: order['status'] as String,
+        toStatus: 'preparing',
+        via: via,
+        actor: actor,
+      );
+    });
+    return changed ? _publish(id) : null;
   }
 
-  /// After a conditional UPDATE: null when no row changed, otherwise sends
-  /// the updated order to the stream and returns it.
-  Map<String, dynamic>? _publishIfChanged(String id) {
-    if (_db.updatedRows == 0) return null;
+  /// Sends [id]'s current order to the stream and returns it. Call only
+  /// right after a write already known to have changed a row.
+  Map<String, dynamic> _publish(String id) {
     final updated = _findOrder(id)!;
     _events.add(updated);
     return updated;
   }
+
+  /// Runs [body] (an order's own `UPDATE`/`INSERT` and, on a match, its
+  /// audit-log row) inside one transaction (AL4): either both happen or
+  /// neither does. If [body] throws, the transaction is rolled back and the
+  /// exception rethrown, for the caller to turn into [_logFailed].
+  void _atomically(void Function() body) {
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      body();
+      _db.execute('COMMIT');
+    } catch (_) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  /// The fixed 500 for a transaction that failed (almost always the
+  /// audit-log insert, AL4): nothing was changed, the order keeps its old
+  /// state. No request or order data in the body.
+  Response _logFailed() => Response.internalServerError(
+    body: 'Could not record the change; nothing was changed',
+  );
+
+  /// The actor behind a staff-gated request already let through by
+  /// [StaffGate.checkRequest]: a session (with its device label, for the
+  /// audit log) or the password headers.
+  Actor _staffActor(
+    ({Response? denied, String? sessionId, String? label}) gated,
+  ) => gated.sessionId != null
+      ? Actor.staffSession(gated.sessionId!, gated.label)
+      : Actor.staffPassword;
 
   /// The shared 409 reply of the payment routes (fixed text, no request data).
   Response _conflict() =>
       Response(409, body: 'The order is not in a state that allows this');
 
   /// Shared body of the two switch routes: 200 the order now in cash and
-  /// `preparing`, 404 unknown id, 409 not allowed. A live `awaiting_payment`
-  /// order always qualifies; an expired one only for [staff] (no time limit)
-  /// or, for the customer, inside the renew window. Nothing here awaits, so no
-  /// other request runs between the read and the write.
-  Response _switchRoute(String id, {required bool staff}) {
+  /// `preparing`, 404 unknown id, 409 not allowed, 500 if the audit-log
+  /// write fails (AL4; the order keeps its old state). A live
+  /// `awaiting_payment` order always qualifies; an expired one only for
+  /// [staff] (no time limit) or, for the customer, inside the renew window.
+  /// Nothing here awaits, so no other request runs between the read and the
+  /// write.
+  Response _switchRoute(
+    String id, {
+    required bool staff,
+    required Actor actor,
+  }) {
     _expireIfOverdue(id);
     final order = _findOrder(id);
     if (order == null) return Response.notFound('Order not found');
@@ -256,7 +343,16 @@ class OrdersApi {
         _isLiveAwaiting(order) ||
         (staff ? _isExpired(order) : _inRenewWindow(order));
     if (!allowed) return _conflict();
-    final updated = _switchToCash(order);
+    final Map<String, dynamic>? updated;
+    try {
+      updated = _switchToCash(
+        order,
+        via: staff ? 'staff-switch-to-cash' : 'switch-to-cash',
+        actor: actor,
+      );
+    } on Object {
+      return _logFailed();
+    }
     return updated == null ? _conflict() : _json(updated);
   }
 
@@ -438,22 +534,45 @@ class OrdersApi {
       // The server sets the deadline from its own clock; a client can't.
       // The no-amount transfer has no deadline: `paymentDueAt` stays null.
       final dueAt = method == paymentBankTransfer ? _deadline() : null;
-      _db.execute(
-        'INSERT INTO orders (id, customer_name, status, placed_at, items_json, '
-        'payment_method, payment_due_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [
-          body['id'],
-          body['customerName'],
-          body['status'],
-          body['placedAt'],
-          jsonEncode(body['items']),
-          method,
-          dueAt,
-        ],
-      );
-      final stored = _findOrder(body['id'] as String)!;
-      _events.add(stored);
-      return _json(stored);
+      final id = body['id'] as String;
+      final status = body['status'] as String;
+      try {
+        _atomically(() {
+          _db.execute(
+            'INSERT INTO orders (id, customer_name, status, placed_at, '
+            'items_json, payment_method, payment_due_at) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [
+              id,
+              body['customerName'],
+              status,
+              body['placedAt'],
+              jsonEncode(body['items']),
+              method,
+              dueAt,
+            ],
+          );
+          _statusLog.record(
+            orderId: id,
+            fromStatus: null,
+            toStatus: status,
+            via: 'create',
+            actor: Actor.customer,
+          );
+        });
+      } on Object {
+        // Tell a genuine log-insert failure (rolled back; nothing exists at
+        // [id]) apart from the rare race this guarded-then-insert shape
+        // always had: two near-simultaneous POSTs with the same id can both
+        // pass the 409 check above and both reach this INSERT. The loser's
+        // insert also rolls back on the id's UNIQUE violation, but [id] now
+        // exists (the winner's row), so re-reading tells them apart without
+        // parsing the exception.
+        return _findOrder(id) != null
+            ? Response(409, body: 'An order with this id already exists')
+            : _logFailed();
+      }
+      return _json(_publish(id));
     });
 
     // PATCH /orders/{id} (staff only): change the status. The staff check
@@ -465,8 +584,8 @@ class OrdersApi {
     // any other field in the body is ignored, and the payment method is never
     // touched.
     router.patch('/orders/<id>', (Request req, String id) async {
-      final denied = _gate.check(req);
-      if (denied != null) return denied;
+      final gated = _gate.checkRequest(req);
+      if (gated.denied != null) return gated.denied!;
       final body = await _readJsonObject(req);
       if (body == null) return _badRequest();
       final status = body['status'];
@@ -480,10 +599,12 @@ class OrdersApi {
       final isOldTransfer = method == paymentBankTransfer;
       final isAnyTransfer = _isTransferMethod(method);
 
-      // Same status: nothing changes, and this wins over the rules below.
-      // One exception: cancelled -> cancelled on an order that still has its
-      // deadline (cancelled by the expiry) is a real staff cancel that ends
-      // the customer's renew / switch-to-cash window by clearing it.
+      // Same status: nothing changes (and nothing is logged, AL3), and this
+      // wins over the rules below. One exception: cancelled -> cancelled on
+      // an order that still has its deadline (cancelled by the expiry) is a
+      // real staff cancel that ends the customer's renew / switch-to-cash
+      // window by clearing it -- that write is not a status change either,
+      // so it is not logged.
       if (status == from) {
         if (from == statusCancelled && current['paymentDueAt'] != null) {
           _db.execute(
@@ -491,8 +612,8 @@ class OrdersApi {
             'WHERE id = ? AND status = ?',
             [id, statusCancelled],
           );
-          final updated = _publishIfChanged(id);
-          return updated == null ? _conflict() : _json(updated);
+          if (_db.updatedRows == 0) return _conflict();
+          return _json(_publish(id));
         }
         return _json(current);
       }
@@ -523,30 +644,48 @@ class OrdersApi {
         return Response(409, body: 'Use the payment routes');
       }
       // One guarded write: only if the status is still the one just read. A
-      // change always clears the deadline; the method is never written.
-      _db.execute(
-        'UPDATE orders SET status = ?, payment_due_at = NULL '
-        'WHERE id = ? AND status = ?',
-        [status, id, from],
-      );
-      final updated = _publishIfChanged(id);
-      return updated == null ? _conflict() : _json(updated);
+      // change always clears the deadline; the method is never written. The
+      // write and its audit-log row (`via: patch`) are one transaction
+      // (AL4).
+      var changed = false;
+      try {
+        _atomically(() {
+          _db.execute(
+            'UPDATE orders SET status = ?, payment_due_at = NULL '
+            'WHERE id = ? AND status = ?',
+            [status, id, from],
+          );
+          changed = _db.updatedRows > 0;
+          if (!changed) return;
+          _statusLog.record(
+            orderId: id,
+            fromStatus: from,
+            toStatus: status,
+            via: 'patch',
+            actor: _staffActor(gated),
+          );
+        });
+      } on Object {
+        return _logFailed();
+      }
+      if (!changed) return _conflict();
+      return _json(_publish(id));
     });
 
     // POST /orders/{id}/switch-to-cash (customer, no staff ID): switch an
     // unpaid, or expired within 15 minutes of its deadline, transfer order to
     // cash. 200 the order, 404 unknown id, 409 any other state.
     router.post('/orders/<id>/switch-to-cash', (Request req, String id) {
-      return _switchRoute(id, staff: false);
+      return _switchRoute(id, staff: false, actor: Actor.customer);
     });
 
     // POST /orders/{id}/staff-switch-to-cash (staff only): like the customer
     // switch but an expired order has no time limit. 200, 401 / 403 / 429
     // from the staff check (made before any lookup), 404, 409.
     router.post('/orders/<id>/staff-switch-to-cash', (Request req, String id) {
-      final denied = _gate.check(req);
-      if (denied != null) return denied;
-      return _switchRoute(id, staff: true);
+      final gated = _gate.checkRequest(req);
+      if (gated.denied != null) return gated.denied!;
+      return _switchRoute(id, staff: true, actor: _staffActor(gated));
     });
 
     // POST /orders/{id}/renew-payment (customer, no staff ID): a fresh
@@ -555,7 +694,8 @@ class OrdersApi {
     // order, 404, 409 not renewable (or someone else changed it first; a
     // `bank_transfer_static` order is always "not renewable" since it has no
     // deadline to renew and `_isExpired` never matches it), 503 bank
-    // transfer not set up.
+    // transfer not set up, 500 if the audit-log write fails (AL4; the order
+    // keeps its old state).
     router.post('/orders/<id>/renew-payment', (Request req, String id) {
       _expireIfOverdue(id);
       final order = _findOrder(id);
@@ -564,20 +704,36 @@ class OrdersApi {
       if (!_settings.transferEnabled) {
         return Response(503, body: 'Bank transfer is not set up');
       }
-      _db.execute(
-        'UPDATE orders SET status = ?, payment_due_at = ? WHERE id = ? '
-        'AND status = ? AND payment_method = ? AND payment_due_at = ?',
-        [
-          statusAwaitingPayment,
-          _deadline(),
-          id,
-          statusCancelled,
-          paymentBankTransfer,
-          order['paymentDueAt'],
-        ],
-      );
-      final updated = _publishIfChanged(id);
-      return updated == null ? _conflict() : _json(updated);
+      var changed = false;
+      try {
+        _atomically(() {
+          _db.execute(
+            'UPDATE orders SET status = ?, payment_due_at = ? WHERE id = ? '
+            'AND status = ? AND payment_method = ? AND payment_due_at = ?',
+            [
+              statusAwaitingPayment,
+              _deadline(),
+              id,
+              statusCancelled,
+              paymentBankTransfer,
+              order['paymentDueAt'],
+            ],
+          );
+          changed = _db.updatedRows > 0;
+          if (!changed) return;
+          _statusLog.record(
+            orderId: id,
+            fromStatus: statusCancelled,
+            toStatus: statusAwaitingPayment,
+            via: 'renew-payment',
+            actor: Actor.customer,
+          );
+        });
+      } on Object {
+        return _logFailed();
+      }
+      if (!changed) return _conflict();
+      return _json(_publish(id));
     });
 
     // POST /orders/{id}/confirm-payment (staff only): the money arrived, so a
@@ -585,11 +741,12 @@ class OrdersApi {
     // `bank_transfer` becomes `preparing`, `bank_transfer_static` becomes
     // `paid` (no deadline to lose either way; it never depends on
     // `STATIC_QR_IMAGE` being set up). 200 the order, 401 / 403 / 429 from
-    // the staff check, 404, 409 otherwise. A cancelled (expired) order is
+    // the staff check, 404, 409 otherwise, 500 if the audit-log write fails
+    // (AL4; the order keeps its old state). A cancelled (expired) order is
     // refused.
     router.post('/orders/<id>/confirm-payment', (Request req, String id) {
-      final denied = _gate.check(req);
-      if (denied != null) return denied;
+      final gated = _gate.checkRequest(req);
+      if (gated.denied != null) return gated.denied!;
       _expireIfOverdue(id);
       final order = _findOrder(id);
       if (order == null) return Response.notFound('Order not found');
@@ -598,13 +755,36 @@ class OrdersApi {
       final newStatus = method == paymentBankTransferStatic
           ? statusPaid
           : 'preparing';
-      _db.execute(
-        'UPDATE orders SET status = ?, payment_due_at = NULL WHERE id = ? '
-        'AND status = ? AND payment_method = ? AND payment_due_at IS ?',
-        [newStatus, id, statusAwaitingPayment, method, order['paymentDueAt']],
-      );
-      final updated = _publishIfChanged(id);
-      return updated == null ? _conflict() : _json(updated);
+      var changed = false;
+      try {
+        _atomically(() {
+          _db.execute(
+            'UPDATE orders SET status = ?, payment_due_at = NULL '
+            'WHERE id = ? AND status = ? AND payment_method = ? '
+            'AND payment_due_at IS ?',
+            [
+              newStatus,
+              id,
+              statusAwaitingPayment,
+              method,
+              order['paymentDueAt'],
+            ],
+          );
+          changed = _db.updatedRows > 0;
+          if (!changed) return;
+          _statusLog.record(
+            orderId: id,
+            fromStatus: statusAwaitingPayment,
+            toStatus: newStatus,
+            via: 'confirm-payment',
+            actor: _staffActor(gated),
+          );
+        });
+      } on Object {
+        return _logFailed();
+      }
+      if (!changed) return _conflict();
+      return _json(_publish(id));
     });
 
     // GET /payment-info (public): 200 with whether bank transfer is set up

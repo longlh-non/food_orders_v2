@@ -85,7 +85,7 @@ About `r` and `R` in the `flutter run` terminal: Flutter 3.47 lists **`r` = hot 
 - Menu pictures are in `backend/data/images/`. `IMAGES_DIR=/path` overrides it.
 - Both are git-ignored (they hold customer names and your photos); never commit them.
 
-**Schema version:** the database upgrades itself step by step on start. It's at **version 8** now:
+**Schema version:** the database upgrades itself step by step on start. It's at **version 12** now:
 - 1: orders;
 - 2: menu;
 - 3: categories and toppings;
@@ -93,7 +93,13 @@ About `r` and `R` in the `flutter run` terminal: Flutter 3.47 lists **`r` = hot 
 - 5: pictures;
 - 6: sold-out;
 - 7: how an order is paid (`payment_method`, `payment_due_at`; old orders read as cash);
-- 8: old `pending` and `accepted` orders become `preparing`. **This can't be undone**, so back up first. Restart the backend before you reload the apps, so the upgrade has run.
+- 8: old `pending` and `accepted` orders become `preparing`;
+- 9: old `delivered` orders become `finished`, old `ready` orders become `preparing`;
+- 10: `payment_method` also accepts `bank_transfer_static` (the no-amount QR);
+- 11: the `staff_sessions` table (staff login; token hashes only);
+- 12: the `order_status_log` table (who changed which order's status; see **Ai đã đổi trạng thái đơn?** below).
+
+Steps 8 through 12 **can't be undone**, so back up first. Restart the backend before you reload the apps, so every upgrade has run.
 
 Check it with `sqlite3 backend/data/orders.db "PRAGMA user_version"`. A failed step rolls back completely and leaves the old version.
 
@@ -153,6 +159,25 @@ sqlite3 backend/data/orders.db ".backup backend/data/orders.$(date +%F-%H%M).db"
    ```
 
 **Never delete `orders.db` to "re-seed".** That wipes every order and resets the menu to the starting list.
+
+**Ai đã đổi trạng thái đơn? (who changed an order's status, schema step 12):**
+- Every real status change is recorded in table `order_status_log`: the order id, the status it came from and went to, which route did it (`via`: `create`, `patch`, `confirm-payment`, `staff-switch-to-cash`, `switch-to-cash`, `renew-payment` or `expiry-sweep`), the actor kind (`staff-session`, `staff-password`, `customer` or `system`), the staff session id and its device label when a session did it, and when. A no-op (setting the status it already has), and a request the server refused (401, 403, 409, 404), write nothing.
+- One order's history, oldest first:
+
+  ```bash
+  sqlite3 backend/data/orders.db "SELECT at, from_status, to_status, via, actor_kind, device_label FROM order_status_log WHERE order_id = 'ORDER_ID' ORDER BY id"
+  ```
+
+- The last 50 changes across every order:
+
+  ```bash
+  sqlite3 backend/data/orders.db "SELECT at, order_id, from_status, to_status, via, actor_kind, device_label FROM order_status_log ORDER BY id DESC LIMIT 50"
+  ```
+
+- **Privacy:** never a customer name, an item, an amount, a token or a password — only the facts above. There's one shared staff login, so this says which session (which tablet) made the change, not which person.
+- **Keeps at most 50,000 rows** (a ring buffer: once full, the oldest rows are dropped to make room; a status change is never refused because of it).
+- **Orders changed before this feature (schema step 12) have no record.**
+- **No screen or route reads this in the app yet** — the `sqlite3` CLI above is the only way, for now.
 
 ---
 
