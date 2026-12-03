@@ -1013,6 +1013,60 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Đã thêm: {name}'**
   String menuAddedSnack(String name);
+
+  /// Button: submit the staff login form.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đăng nhập'**
+  String get staffLoginButton;
+
+  /// Shown on the login button while the login request is in flight.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đang đăng nhập...'**
+  String get staffLoginBusy;
+
+  /// Field label: the optional device label sent with staff login.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tên thiết bị (không bắt buộc)'**
+  String get staffDeviceLabelLabel;
+
+  /// Hint text inside the device label field.
+  ///
+  /// In vi, this message translates to:
+  /// **'Ví dụ: Tablet bếp'**
+  String get staffDeviceLabelHint;
+
+  /// Error: the server answered 403, staff routes are disabled.
+  ///
+  /// In vi, this message translates to:
+  /// **'Máy chủ chưa bật đăng nhập nhân viên'**
+  String get staffLoginDisabled;
+
+  /// Generic login failure: no answer from the server, or an unexpected reply.
+  ///
+  /// In vi, this message translates to:
+  /// **'Không đăng nhập được, vui lòng thử lại'**
+  String get staffLoginFailed;
+
+  /// Button and tooltip: end the current staff session.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đăng xuất'**
+  String get staffLogout;
+
+  /// Shown on the login screen after a 401 on a staff action or the 16-hour session expiry.
+  ///
+  /// In vi, this message translates to:
+  /// **'Phiên đăng nhập đã hết, vui lòng đăng nhập lại'**
+  String get staffSessionEnded;
+
+  /// Line on the export dialog: the export always asks for the staff password, even when signed in.
+  ///
+  /// In vi, this message translates to:
+  /// **'Nhập lại mật khẩu để xuất file'**
+  String get exportPasswordNote;
 }
 
 class _AppLocalizationsDelegate

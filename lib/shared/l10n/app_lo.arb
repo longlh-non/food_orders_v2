@@ -149,5 +149,14 @@
   "menuAddImageError": "ຊື່ໄຟລ໌ບໍ່ຖືກຕ້ອງ. ໃຊ້ແຕ່ຕົວອັກສອນນ້ອຍ, ຕົວເລກ ແລະ - ແລະລົງທ້າຍດ້ວຍ .jpg, .jpeg, .png ຫຼື .webp",
   "menuAddDuplicate": "ມີເມນູຊື່ນີ້ໃນໝວດນີ້ແລ້ວ",
   "menuFull": "ເມນູເຕັມແລ້ວ, ເພີ່ມອີກບໍ່ໄດ້",
-  "menuAddedSnack": "ເພີ່ມແລ້ວ: {name}"
+  "menuAddedSnack": "ເພີ່ມແລ້ວ: {name}",
+  "staffLoginButton": "ເຂົ້າສູ່ລະບົບ",
+  "staffLoginBusy": "ກຳລັງເຂົ້າສູ່ລະບົບ...",
+  "staffDeviceLabelLabel": "ຊື່ອຸປະກອນ (ບໍ່ຈຳເປັນ)",
+  "staffDeviceLabelHint": "ຕົວຢ່າງ: ແທັບເລັດຫ້ອງຄົວ",
+  "staffLoginDisabled": "ເຊີບເວີຍັງບໍ່ໄດ້ເປີດໃຊ້ການເຂົ້າສູ່ລະບົບພະນັກງານ",
+  "staffLoginFailed": "ເຂົ້າສູ່ລະບົບບໍ່ໄດ້, ກະລຸນາລອງໃໝ່",
+  "staffLogout": "ອອກຈາກລະບົບ",
+  "staffSessionEnded": "ການເຂົ້າສູ່ລະບົບໝົດອາຍຸແລ້ວ, ກະລຸນາເຂົ້າສູ່ລະບົບໃໝ່",
+  "exportPasswordNote": "ກະລຸນາປ້ອນລະຫັດຜ່ານອີກຄັ້ງເພື່ອສົ່ງອອກໄຟລ໌"
 }

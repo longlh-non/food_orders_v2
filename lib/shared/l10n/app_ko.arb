@@ -149,5 +149,14 @@
   "menuAddImageError": "파일 이름이 올바르지 않습니다. 소문자, 숫자, -만 사용하고 .jpg, .jpeg, .png 또는 .webp로 끝나야 합니다",
   "menuAddDuplicate": "이 분류에 같은 이름의 메뉴가 이미 있습니다",
   "menuFull": "메뉴가 가득 차서 더 추가할 수 없습니다",
-  "menuAddedSnack": "추가됨: {name}"
+  "menuAddedSnack": "추가됨: {name}",
+  "staffLoginButton": "로그인",
+  "staffLoginBusy": "로그인 중...",
+  "staffDeviceLabelLabel": "기기 이름 (선택 사항)",
+  "staffDeviceLabelHint": "예: 주방 태블릿",
+  "staffLoginDisabled": "서버에서 직원 로그인이 활성화되어 있지 않습니다",
+  "staffLoginFailed": "로그인할 수 없습니다. 다시 시도해 주세요.",
+  "staffLogout": "로그아웃",
+  "staffSessionEnded": "로그인 세션이 만료되었습니다. 다시 로그인해 주세요.",
+  "exportPasswordNote": "파일을 내보내려면 비밀번호를 다시 입력하세요"
 }

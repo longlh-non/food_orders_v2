@@ -522,4 +522,33 @@ class AppLocalizationsLo extends AppLocalizations {
   String menuAddedSnack(String name) {
     return 'ເພີ່ມແລ້ວ: $name';
   }
+
+  @override
+  String get staffLoginButton => 'ເຂົ້າສູ່ລະບົບ';
+
+  @override
+  String get staffLoginBusy => 'ກຳລັງເຂົ້າສູ່ລະບົບ...';
+
+  @override
+  String get staffDeviceLabelLabel => 'ຊື່ອຸປະກອນ (ບໍ່ຈຳເປັນ)';
+
+  @override
+  String get staffDeviceLabelHint => 'ຕົວຢ່າງ: ແທັບເລັດຫ້ອງຄົວ';
+
+  @override
+  String get staffLoginDisabled =>
+      'ເຊີບເວີຍັງບໍ່ໄດ້ເປີດໃຊ້ການເຂົ້າສູ່ລະບົບພະນັກງານ';
+
+  @override
+  String get staffLoginFailed => 'ເຂົ້າສູ່ລະບົບບໍ່ໄດ້, ກະລຸນາລອງໃໝ່';
+
+  @override
+  String get staffLogout => 'ອອກຈາກລະບົບ';
+
+  @override
+  String get staffSessionEnded =>
+      'ການເຂົ້າສູ່ລະບົບໝົດອາຍຸແລ້ວ, ກະລຸນາເຂົ້າສູ່ລະບົບໃໝ່';
+
+  @override
+  String get exportPasswordNote => 'ກະລຸນາປ້ອນລະຫັດຜ່ານອີກຄັ້ງເພື່ອສົ່ງອອກໄຟລ໌';
 }

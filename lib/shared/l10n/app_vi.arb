@@ -721,5 +721,41 @@
         "type": "String"
       }
     }
+  },
+  "staffLoginButton": "Đăng nhập",
+  "@staffLoginButton": {
+    "description": "Button: submit the staff login form."
+  },
+  "staffLoginBusy": "Đang đăng nhập...",
+  "@staffLoginBusy": {
+    "description": "Shown on the login button while the login request is in flight."
+  },
+  "staffDeviceLabelLabel": "Tên thiết bị (không bắt buộc)",
+  "@staffDeviceLabelLabel": {
+    "description": "Field label: the optional device label sent with staff login."
+  },
+  "staffDeviceLabelHint": "Ví dụ: Tablet bếp",
+  "@staffDeviceLabelHint": {
+    "description": "Hint text inside the device label field."
+  },
+  "staffLoginDisabled": "Máy chủ chưa bật đăng nhập nhân viên",
+  "@staffLoginDisabled": {
+    "description": "Error: the server answered 403, staff routes are disabled."
+  },
+  "staffLoginFailed": "Không đăng nhập được, vui lòng thử lại",
+  "@staffLoginFailed": {
+    "description": "Generic login failure: no answer from the server, or an unexpected reply."
+  },
+  "staffLogout": "Đăng xuất",
+  "@staffLogout": {
+    "description": "Button and tooltip: end the current staff session."
+  },
+  "staffSessionEnded": "Phiên đăng nhập đã hết, vui lòng đăng nhập lại",
+  "@staffSessionEnded": {
+    "description": "Shown on the login screen after a 401 on a staff action or the 16-hour session expiry."
+  },
+  "exportPasswordNote": "Nhập lại mật khẩu để xuất file",
+  "@exportPasswordNote": {
+    "description": "Line on the export dialog: the export always asks for the staff password, even when signed in."
   }
 }

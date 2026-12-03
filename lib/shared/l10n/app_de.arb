@@ -149,5 +149,14 @@
   "menuAddImageError": "Ungültiger Dateiname. Nur Kleinbuchstaben, Ziffern und -, Endung .jpg, .jpeg, .png oder .webp",
   "menuAddDuplicate": "In dieser Kategorie gibt es schon ein Gericht mit diesem Namen",
   "menuFull": "Die Speisekarte ist voll, es können keine Gerichte mehr hinzugefügt werden",
-  "menuAddedSnack": "Hinzugefügt: {name}"
+  "menuAddedSnack": "Hinzugefügt: {name}",
+  "staffLoginButton": "Anmelden",
+  "staffLoginBusy": "Anmeldung läuft…",
+  "staffDeviceLabelLabel": "Gerätename (optional)",
+  "staffDeviceLabelHint": "Zum Beispiel: Tablet in der Küche",
+  "staffLoginDisabled": "Die Mitarbeiter-Anmeldung ist auf dem Server nicht aktiviert",
+  "staffLoginFailed": "Anmeldung nicht möglich. Bitte erneut versuchen.",
+  "staffLogout": "Abmelden",
+  "staffSessionEnded": "Ihre Sitzung ist abgelaufen. Bitte erneut anmelden.",
+  "exportPasswordNote": "Geben Sie das Passwort erneut ein, um die Datei zu exportieren"
 }

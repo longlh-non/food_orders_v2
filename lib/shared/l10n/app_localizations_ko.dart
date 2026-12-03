@@ -513,4 +513,31 @@ class AppLocalizationsKo extends AppLocalizations {
   String menuAddedSnack(String name) {
     return '추가됨: $name';
   }
+
+  @override
+  String get staffLoginButton => '로그인';
+
+  @override
+  String get staffLoginBusy => '로그인 중...';
+
+  @override
+  String get staffDeviceLabelLabel => '기기 이름 (선택 사항)';
+
+  @override
+  String get staffDeviceLabelHint => '예: 주방 태블릿';
+
+  @override
+  String get staffLoginDisabled => '서버에서 직원 로그인이 활성화되어 있지 않습니다';
+
+  @override
+  String get staffLoginFailed => '로그인할 수 없습니다. 다시 시도해 주세요.';
+
+  @override
+  String get staffLogout => '로그아웃';
+
+  @override
+  String get staffSessionEnded => '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.';
+
+  @override
+  String get exportPasswordNote => '파일을 내보내려면 비밀번호를 다시 입력하세요';
 }

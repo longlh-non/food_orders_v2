@@ -513,4 +513,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String menuAddedSnack(String name) {
     return '已添加：$name';
   }
+
+  @override
+  String get staffLoginButton => '登录';
+
+  @override
+  String get staffLoginBusy => '正在登录…';
+
+  @override
+  String get staffDeviceLabelLabel => '设备名称（可选）';
+
+  @override
+  String get staffDeviceLabelHint => '例如：厨房平板';
+
+  @override
+  String get staffLoginDisabled => '服务器尚未启用员工登录';
+
+  @override
+  String get staffLoginFailed => '登录失败，请重试';
+
+  @override
+  String get staffLogout => '登出';
+
+  @override
+  String get staffSessionEnded => '登录已过期，请重新登录';
+
+  @override
+  String get exportPasswordNote => '请重新输入密码以导出文件';
 }

@@ -550,4 +550,34 @@ class AppLocalizationsFr extends AppLocalizations {
   String menuAddedSnack(String name) {
     return 'Ajouté : $name';
   }
+
+  @override
+  String get staffLoginButton => 'Se connecter';
+
+  @override
+  String get staffLoginBusy => 'Connexion en cours…';
+
+  @override
+  String get staffDeviceLabelLabel => 'Nom de l\'appareil (facultatif)';
+
+  @override
+  String get staffDeviceLabelHint => 'Par exemple : Tablette de cuisine';
+
+  @override
+  String get staffLoginDisabled =>
+      'La connexion du personnel n\'est pas activée sur le serveur';
+
+  @override
+  String get staffLoginFailed => 'Connexion impossible. Veuillez réessayer.';
+
+  @override
+  String get staffLogout => 'Se déconnecter';
+
+  @override
+  String get staffSessionEnded =>
+      'Votre session a expiré. Veuillez vous reconnecter.';
+
+  @override
+  String get exportPasswordNote =>
+      'Saisissez à nouveau le mot de passe pour exporter le fichier';
 }

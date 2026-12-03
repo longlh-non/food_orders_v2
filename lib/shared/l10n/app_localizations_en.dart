@@ -540,4 +540,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String menuAddedSnack(String name) {
     return 'Added: $name';
   }
+
+  @override
+  String get staffLoginButton => 'Log in';
+
+  @override
+  String get staffLoginBusy => 'Logging in...';
+
+  @override
+  String get staffDeviceLabelLabel => 'Device name (optional)';
+
+  @override
+  String get staffDeviceLabelHint => 'e.g. Kitchen tablet';
+
+  @override
+  String get staffLoginDisabled => 'Staff login is not enabled on the server';
+
+  @override
+  String get staffLoginFailed => 'Could not log in. Please try again.';
+
+  @override
+  String get staffLogout => 'Log out';
+
+  @override
+  String get staffSessionEnded =>
+      'Your session has ended. Please log in again.';
+
+  @override
+  String get exportPasswordNote =>
+      'Enter the password again to export the file';
 }

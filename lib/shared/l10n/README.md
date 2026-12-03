@@ -64,3 +64,20 @@ confirm button) were added to all 10 files. The category names reuse the
 - `en`: drafted.
 - `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
   **unverified** (no fluent reader has checked them). No plural messages.
+
+## Staff login screen, logout and the export password note (staff-login-l10n)
+
+9 keys were added to all 10 files: `staffLoginButton`, `staffLoginBusy`,
+`staffDeviceLabelLabel`, `staffDeviceLabelHint`, `staffLoginDisabled`,
+`staffLoginFailed`, `staffLogout`, `staffSessionEnded`, `exportPasswordNote`.
+No screen uses them yet (the restaurant login screen is a later card). The
+screen's title and the login form's ID/password fields reuse the existing
+`staffLoginTitle`, `staffIdLabel` and `staffPasswordLabel` keys; wrong
+credentials and the 429 lockout reuse `staffWrongCredentials`,
+`tooManyTriesLater` and `tooManyTriesWait`.
+
+- `vi`: agent drafts in the style of the existing staff-login texts,
+  **pending owner acceptance**.
+- `en`: drafted.
+- `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
+  **unverified** (no fluent reader has checked them). No plural messages.

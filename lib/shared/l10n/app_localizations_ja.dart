@@ -514,4 +514,31 @@ class AppLocalizationsJa extends AppLocalizations {
   String menuAddedSnack(String name) {
     return '追加しました：$name';
   }
+
+  @override
+  String get staffLoginButton => 'ログイン';
+
+  @override
+  String get staffLoginBusy => 'ログイン中...';
+
+  @override
+  String get staffDeviceLabelLabel => 'デバイス名（任意）';
+
+  @override
+  String get staffDeviceLabelHint => '例：キッチンのタブレット';
+
+  @override
+  String get staffLoginDisabled => 'サーバーでスタッフログインが有効になっていません';
+
+  @override
+  String get staffLoginFailed => 'ログインできませんでした。もう一度お試しください。';
+
+  @override
+  String get staffLogout => 'ログアウト';
+
+  @override
+  String get staffSessionEnded => 'ログインセッションが終了しました。再度ログインしてください。';
+
+  @override
+  String get exportPasswordNote => 'ファイルを書き出すにはパスワードを再入力してください';
 }

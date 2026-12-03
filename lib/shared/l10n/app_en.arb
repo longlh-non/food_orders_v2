@@ -149,5 +149,14 @@
   "menuAddImageError": "Not a valid file name. Use lowercase letters, digits and -, ending in .jpg, .jpeg, .png or .webp",
   "menuAddDuplicate": "An item with this name already exists in this category",
   "menuFull": "The menu is full, no more items can be added",
-  "menuAddedSnack": "Added: {name}"
+  "menuAddedSnack": "Added: {name}",
+  "staffLoginButton": "Log in",
+  "staffLoginBusy": "Logging in...",
+  "staffDeviceLabelLabel": "Device name (optional)",
+  "staffDeviceLabelHint": "e.g. Kitchen tablet",
+  "staffLoginDisabled": "Staff login is not enabled on the server",
+  "staffLoginFailed": "Could not log in. Please try again.",
+  "staffLogout": "Log out",
+  "staffSessionEnded": "Your session has ended. Please log in again.",
+  "exportPasswordNote": "Enter the password again to export the file"
 }

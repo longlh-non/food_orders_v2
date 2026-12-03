@@ -529,4 +529,32 @@ class AppLocalizationsVi extends AppLocalizations {
   String menuAddedSnack(String name) {
     return 'Đã thêm: $name';
   }
+
+  @override
+  String get staffLoginButton => 'Đăng nhập';
+
+  @override
+  String get staffLoginBusy => 'Đang đăng nhập...';
+
+  @override
+  String get staffDeviceLabelLabel => 'Tên thiết bị (không bắt buộc)';
+
+  @override
+  String get staffDeviceLabelHint => 'Ví dụ: Tablet bếp';
+
+  @override
+  String get staffLoginDisabled => 'Máy chủ chưa bật đăng nhập nhân viên';
+
+  @override
+  String get staffLoginFailed => 'Không đăng nhập được, vui lòng thử lại';
+
+  @override
+  String get staffLogout => 'Đăng xuất';
+
+  @override
+  String get staffSessionEnded =>
+      'Phiên đăng nhập đã hết, vui lòng đăng nhập lại';
+
+  @override
+  String get exportPasswordNote => 'Nhập lại mật khẩu để xuất file';
 }

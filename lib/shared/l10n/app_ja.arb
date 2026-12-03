@@ -149,5 +149,14 @@
   "menuAddImageError": "ファイル名が正しくありません。小文字、数字、- のみで、末尾は .jpg、.jpeg、.png、.webp にしてください",
   "menuAddDuplicate": "このカテゴリには同じ名前のメニューがすでにあります",
   "menuFull": "メニューがいっぱいで、これ以上追加できません",
-  "menuAddedSnack": "追加しました：{name}"
+  "menuAddedSnack": "追加しました：{name}",
+  "staffLoginButton": "ログイン",
+  "staffLoginBusy": "ログイン中...",
+  "staffDeviceLabelLabel": "デバイス名（任意）",
+  "staffDeviceLabelHint": "例：キッチンのタブレット",
+  "staffLoginDisabled": "サーバーでスタッフログインが有効になっていません",
+  "staffLoginFailed": "ログインできませんでした。もう一度お試しください。",
+  "staffLogout": "ログアウト",
+  "staffSessionEnded": "ログインセッションが終了しました。再度ログインしてください。",
+  "exportPasswordNote": "ファイルを書き出すにはパスワードを再入力してください"
 }

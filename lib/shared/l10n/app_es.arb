@@ -149,5 +149,14 @@
   "menuAddImageError": "Nombre de archivo no válido. Usa minúsculas, dígitos y -, y termina en .jpg, .jpeg, .png o .webp",
   "menuAddDuplicate": "Ya existe un plato con ese nombre en esta categoría",
   "menuFull": "El menú está lleno, no se pueden añadir más platos",
-  "menuAddedSnack": "Añadido: {name}"
+  "menuAddedSnack": "Añadido: {name}",
+  "staffLoginButton": "Iniciar sesión",
+  "staffLoginBusy": "Iniciando sesión…",
+  "staffDeviceLabelLabel": "Nombre del dispositivo (opcional)",
+  "staffDeviceLabelHint": "Por ejemplo: Tableta de cocina",
+  "staffLoginDisabled": "El acceso del personal no está habilitado en el servidor",
+  "staffLoginFailed": "No se pudo iniciar sesión. Inténtalo de nuevo.",
+  "staffLogout": "Cerrar sesión",
+  "staffSessionEnded": "Tu sesión ha terminado. Vuelve a iniciar sesión.",
+  "exportPasswordNote": "Vuelve a introducir la contraseña para exportar el archivo"
 }

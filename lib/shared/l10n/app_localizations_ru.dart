@@ -546,4 +546,32 @@ class AppLocalizationsRu extends AppLocalizations {
   String menuAddedSnack(String name) {
     return 'Добавлено: $name';
   }
+
+  @override
+  String get staffLoginButton => 'Войти';
+
+  @override
+  String get staffLoginBusy => 'Вход в систему…';
+
+  @override
+  String get staffDeviceLabelLabel => 'Название устройства (необязательно)';
+
+  @override
+  String get staffDeviceLabelHint => 'Например: планшет на кухне';
+
+  @override
+  String get staffLoginDisabled => 'Вход для сотрудников не включён на сервере';
+
+  @override
+  String get staffLoginFailed => 'Не удалось войти. Попробуйте снова.';
+
+  @override
+  String get staffLogout => 'Выйти';
+
+  @override
+  String get staffSessionEnded => 'Сессия истекла. Войдите снова.';
+
+  @override
+  String get exportPasswordNote =>
+      'Введите пароль ещё раз, чтобы экспортировать файл';
 }

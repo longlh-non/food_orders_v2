@@ -551,4 +551,35 @@ class AppLocalizationsDe extends AppLocalizations {
   String menuAddedSnack(String name) {
     return 'Hinzugefügt: $name';
   }
+
+  @override
+  String get staffLoginButton => 'Anmelden';
+
+  @override
+  String get staffLoginBusy => 'Anmeldung läuft…';
+
+  @override
+  String get staffDeviceLabelLabel => 'Gerätename (optional)';
+
+  @override
+  String get staffDeviceLabelHint => 'Zum Beispiel: Tablet in der Küche';
+
+  @override
+  String get staffLoginDisabled =>
+      'Die Mitarbeiter-Anmeldung ist auf dem Server nicht aktiviert';
+
+  @override
+  String get staffLoginFailed =>
+      'Anmeldung nicht möglich. Bitte erneut versuchen.';
+
+  @override
+  String get staffLogout => 'Abmelden';
+
+  @override
+  String get staffSessionEnded =>
+      'Ihre Sitzung ist abgelaufen. Bitte erneut anmelden.';
+
+  @override
+  String get exportPasswordNote =>
+      'Geben Sie das Passwort erneut ein, um die Datei zu exportieren';
 }

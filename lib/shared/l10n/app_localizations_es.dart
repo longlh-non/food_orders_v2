@@ -549,4 +549,35 @@ class AppLocalizationsEs extends AppLocalizations {
   String menuAddedSnack(String name) {
     return 'Añadido: $name';
   }
+
+  @override
+  String get staffLoginButton => 'Iniciar sesión';
+
+  @override
+  String get staffLoginBusy => 'Iniciando sesión…';
+
+  @override
+  String get staffDeviceLabelLabel => 'Nombre del dispositivo (opcional)';
+
+  @override
+  String get staffDeviceLabelHint => 'Por ejemplo: Tableta de cocina';
+
+  @override
+  String get staffLoginDisabled =>
+      'El acceso del personal no está habilitado en el servidor';
+
+  @override
+  String get staffLoginFailed =>
+      'No se pudo iniciar sesión. Inténtalo de nuevo.';
+
+  @override
+  String get staffLogout => 'Cerrar sesión';
+
+  @override
+  String get staffSessionEnded =>
+      'Tu sesión ha terminado. Vuelve a iniciar sesión.';
+
+  @override
+  String get exportPasswordNote =>
+      'Vuelve a introducir la contraseña para exportar el archivo';
 }
