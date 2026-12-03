@@ -1,6 +1,7 @@
 ---
 name: testing-strategy
-description: How to test food_orders — widget tests for the customer/restaurant apps and handler/SSE tests for the shelf backend. Use when adding or changing tests, or when a task card asks "what tests go with this". Not for running the app in a browser (that's owner acceptance) or for CI setup. Keywords: test, widget test, flutter_test, dart test, shelf handler, SSE test, coverage.
+description: >-
+  How to test food_orders — widget tests for the customer/restaurant apps and handler/SSE tests for the shelf backend. Use when adding or changing tests, or when a task card asks "what tests go with this". Not for running the app in a browser (that's owner acceptance) or for CI setup. Keywords: test, widget test, flutter_test, dart test, shelf handler, SSE test, coverage.
 paths:
   - "test/**"
   - "backend/test/**"

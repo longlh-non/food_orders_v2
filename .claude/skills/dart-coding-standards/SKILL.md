@@ -1,6 +1,7 @@
 ---
 name: dart-coding-standards
-description: Dart/Flutter code conventions for food_orders — formatting, lints, imports, error handling, ChangeNotifier and stream lifecycle. Use when writing or reviewing any .dart file in lib/, test/, or backend/. Not for architecture decisions (see CLAUDE.md invariants) or test design (see testing-strategy). Keywords: dart style, lint, format, analyze, ChangeNotifier, dispose, StreamSubscription, catch.
+description: >-
+  Dart/Flutter code conventions for food_orders — formatting, lints, imports, error handling, ChangeNotifier and stream lifecycle. Use when writing or reviewing any .dart file in lib/, test/, or backend/. Not for architecture decisions (see CLAUDE.md invariants) or test design (see testing-strategy). Keywords: dart style, lint, format, analyze, ChangeNotifier, dispose, StreamSubscription, catch.
 paths:
   - "lib/**/*.dart"
   - "test/**/*.dart"
