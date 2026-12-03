@@ -8,20 +8,6 @@ void main() {
     password: 'test-password-1234',
   );
 
-  tearDown(StaffCredentialsHolder.instance.clear);
-
-  test('the holder starts empty, remembers, and forgets', () {
-    expect(StaffCredentialsHolder.instance.value, isNull);
-    StaffCredentialsHolder.instance.value = creds;
-    expect(StaffCredentialsHolder.instance.value?.id, 'test-staff');
-    expect(
-      StaffCredentialsHolder.instance.value?.password,
-      'test-password-1234',
-    );
-    StaffCredentialsHolder.instance.clear();
-    expect(StaffCredentialsHolder.instance.value, isNull);
-  });
-
   test('headers are exactly the two staff headers', () {
     expect(creds.headers, {
       'X-Staff-Id': 'test-staff',

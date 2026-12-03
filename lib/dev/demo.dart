@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../customer/pages/menu_page.dart';
 import '../customer/state/menu_state.dart';
 import '../restaurant/pages/orders_page.dart';
+import '../restaurant/state/staff_session_controller.dart';
+import '../restaurant/widgets/staff_login_gate.dart';
 import '../shared/api/order_repository.dart';
 import '../shared/l10n.dart';
 import '../shared/theme.dart';
@@ -27,6 +29,8 @@ import '../shared/theme.dart';
 /// Run with: `flutter run -t lib/dev/demo.dart -d chrome --web-port=8082`
 void main() {
   LocaleController.instance.init();
+  // The restaurant half sits behind the same staff login as the real app.
+  StaffSessionController.instance.init();
   OrderRepository.instance.init();
   // Fire-and-forget like init(): the menu page shows a spinner until it
   // arrives, or an error with Retry if the backend is down.
@@ -60,8 +64,13 @@ class DemoApp extends StatelessWidget {
 }
 
 /// Side-by-side layout. Each pane gets its own Theme so the colour palette
-/// matches what the real customer / restaurant apps use. The customer side
-/// is wrapped in a Navigator so pushing to CartPage works within the pane.
+/// matches what the real customer / restaurant apps use. Each side has its
+/// own Navigator, so pushing to CartPage or the menu editor stays within its
+/// pane. The restaurant side is behind the same [StaffLoginGate] as the real
+/// app (decision for `staff-login-restaurant`): signed out, or after a 401,
+/// it shows the login screen, and the gate removes its Navigator (with the
+/// menu editor) like in the real app. Dialogs still open over the whole
+/// window (they use the root Navigator) and are not closed by the gate here.
 class _SplitView extends StatelessWidget {
   const _SplitView();
 
@@ -80,7 +89,12 @@ class _SplitView extends StatelessWidget {
           ),
           const VerticalDivider(width: 1),
           Expanded(
-            child: Theme(data: restaurantTheme(), child: const OrdersPage()),
+            child: Theme(
+              data: restaurantTheme(),
+              child: const StaffLoginGate(
+                child: Navigator(onGenerateRoute: _restaurantRoute),
+              ),
+            ),
           ),
         ],
       ),
@@ -92,3 +106,8 @@ class _SplitView extends StatelessWidget {
 /// is the customer [MenuPage] (the cart is pushed from inside that page).
 Route _customerRoute(RouteSettings settings) =>
     MaterialPageRoute(builder: (_) => const MenuPage());
+
+/// Route factory for the right pane's [Navigator]: the restaurant
+/// [OrdersPage] (the menu editor is pushed from inside that page).
+Route _restaurantRoute(RouteSettings settings) =>
+    MaterialPageRoute(builder: (_) => const OrdersPage());

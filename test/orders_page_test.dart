@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_orders/restaurant/pages/orders_page.dart';
-import 'package:food_orders/restaurant/state/staff_credentials.dart';
+import 'package:food_orders/restaurant/state/staff_session_controller.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
 import 'package:food_orders/shared/api/order_repository.dart';
 import 'package:food_orders/shared/models/order.dart';
@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'helpers/l10n_app.dart';
+import 'helpers/staff_session.dart';
 
 Order orderWith(List<OrderItem> items, {String id = 'order-0001'}) => Order(
   id: id,
@@ -50,8 +51,16 @@ void main() {
   void reset() => OrderRepository.instance
     ..setApiForTest(OrderApiClient())
     ..setOrdersForTest(const []);
-  setUp(reset);
-  tearDown(reset);
+  // Every staff button needs a session; the login gate itself is tested in
+  // staff_login_test.dart.
+  setUp(() {
+    reset();
+    useFakeStaffSession();
+  });
+  tearDown(() {
+    reset();
+    resetStaffSession();
+  });
 
   final withToppings = OrderItem(
     menuItemId: 'xoi-thit',
@@ -256,6 +265,76 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('a status change sends the session header, not a password', (
+      tester,
+    ) async {
+      final sent = <http.Request>[];
+      backend((request) async {
+        sent.add(request);
+        return http.Response('x', 500);
+      });
+      await pumpOrders(tester, [
+        orderWith([plain]),
+      ]);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Đánh dấu sẵn sàng'));
+      await tester.pumpAndSettle();
+
+      expect(sent, hasLength(1));
+      expect(sent.single.method, 'PATCH');
+      expect(sent.single.headers['X-Staff-Session'], fakeStaffToken);
+      expect(sent.single.headers.containsKey('X-Staff-Password'), isFalse);
+    });
+
+    testWidgets('401 on a status change ends the session: sent once, no '
+        'retry, no credential dialog, no snackbar', (tester) async {
+      final sent = <http.Request>[];
+      backend((request) async {
+        sent.add(request);
+        return http.Response('x', 401);
+      });
+      await pumpOrders(tester, [
+        orderWith([plain]),
+      ]);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Đánh dấu sẵn sàng'));
+      await tester.pumpAndSettle();
+
+      expect(sent, hasLength(1));
+      expect(StaffSessionController.instance.signedIn, isFalse);
+      expect(StaffSessionController.instance.sessionEnded, isTrue);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text(failure), findsNothing);
+      expect(statusOf('order-0001'), OrderStatus.preparing);
+    });
+
+    for (final (status, message) in [
+      (403, 'Chức năng đang tắt trên máy chủ'),
+      (429, 'Thử lại sau.'),
+      (409, 'Đơn này đã được xử lý'),
+    ]) {
+      testWidgets('HTTP $status on a status change shows "$message"; the '
+          'session stays', (tester) async {
+        backend((request) async {
+          // The 409 path re-reads the list.
+          if (request.method == 'GET') return http.Response('[]', 200);
+          return http.Response('x', status);
+        });
+        await pumpOrders(tester, [
+          orderWith([plain]),
+        ]);
+
+        await tester.tap(
+          find.widgetWithText(FilledButton, 'Đánh dấu sẵn sàng'),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text(message), findsOneWidget);
+        expect(StaffSessionController.instance.signedIn, isTrue);
+      });
+    }
 
     testWidgets('a new order shows a SnackBar with no Accept action', (
       tester,
@@ -596,11 +675,6 @@ void main() {
     final soon = now.add(const Duration(minutes: 10));
     final longAgo = now.subtract(const Duration(days: 3));
     final item = OrderItem(name: 'Trà đá', quantity: 1, price: 4000);
-    const creds = StaffCredentials(
-      id: 'test-staff',
-      password: 'test-password-1234',
-    );
-
     http.Response json(Object body, [int status = 200]) => http.Response.bytes(
       utf8.encode(jsonEncode(body)),
       status,
@@ -629,11 +703,6 @@ void main() {
         find.widgetWithText(OutlinedButton, 'Đã nhận chuyển khoản');
     Finder switchButton() =>
         find.widgetWithText(OutlinedButton, 'Chuyển sang tiền mặt');
-    Finder idField() => find.widgetWithText(TextField, 'Mã nhân viên');
-    Finder passwordField() =>
-        find.widgetWithText(TextField, 'Mật khẩu nhân viên');
-    Finder confirmDialogButton() =>
-        find.widgetWithText(FilledButton, 'Xác nhận');
 
     late List<http.Request> posts;
     late List<http.Request> gets;
@@ -641,13 +710,11 @@ void main() {
     late Future<http.Response> Function(http.Request) onGet;
 
     setUp(() {
-      StaffCredentialsHolder.instance.clear();
       posts = [];
       gets = [];
       onPost = (_) async => http.Response('boom', 500);
       onGet = (_) async => json([]);
     });
-    tearDown(StaffCredentialsHolder.instance.clear);
 
     Future<void> start(
       WidgetTester tester,
@@ -733,10 +800,9 @@ void main() {
       expect(switchButton(), findsNothing);
     });
 
-    testWidgets('confirm with remembered credentials: one request, no dialog', (
+    testWidgets('confirm sends the session header: one request, no dialog', (
       tester,
     ) async {
-      StaffCredentialsHolder.instance.value = creds;
       onPost = (_) async =>
           json(transfer('order-482913', OrderStatus.preparing).toJson());
       await start(tester, [
@@ -749,8 +815,9 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       expect(posts, hasLength(1));
       expect(posts.single.url.path, '/api/orders/order-482913/confirm-payment');
-      expect(posts.single.headers['X-Staff-Id'], creds.id);
-      expect(posts.single.headers['X-Staff-Password'], creds.password);
+      expect(posts.single.headers['X-Staff-Session'], fakeStaffToken);
+      expect(posts.single.headers.containsKey('X-Staff-Id'), isFalse);
+      expect(posts.single.headers.containsKey('X-Staff-Password'), isFalse);
       expect(find.text('Chuyển khoản'), findsOneWidget);
       expect(confirmButton(), findsNothing);
       expect(switchButton(), findsNothing);
@@ -758,7 +825,6 @@ void main() {
 
     testWidgets('a second tap while the first request is in flight is '
         'ignored: exactly one request', (tester) async {
-      StaffCredentialsHolder.instance.value = creds;
       final hold = Completer<http.Response>();
       onPost = (_) => hold.future;
       await start(tester, [
@@ -780,9 +846,8 @@ void main() {
       expect(posts, hasLength(1));
     });
 
-    testWidgets('staff switch to cash with remembered credentials, also on an '
-        'expired order', (tester) async {
-      StaffCredentialsHolder.instance.value = creds;
+    testWidgets('staff switch to cash with the session, also on an expired '
+        'order', (tester) async {
       onPost = (_) async => json(
         Order(
           id: 'order-482913',
@@ -809,52 +874,10 @@ void main() {
       expect(find.text('Hết hạn thanh toán'), findsNothing);
     });
 
-    testWidgets(
-      'without credentials: Cancel sends nothing; typing both sends once '
-      'and remembers them',
-      (tester) async {
-        onPost = (_) async =>
-            json(transfer('order-482913', OrderStatus.preparing).toJson());
-        await start(tester, [
-          transfer('order-482913', OrderStatus.awaiting_payment, due: soon),
-        ]);
-
-        await tester.tap(confirmButton());
-        await tester.pumpAndSettle();
-        expect(find.byType(AlertDialog), findsOneWidget);
-        await tester.tap(find.text('Hủy'));
-        await tester.pumpAndSettle();
-        expect(find.byType(AlertDialog), findsNothing);
-        expect(posts, isEmpty);
-
-        await tester.tap(confirmButton());
-        await tester.pumpAndSettle();
-        await tester.enterText(idField(), creds.id);
-        await tester.enterText(passwordField(), creds.password);
-        await tester.pump();
-        await tester.tap(confirmDialogButton());
-        await tester.pumpAndSettle();
-
-        expect(find.byType(AlertDialog), findsNothing);
-        expect(posts, hasLength(1));
-        expect(StaffCredentialsHolder.instance.value?.id, creds.id);
-        expect(StaffCredentialsHolder.instance.value?.password, creds.password);
-      },
-    );
-
-    testWidgets('401 clears the remembered credentials and asks again', (
+    testWidgets('signed out: nothing is sent and no credential dialog', (
       tester,
     ) async {
-      StaffCredentialsHolder.instance.value = const StaffCredentials(
-        id: 'old-staff',
-        password: 'old-password-123',
-      );
-      var attempt = 0;
-      onPost = (request) async {
-        attempt++;
-        if (attempt == 1) return http.Response('x', 401);
-        return json(transfer('order-482913', OrderStatus.preparing).toJson());
-      };
+      useFakeStaffSession(signedIn: false);
       await start(tester, [
         transfer('order-482913', OrderStatus.awaiting_payment, due: soon),
       ]);
@@ -862,34 +885,44 @@ void main() {
       await tester.tap(confirmButton());
       await tester.pumpAndSettle();
 
-      expect(StaffCredentialsHolder.instance.value, isNull);
-      expect(find.byType(AlertDialog), findsOneWidget);
-      expect(find.text('Sai mã nhân viên hoặc mật khẩu'), findsOneWidget);
-      // The holder was cleared, so the new dialog starts empty.
-      expect(tester.widget<TextField>(idField()).controller!.text, isEmpty);
-
-      await tester.enterText(idField(), creds.id);
-      await tester.enterText(passwordField(), creds.password);
-      await tester.pump();
-      await tester.tap(confirmDialogButton());
-      await tester.pumpAndSettle();
-
+      expect(posts, isEmpty);
       expect(find.byType(AlertDialog), findsNothing);
-      expect(posts, hasLength(2));
-      expect(posts[0].headers['X-Staff-Id'], 'old-staff');
-      expect(posts[1].headers['X-Staff-Id'], creds.id);
-      expect(StaffCredentialsHolder.instance.value?.id, creds.id);
+      expect(find.byType(TextField), findsNothing);
     });
+
+    for (final (label, tap) in <(String, Finder Function())>[
+      ('confirm payment', confirmButton),
+      ('switch to cash', switchButton),
+    ]) {
+      testWidgets('401 on $label ends the session: sent once, not retried, '
+          'no credential dialog', (tester) async {
+        onPost = (_) async => http.Response('x', 401);
+        await start(tester, [
+          transfer('order-482913', OrderStatus.awaiting_payment, due: soon),
+        ]);
+
+        await tester.tap(tap());
+        await tester.pumpAndSettle();
+
+        final session = StaffSessionController.instance;
+        expect(session.signedIn, isFalse);
+        expect(session.sessionEnded, isTrue);
+        expect(posts, hasLength(1));
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byType(TextField), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
 
     for (final (status, message) in [
       (403, 'Chức năng đang tắt trên máy chủ'),
       (429, 'Thử lại sau.'),
       (500, 'Không thể cập nhật. Thử lại.'),
     ]) {
-      testWidgets('HTTP $status shows "$message"; credentials kept', (
+      testWidgets('HTTP $status shows "$message"; the session stays', (
         tester,
       ) async {
-        StaffCredentialsHolder.instance.value = creds;
         onPost = (_) async => http.Response('x', status);
         await start(tester, [
           transfer('order-482913', OrderStatus.awaiting_payment, due: soon),
@@ -900,7 +933,7 @@ void main() {
 
         expect(find.text(message), findsOneWidget);
         expect(find.byType(AlertDialog), findsNothing);
-        expect(StaffCredentialsHolder.instance.value, creds);
+        expect(StaffSessionController.instance.signedIn, isTrue);
         expect(posts, hasLength(1));
         await tester.pumpWidget(const SizedBox());
       });
@@ -909,7 +942,6 @@ void main() {
     testWidgets('a network error shows the generic failure text', (
       tester,
     ) async {
-      StaffCredentialsHolder.instance.value = creds;
       onPost = (_) => throw http.ClientException('boom');
       await start(tester, [
         transfer('order-482913', OrderStatus.awaiting_payment, due: soon),
@@ -928,7 +960,6 @@ void main() {
       'tap\'s own "Đơn này đã được xử lý" is the last thing shown',
       (tester) async {
         var rings = 0;
-        StaffCredentialsHolder.instance.value = creds;
         onPost = (_) async => http.Response('x', 409);
         // The id was seeded as awaiting (unrung) at mount; coming back
         // `preparing` is exactly the case that also rings the one-time
@@ -956,35 +987,10 @@ void main() {
       },
     );
 
-    testWidgets('an accent in the staff ID is refused before sending', (
-      tester,
-    ) async {
-      await start(tester, [
-        transfer('order-482913', OrderStatus.awaiting_payment, due: soon),
-      ]);
-
-      await tester.tap(confirmButton());
-      await tester.pumpAndSettle();
-      await tester.enterText(idField(), 'nhân-viên');
-      await tester.enterText(passwordField(), creds.password);
-      await tester.pump();
-      await tester.tap(confirmDialogButton());
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text('Chỉ dùng chữ không dấu, số và ký hiệu thông thường'),
-        findsOneWidget,
-      );
-      expect(find.byType(AlertDialog), findsOneWidget);
-      expect(posts, isEmpty);
-      await tester.pumpWidget(const SizedBox());
-    });
-
     testWidgets('a confirm via the button rings the one-time chime', (
       tester,
     ) async {
       var rings = 0;
-      StaffCredentialsHolder.instance.value = creds;
       onPost = (_) async =>
           json(transfer('order-482913', OrderStatus.preparing).toJson());
       await start(tester, [

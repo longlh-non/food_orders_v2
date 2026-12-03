@@ -4,16 +4,13 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_orders/restaurant/api/menu_admin_client.dart';
 import 'package:food_orders/restaurant/state/menu_admin_state.dart';
-import 'package:food_orders/restaurant/state/staff_credentials.dart';
+import 'package:food_orders/restaurant/state/staff_session_controller.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
 import 'package:food_orders/shared/models/menu_item.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-// Obviously fake test values.
-const staffId = 'test-staff';
-const password = 'test-password-1234';
-const creds = StaffCredentials(id: staffId, password: password);
+import 'helpers/staff_session.dart';
 
 Map<String, Object?> item(
   String id,
@@ -41,6 +38,7 @@ void main() {
   late List<http.Request> patches;
   late Future<http.Response> Function(http.Request) onGet;
   late Future<http.Response> Function(http.Request) onPatch;
+  late StaffSessionController session;
 
   MenuAdminState build() {
     final mock = MockClient((r) {
@@ -58,9 +56,9 @@ void main() {
     patches = [];
     onGet = (_) async => json([item('a', 'Trà đá'), item('b', 'Cà phê')]);
     onPatch = (r) async => json(item('a', 'Trà đá', price: 5000));
-    StaffCredentialsHolder.instance.value = creds;
+    session = useFakeStaffSession();
   });
-  tearDown(StaffCredentialsHolder.instance.clear);
+  tearDown(resetStaffSession);
 
   test('parseMenuPrice accepts whole numbers 0..1.000.000 only', () {
     expect(parseMenuPrice('25000'), 25000);
@@ -126,7 +124,7 @@ void main() {
   });
 
   test(
-    'setPrice replaces the item from the reply and sends credentials',
+    'setPrice replaces the item from the reply and sends the session',
     () async {
       final state = build();
       addTearDown(state.dispose);
@@ -138,7 +136,8 @@ void main() {
       expect(state.saveError, isNull);
       expect(patches.single.url.path, '/api/menu/a');
       expect(jsonDecode(patches.single.body), {'price': 5000});
-      expect(patches.single.headers['X-Staff-Id'], staffId);
+      expect(patches.single.headers['X-Staff-Session'], fakeStaffToken);
+      expect(patches.single.headers.containsKey('X-Staff-Id'), isFalse);
     },
   );
 
@@ -173,32 +172,38 @@ void main() {
     expect(state.isSaving('a'), isFalse);
   });
 
-  test('401 clears the credentials and asks again', () async {
+  test('401 ends the session; nothing is retried or sent after', () async {
     onPatch = (_) async => http.Response('x', 401);
     final state = build();
     addTearDown(state.dispose);
     await state.load();
-    expect(await state.setPrice('a', 5000), MenuSaveResult.needsCredentials);
-    expect(StaffCredentialsHolder.instance.value, isNull);
-    expect(state.saveError, MenuSaveError.wrongCredentials);
+    expect(await state.setPrice('a', 5000), MenuSaveResult.sessionEnded);
+    expect(patches, hasLength(1));
+    expect(session.signedIn, isFalse);
+    expect(session.sessionEnded, isTrue);
+    expect(state.saveError, isNull);
     expect(state.items.first.price, 4000);
-    // Without credentials nothing is sent.
+    expect(state.isSaving('a'), isFalse);
+    // Without a session nothing is sent.
     patches.clear();
-    expect(await state.setPrice('a', 5000), MenuSaveResult.needsCredentials);
+    expect(await state.setPrice('a', 5000), MenuSaveResult.sessionEnded);
     expect(patches, isEmpty);
   });
 
-  test('unsendable credentials: nothing is sent, error is other', () async {
-    StaffCredentialsHolder.instance.value = const StaffCredentials(
-      id: 'nhân-viên',
-      password: password,
-    );
+  test('a late 401 for an old session leaves a newer login alone', () async {
+    final gate = Completer<http.Response>();
+    onPatch = (_) => gate.future;
     final state = build();
     addTearDown(state.dispose);
     await state.load();
-    expect(await state.setPrice('a', 5000), MenuSaveResult.failed);
-    expect(state.saveError, MenuSaveError.other);
-    expect(patches, isEmpty);
+    final pending = state.setPrice('a', 5000);
+    // Staff signed out and in again while the call was in flight.
+    session.signIn(
+      fakeStaffSession(token: 'NEWERtokenBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB'),
+    );
+    gate.complete(http.Response('x', 401));
+    expect(await pending, MenuSaveResult.sessionEnded);
+    expect(session.signedIn, isTrue);
   });
 
   test('403 says editing is disabled', () async {
@@ -208,7 +213,7 @@ void main() {
     await state.load();
     expect(await state.setAvailable('a', false), MenuSaveResult.failed);
     expect(state.saveError, MenuSaveError.editingDisabled);
-    expect(StaffCredentialsHolder.instance.value, isNotNull);
+    expect(session.signedIn, isTrue);
   });
 
   test('429 says too many tries, with the wait when given', () async {
@@ -226,17 +231,16 @@ void main() {
     expect(state.saveErrorWaitSeconds, isNull);
   });
 
-  test('no message contains the staff ID or password', () async {
+  test('no message contains the token', () async {
     final state = build();
     addTearDown(state.dispose);
     await state.load();
     for (final status in [400, 401, 403, 404, 429, 500]) {
-      onPatch = (_) async => http.Response('$staffId $password', status);
-      StaffCredentialsHolder.instance.value = creds;
+      onPatch = (_) async => http.Response(fakeStaffToken, status);
+      session.signIn(fakeStaffSession());
       await state.setAvailable('a', false);
-      final shown = '${state.saveError} ${state.saveErrorWaitSeconds}';
-      expect(shown, isNot(contains(staffId)));
-      expect(shown, isNot(contains(password)));
+      final shown = '${state.saveError} ${state.saveErrorWaitSeconds} $state';
+      expect(shown, isNot(contains(fakeStaffToken)));
     }
   });
 
@@ -305,7 +309,7 @@ void main() {
       expect(state.saveError, isNull);
       expect(state.isAdding, isFalse);
       expect(posts.single.url.path, '/api/menu');
-      expect(posts.single.headers['X-Staff-Id'], staffId);
+      expect(posts.single.headers['X-Staff-Session'], fakeStaffToken);
     });
 
     test('a reply that repeats a known id replaces that row', () async {
@@ -328,7 +332,7 @@ void main() {
       (503, MenuSaveError.menuFull),
     ]) {
       test('$status keeps the list and sets $error', () async {
-        onPost = (_) async => http.Response('$staffId $password', status);
+        onPost = (_) async => http.Response(fakeStaffToken, status);
         final state = buildAdd();
         addTearDown(state.dispose);
         await state.load();
@@ -336,7 +340,7 @@ void main() {
         expect(state.items, hasLength(2));
         expect(state.saveError, error);
         expect(state.isAdding, isFalse);
-        expect(StaffCredentialsHolder.instance.value, isNotNull);
+        expect(session.signedIn, isTrue);
       });
     }
 
@@ -349,35 +353,32 @@ void main() {
       expect(state.saveErrorWaitSeconds, 42);
     });
 
-    test('401 clears the holder and needs credentials', () async {
+    test('401 ends the session; the list is unchanged', () async {
       onPost = (_) async => http.Response('x', 401);
       final state = buildAdd();
       addTearDown(state.dispose);
       await state.load();
-      expect(await state.addItem(draft), MenuSaveResult.needsCredentials);
-      expect(StaffCredentialsHolder.instance.value, isNull);
-      expect(state.saveError, MenuSaveError.wrongCredentials);
+      expect(await state.addItem(draft), MenuSaveResult.sessionEnded);
+      expect(session.signedIn, isFalse);
+      expect(state.saveError, isNull);
       expect(state.items, hasLength(2));
+      expect(state.isAdding, isFalse);
+      expect(posts, hasLength(1));
     });
 
-    test('no credentials: nothing is sent', () async {
-      StaffCredentialsHolder.instance.clear();
+    test('signed out: nothing is sent', () async {
+      session.endLocally();
       final state = buildAdd();
       addTearDown(state.dispose);
-      expect(await state.addItem(draft), MenuSaveResult.needsCredentials);
+      expect(await state.addItem(draft), MenuSaveResult.sessionEnded);
       expect(posts, isEmpty);
     });
 
-    test('unsendable credentials: nothing is sent, error is other', () async {
-      StaffCredentialsHolder.instance.value = const StaffCredentials(
-        id: 'nhân-viên',
-        password: password,
-      );
+    test('sends the session header', () async {
       final state = buildAdd();
       addTearDown(state.dispose);
-      expect(await state.addItem(draft), MenuSaveResult.failed);
-      expect(state.saveError, MenuSaveError.other);
-      expect(posts, isEmpty);
+      expect(await state.addItem(draft), MenuSaveResult.saved);
+      expect(posts.single.headers['X-Staff-Session'], fakeStaffToken);
     });
 
     test('a second add while adding is ignored; isAdding is true', () async {

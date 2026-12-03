@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:food_orders/restaurant/api/menu_admin_client.dart';
 import 'package:food_orders/restaurant/pages/menu_edit_page.dart';
 import 'package:food_orders/restaurant/state/menu_admin_state.dart';
-import 'package:food_orders/restaurant/state/staff_credentials.dart';
+import 'package:food_orders/restaurant/state/staff_session_controller.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
 import 'package:food_orders/shared/l10n.dart';
 import 'package:food_orders/shared/models/menu_item.dart';
@@ -14,10 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'helpers/l10n_app.dart';
-
-// Obviously fake test values.
-const staffId = 'test-staff';
-const password = 'test-password-1234';
+import 'helpers/staff_session.dart';
 
 Map<String, Object?> menuJson(
   String id,
@@ -69,7 +66,7 @@ void main() {
     posts = [];
     onGet = (_) async => json([menuJson('a', 'Trà đá')]);
     onPost = (r) async => created(r);
-    StaffCredentialsHolder.instance.clear();
+    useFakeStaffSession();
     final mock = MockClient((r) {
       if (r.method == 'GET') return onGet(r);
       posts.add(r);
@@ -81,16 +78,9 @@ void main() {
     );
   });
   tearDown(() {
-    StaffCredentialsHolder.instance.clear();
+    resetStaffSession();
     state.dispose();
   });
-
-  void withCredentials() {
-    StaffCredentialsHolder.instance.value = const StaffCredentials(
-      id: staffId,
-      password: password,
-    );
-  }
 
   Future<void> pumpPage(
     WidgetTester tester, {
@@ -145,14 +135,6 @@ void main() {
     await pickCategory(tester, 'Đồ ăn');
   }
 
-  Future<void> logIn(WidgetTester tester) async {
-    await tester.enterText(field('Mã nhân viên'), staffId);
-    await tester.enterText(field('Mật khẩu nhân viên'), password);
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Xác nhận'));
-    await tester.pumpAndSettle();
-  }
-
   group('the add button', () {
     testWidgets('is hidden while loading and when the load failed', (
       tester,
@@ -189,7 +171,6 @@ void main() {
     ) async {
       final gate = Completer<http.Response>();
       onPost = (_) => gate.future;
-      withCredentials();
       await pumpPage(tester);
       expect(
         tester
@@ -215,49 +196,39 @@ void main() {
     });
   });
 
-  group('credentials', () {
-    testWidgets('are asked before the form', (tester) async {
+  group('the session', () {
+    testWidgets('the form opens at once: no credential dialog', (tester) async {
       await pumpPage(tester);
       await openForm(tester);
-      expect(find.text('Đăng nhập nhân viên'), findsOneWidget);
-      expect(find.text('Thêm món mới'), findsNothing);
-      await logIn(tester);
+      expect(find.text('Đăng nhập nhân viên'), findsNothing);
       expect(find.text('Thêm món mới'), findsOneWidget);
       expect(posts, isEmpty);
     });
 
-    testWidgets('cancelling the login opens no form', (tester) async {
+    testWidgets('the add sends the session header', (tester) async {
       await pumpPage(tester);
       await openForm(tester);
-      await tester.tap(find.text('Hủy'));
-      await tester.pumpAndSettle();
-      expect(find.text('Thêm món mới'), findsNothing);
-      expect(posts, isEmpty);
+      await fillValid(tester);
+      await submit(tester);
+      expect(posts.single.headers['X-Staff-Session'], fakeStaffToken);
+      expect(posts.single.headers.containsKey('X-Staff-Password'), isFalse);
     });
 
-    testWidgets('a 401 asks again, then sends the same form', (tester) async {
+    testWidgets('a 401 ends the session: sent once, the form does not reopen, '
+        'no credential dialog', (tester) async {
       onPost = (_) async => http.Response('x', 401);
       await pumpPage(tester);
       await openForm(tester);
-      await logIn(tester);
       await fillValid(tester);
       await submit(tester);
       expect(posts, hasLength(1));
-      expect(find.text('Đăng nhập nhân viên'), findsOneWidget);
-      expect(find.text('Sai mã nhân viên hoặc mật khẩu'), findsOneWidget);
-      expect(StaffCredentialsHolder.instance.value, isNull);
-      onPost = (r) async => created(r);
-      await logIn(tester);
-      expect(posts, hasLength(2));
-      expect(jsonDecode(posts.last.body)['name'], 'Xôi gà');
-      expect(find.text('Thêm món mới'), findsNothing);
-      expect(find.text('Xôi gà'), findsOneWidget);
+      expect(StaffSessionController.instance.signedIn, isFalse);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Sai mã nhân viên hoặc mật khẩu'), findsNothing);
     });
   });
 
   group('the form', () {
-    setUp(withCredentials);
-
     testWidgets('blocks an empty form and sends nothing', (tester) async {
       await pumpPage(tester);
       await openForm(tester);
@@ -388,7 +359,6 @@ void main() {
   });
 
   group('server answers reopen the form with the typed values', () {
-    setUp(withCredentials);
     final cases = <String, (http.Response, String)>{
       '409': (http.Response('x', 409), 'Đã có món trùng tên trong mục này'),
       '503': (
@@ -454,16 +424,13 @@ void main() {
     });
   });
 
-  testWidgets('neither the ID nor the password appears in the widget tree', (
-    tester,
-  ) async {
-    onPost = (_) async => http.Response('$staffId $password', 409);
+  testWidgets('the token never appears in the widget tree', (tester) async {
+    onPost = (_) async => http.Response(fakeStaffToken, 409);
     await pumpPage(tester);
     await openForm(tester);
-    await logIn(tester);
     await fillValid(tester);
     await submit(tester);
-    for (final secret in [staffId, password]) {
+    for (final secret in [fakeStaffToken]) {
       expect(find.textContaining(secret), findsNothing);
       expect(
         find.byWidgetPredicate((w) {
@@ -488,7 +455,6 @@ void main() {
       testWidgets('$locale x$scale: the form scrolls, no overflow', (
         tester,
       ) async {
-        withCredentials();
         await pumpPage(
           tester,
           width: 360,
@@ -530,7 +496,6 @@ void main() {
 
   group('wording', () {
     testWidgets('vi labels', (tester) async {
-      withCredentials();
       await pumpPage(tester);
       await openForm(tester);
       for (final text in [
@@ -549,7 +514,6 @@ void main() {
     });
 
     testWidgets('en labels', (tester) async {
-      withCredentials();
       await pumpPage(tester, locale: const Locale('en'));
       expect(find.byTooltip('Add item'), findsOneWidget);
       await openForm(tester);

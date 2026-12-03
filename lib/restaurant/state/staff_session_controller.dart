@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../api/staff_session_client.dart';
+import 'staff_credentials.dart';
 import 'staff_session_storage.dart';
 
 /// Reads the saved session; returns `null` when none is saved or it is
@@ -31,8 +32,16 @@ class StaffSessionController extends ChangeNotifier {
        _writeSession = writeSession ?? writeStoredStaffSession,
        _now = now ?? DateTime.now;
 
+  static StaffSessionController _instance = StaffSessionController();
+
   /// The one controller the restaurant app shares.
-  static final StaffSessionController instance = StaffSessionController();
+  static StaffSessionController get instance => _instance;
+
+  /// Tests only: replaces [instance] (pass `null` for a fresh default one),
+  /// so widget tests can sign in with a fake client and fake storage.
+  @visibleForTesting
+  static void setInstanceForTest(StaffSessionController? controller) =>
+      _instance = controller ?? StaffSessionController();
 
   final StaffSessionClient _client;
   final ReadStaffSession _readSession;
@@ -40,6 +49,13 @@ class StaffSessionController extends ChangeNotifier {
   final DateTime Function() _now;
 
   StaffSession? _session;
+  bool _ended = false;
+
+  /// True when the last session ended without staff logging out: a staff
+  /// call answered 401 ([endLocally]) or the stored session had already
+  /// expired ([init]). The login screen then says the session ended. Reset
+  /// by [signIn] and [signOut].
+  bool get sessionEnded => _ended;
 
   /// The signed-in session, or `null` when signed out.
   StaffSession? get session => _session;
@@ -65,14 +81,28 @@ class StaffSessionController extends ChangeNotifier {
     if (stored == null) return;
     if (!stored.expiresAt.isAfter(_now())) {
       _writeSession(null);
+      _ended = true;
       return;
     }
     _session = stored;
   }
 
+  /// Sends the typed [credentials] (and the optional [deviceLabel]) to
+  /// `POST /staff/login` and, on success, signs in with the new session.
+  /// Throws what [StaffSessionClient.login] throws ([ArgumentError] when
+  /// nothing could be sent, [StaffSessionException] when the server said
+  /// no); the controller then stays as it was.
+  Future<void> login(
+    StaffCredentials credentials, {
+    String? deviceLabel,
+  }) async {
+    signIn(await _client.login(credentials, deviceLabel: deviceLabel));
+  }
+
   /// Stores [session] as the signed-in one and notifies.
   void signIn(StaffSession session) {
     _session = session;
+    _ended = false;
     _writeSession(session);
     notifyListeners();
   }
@@ -86,6 +116,7 @@ class StaffSessionController extends ChangeNotifier {
     final previous = _session;
     if (previous == null) return;
     _session = null;
+    _ended = false;
     _writeSession(null);
     notifyListeners();
     if (tellServer) {
@@ -96,9 +127,16 @@ class StaffSessionController extends ChangeNotifier {
   /// Clears the session from memory and storage and notifies, without
   /// telling the server. Call this when any staff call answers 401 (the
   /// token is already dead on the server; there's nothing to end there).
-  void endLocally() {
-    if (_session == null) return;
+  ///
+  /// Pass the [token] the failed call sent: when the held session is no
+  /// longer that one (staff already signed in again while the call was in
+  /// flight), nothing happens, so a late 401 never ends a newer session.
+  void endLocally({String? token}) {
+    final current = _session;
+    if (current == null) return;
+    if (token != null && current.token != token) return;
     _session = null;
+    _ended = true;
     _writeSession(null);
     notifyListeners();
   }

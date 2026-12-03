@@ -48,9 +48,13 @@ extension on ExportReport {
 /// Opens the "Export month" dialog: pick a month, type the staff ID and
 /// password, choose a report (two Excel reports or the CSV), download it.
 ///
-/// The staff ID and password are kept only in memory
-/// ([StaffCredentialsHolder]) so staff type them once per visit; wrong ones
-/// clear both. Errors show short fixed texts.
+/// The export always needs the password, even when staff are signed in (the
+/// CSV holds customer names; owner decision SL-f): both fields start empty
+/// every time the dialog opens, the values live only in this dialog and are
+/// gone when it closes, and the staff session is never sent here. A wrong
+/// password (401) shows the wrong-credentials text and clears the password
+/// field; it does **not** end the staff session. Errors show short fixed
+/// texts.
 Future<void> showExportMonthDialog(
   BuildContext context, {
   ExportClient? client,
@@ -87,12 +91,9 @@ class _ExportMonthDialog extends StatefulWidget {
 
 class _ExportMonthDialogState extends State<_ExportMonthDialog> {
   late String _month = widget.months.first;
-  late final _id = TextEditingController(
-    text: StaffCredentialsHolder.instance.value?.id ?? '',
-  );
-  late final _password = TextEditingController(
-    text: StaffCredentialsHolder.instance.value?.password ?? '',
-  );
+  // Always empty at open: the export asks for the password every time.
+  final _id = TextEditingController();
+  final _password = TextEditingController();
   var _report = ExportReport.summary;
   var _busy = false;
   _ExportError? _error;
@@ -132,7 +133,6 @@ class _ExportMonthDialogState extends State<_ExportMonthDialog> {
         report: _report,
         credentials: credentials,
       );
-      StaffCredentialsHolder.instance.value = credentials;
       widget.saveFile(bytes, _report.fileName(_month), _report.mimeType);
       if (mounted) Navigator.of(context).pop();
     } on ExportException catch (e) {
@@ -141,10 +141,9 @@ class _ExportMonthDialogState extends State<_ExportMonthDialog> {
         _busy = false;
         switch (e.failure) {
           case ExportFailure.wrongCredentials:
-            // Forget both, so wrong ones aren't sent again next time. One
-            // message: the server doesn't say which half was wrong.
-            StaffCredentialsHolder.instance.clear();
-            _id.clear();
+            // One message: the server doesn't say which half was wrong.
+            // The password is cleared so it isn't sent again by mistake;
+            // the staff session is left alone (this is only the export).
             _password.clear();
             _error = const _ExportError(_ExportErrorKind.wrongCredentials);
           case ExportFailure.disabled:
@@ -215,12 +214,14 @@ class _ExportMonthDialogState extends State<_ExportMonthDialog> {
                 : (r) => setState(() => _report = r ?? _report),
           ),
           const SizedBox(height: 12),
+          Text(l10n.exportPasswordNote),
+          const SizedBox(height: 4),
           TextField(
             controller: _id,
             enableSuggestions: false,
             autocorrect: false,
-            // No autofill for either field: the shared password is meant to
-            // live in memory only, not in every device's password manager.
+            // No autofill for either field: the shared password is typed for
+            // this one export, not kept in every device's password manager.
             autofillHints: const [],
             enableIMEPersonalizedLearning: false,
             decoration: InputDecoration(labelText: l10n.staffIdLabel),

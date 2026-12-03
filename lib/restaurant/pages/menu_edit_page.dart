@@ -6,16 +6,15 @@ import '../../shared/models/menu_item.dart';
 import '../../shared/money.dart';
 import '../api/menu_admin_client.dart';
 import '../state/menu_admin_state.dart';
-import '../state/staff_credentials.dart';
 import '../widgets/menu_item_form_dialog.dart';
-import '../widgets/staff_login_dialog.dart';
 
 /// Staff screen for changing the menu: each item's price and its sold-out
 /// switch, and a button that adds a new item. Opened from the AppBar of `OrdersPage` with a plain `Navigator.push`.
 ///
 /// Loads the menu on open (spinner, error with a Retry button, or an empty
-/// message). Staff type the shared staff ID and password in a dialog before
-/// the first save; they stay in memory only ([StaffCredentialsHolder]).
+/// message). Saves use the signed-in staff session; no ID or password is
+/// asked here. When the server says the session is no longer valid (401),
+/// the session ends and the app's login gate removes this page.
 /// Pass [state] in tests; the app lets the page build and own its own.
 class MenuEditPage extends StatefulWidget {
   const MenuEditPage({super.key, this.state});
@@ -48,29 +47,11 @@ class _MenuEditPageState extends State<MenuEditPage> {
     super.dispose();
   }
 
-  /// Makes sure credentials are in memory, asking staff when they are not,
-  /// then runs [save]. When the server says the credentials are wrong the
-  /// holder is cleared and staff are asked again (with that message) until
-  /// they succeed, fail otherwise, or cancel (then nothing is saved).
-  Future<void> _withCredentials(Future<MenuSaveResult> Function() save) async {
+  /// Hides the last error, then runs [save] once. Errors show on the page;
+  /// a 401 ends the session (handled by the state), with no retry.
+  Future<void> _runSave(Future<MenuSaveResult> Function() save) async {
     _state.clearSaveError();
-    String? initialError;
-    while (true) {
-      if (StaffCredentialsHolder.instance.value == null) {
-        final typed = await showStaffLoginDialog(
-          context,
-          initialError: initialError,
-        );
-        if (typed == null || !mounted) return;
-        StaffCredentialsHolder.instance.value = typed;
-      }
-      final result = await save();
-      if (result != MenuSaveResult.needsCredentials || !mounted) return;
-      // 401: the state already cleared the holder. The same text shows in
-      // the dialog, so hide the banner copy.
-      initialError = _saveErrorText(AppLocalizations.of(context)!);
-      _state.clearSaveError();
-    }
+    await save();
   }
 
   /// The message for the state's current save error, in the language of
@@ -81,7 +62,6 @@ class _MenuEditPageState extends State<MenuEditPage> {
     final wait = _state.saveErrorWaitSeconds;
     return switch (_state.saveError) {
       null => null,
-      MenuSaveError.wrongCredentials => l10n.staffWrongCredentials,
       MenuSaveError.editingDisabled => l10n.menuEditingDisabled,
       MenuSaveError.tooManyTries =>
         wait == null ? l10n.tooManyTriesLater : l10n.tooManyTriesWait(wait),
@@ -101,11 +81,10 @@ class _MenuEditPageState extends State<MenuEditPage> {
       builder: (_) => _PriceDialog(item: item),
     );
     if (price == null || !mounted) return;
-    await _withCredentials(() => _state.setPrice(item.id, price));
+    await _runSave(() => _state.setPrice(item.id, price));
   }
 
-  /// Adds an item: asks for the staff ID and password first (if they aren't
-  /// in memory), shows the form, then sends it. When the server says no, the
+  /// Adds an item: shows the form, then sends it with the staff session. When the server says no, the
   /// form opens again with what staff typed and the reason above the fields;
   /// when it says yes, a SnackBar names the new item.
   Future<void> _addItem() async {
@@ -115,7 +94,7 @@ class _MenuEditPageState extends State<MenuEditPage> {
     while (mounted) {
       var cancelled = false;
       MenuSaveResult? result;
-      await _withCredentials(() async {
+      await _runSave(() async {
         if (needForm) {
           draft = await showMenuItemFormDialog(
             context,
@@ -147,10 +126,11 @@ class _MenuEditPageState extends State<MenuEditPage> {
         case MenuSaveResult.failed:
           error = _saveErrorText(l10n, adding: true);
           needForm = true;
-        case MenuSaveResult.needsCredentials:
+        case MenuSaveResult.sessionEnded:
         case MenuSaveResult.ignored:
         case null:
-          // Staff cancelled the login, or another add is already running.
+          // The session ended (the login screen takes over), or another add
+          // is already running.
           return;
       }
     }
@@ -226,9 +206,8 @@ class _MenuEditPageState extends State<MenuEditPage> {
                   item: item,
                   saving: _state.isSaving(item.id),
                   onEditPrice: () => _editPrice(item),
-                  onAvailable: (value) => _withCredentials(
-                    () => _state.setAvailable(item.id, value),
-                  ),
+                  onAvailable: (value) =>
+                      _runSave(() => _state.setAvailable(item.id, value)),
                 ),
             ],
           );

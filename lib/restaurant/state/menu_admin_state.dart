@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../shared/api/order_api_client.dart';
 import '../../shared/models/menu_item.dart';
 import '../api/menu_admin_client.dart';
-import 'staff_credentials.dart';
+import 'staff_session_controller.dart';
 
 /// The highest price the server accepts (VND), same as the backend's rule.
 const maxMenuPrice = 1000000;
@@ -89,9 +89,10 @@ enum MenuSaveResult {
   /// It failed; [MenuAdminState.saveError] says why and the item is unchanged.
   failed,
 
-  /// There are no (or no longer valid) staff credentials. Ask staff for them
-  /// and call again. Nothing was changed.
-  needsCredentials,
+  /// There is no staff session, or the server said it is no longer valid
+  /// (401). The session is ended on this device (the app shows the login
+  /// screen); nothing was changed and nothing is retried.
+  sessionEnded,
 
   /// Ignored: that row is already saving, or the state was disposed.
   ignored,
@@ -100,9 +101,6 @@ enum MenuSaveResult {
 /// Why the last save failed. The page turns it into text in the user's
 /// language (this class has no `BuildContext` and holds no wording).
 enum MenuSaveError {
-  /// The server refused the staff ID or password (401).
-  wrongCredentials,
-
   /// Menu editing is switched off on the server (403).
   editingDisabled,
 
@@ -128,20 +126,26 @@ enum MenuSaveError {
 /// The restaurant app's copy of the menu for the editing screen.
 ///
 /// Loads the menu with `GET /api/menu` and changes a price or the sold-out
-/// switch through [MenuAdminClient]. The staff ID and password come from
-/// [StaffCredentialsHolder] (memory only); this class never keeps, prints or
-/// shows them. Notifies listeners on every change; the page rebuilds from it.
+/// switch through [MenuAdminClient], with the signed-in staff session from
+/// [StaffSessionController]; a 401 ends that session
+/// ([StaffSessionController.endLocally]). This class never keeps, prints or
+/// shows the token. Notifies listeners on every change; the page rebuilds
+/// from it.
 /// Restaurant-only: it is not shared with the customer's `MenuState`.
 class MenuAdminState extends ChangeNotifier {
   MenuAdminState({
     required this._api,
     required this._admin,
-    StaffCredentialsHolder? holder,
-  }) : _holder = holder ?? StaffCredentialsHolder.instance;
+    StaffSessionController? session,
+  }) : _sessionOverride = session;
 
   final OrderApiClient _api;
   final MenuAdminClient _admin;
-  final StaffCredentialsHolder _holder;
+  final StaffSessionController? _sessionOverride;
+
+  /// The controller in use: the one passed in (tests), otherwise the app's.
+  StaffSessionController get _session =>
+      _sessionOverride ?? StaffSessionController.instance;
 
   List<MenuItem> _items = const [];
   bool _isLoading = false;
@@ -225,19 +229,16 @@ class MenuAdminState extends ChangeNotifier {
     bool? available,
   }) async {
     if (_disposed || _saving.contains(id)) return MenuSaveResult.ignored;
-    final credentials = _holder.value;
-    if (credentials == null) return MenuSaveResult.needsCredentials;
+    final session = _session.session;
+    if (session == null) return MenuSaveResult.sessionEnded;
     _saving.add(id);
     _saveError = null;
     _saveErrorWaitSeconds = null;
     _notify();
     try {
-      if (!credentials.isSendable) {
-        throw ArgumentError('Staff ID and password must be plain characters');
-      }
       final updated = await _admin.updateItem(
         id,
-        staffHeaders: credentials.headers,
+        staffHeaders: session.headers,
         price: price,
         available: available,
       );
@@ -248,10 +249,10 @@ class MenuAdminState extends ChangeNotifier {
     } on MenuAdminException catch (e) {
       switch (e.failure) {
         case MenuAdminFailure.wrongCredentials:
-          // Forget both so wrong ones aren't sent again; the page asks anew.
-          _holder.clear();
-          _saveError = MenuSaveError.wrongCredentials;
-          return MenuSaveResult.needsCredentials;
+          // The session is dead on the server: end it here (only the one
+          // this call used). The login screen replaces the app; no retry.
+          _session.endLocally(token: session.token);
+          return MenuSaveResult.sessionEnded;
         case MenuAdminFailure.editingDisabled:
           _saveError = MenuSaveError.editingDisabled;
         case MenuAdminFailure.tooManyTries:
@@ -269,8 +270,8 @@ class MenuAdminState extends ChangeNotifier {
       }
       return MenuSaveResult.failed;
     } on Object {
-      // Anything else (e.g. credentials the client refuses to send): the row
-      // must not stay stuck disabled. No exception text is kept.
+      // Anything else: the row must not stay stuck disabled. No exception
+      // text is kept.
       _saveError = MenuSaveError.other;
       return MenuSaveResult.failed;
     } finally {
@@ -280,23 +281,20 @@ class MenuAdminState extends ChangeNotifier {
   }
 
   /// Adds a new item. On success the server's item is appended to [items].
-  /// On failure the list is unchanged and [saveError] says why. Without
-  /// credentials nothing is sent. A call while another add runs is ignored.
+  /// On failure the list is unchanged and [saveError] says why. Without a
+  /// session nothing is sent. A call while another add runs is ignored.
   Future<MenuSaveResult> addItem(NewMenuItem draft) async {
     if (_disposed || _adding) return MenuSaveResult.ignored;
-    final credentials = _holder.value;
-    if (credentials == null) return MenuSaveResult.needsCredentials;
+    final session = _session.session;
+    if (session == null) return MenuSaveResult.sessionEnded;
     _adding = true;
     _saveError = null;
     _saveErrorWaitSeconds = null;
     _notify();
     try {
-      if (!credentials.isSendable) {
-        throw ArgumentError('Staff ID and password must be plain characters');
-      }
       final created = await _admin.addItem(
         draft,
-        staffHeaders: credentials.headers,
+        staffHeaders: session.headers,
       );
       // A reply that repeats an id already in the list replaces that row, so
       // the list never holds two rows with one id.
@@ -310,9 +308,8 @@ class MenuAdminState extends ChangeNotifier {
     } on MenuAdminException catch (e) {
       switch (e.failure) {
         case MenuAdminFailure.wrongCredentials:
-          _holder.clear();
-          _saveError = MenuSaveError.wrongCredentials;
-          return MenuSaveResult.needsCredentials;
+          _session.endLocally(token: session.token);
+          return MenuSaveResult.sessionEnded;
         case MenuAdminFailure.editingDisabled:
           _saveError = MenuSaveError.editingDisabled;
         case MenuAdminFailure.tooManyTries:
@@ -330,7 +327,7 @@ class MenuAdminState extends ChangeNotifier {
       }
       return MenuSaveResult.failed;
     } on Object {
-      // e.g. credentials the client refuses to send; keep no exception text.
+      // Keep no exception text.
       _saveError = MenuSaveError.other;
       return MenuSaveResult.failed;
     } finally {

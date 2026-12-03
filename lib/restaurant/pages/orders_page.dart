@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../shared/api/order_api_client.dart';
 import '../../shared/api/order_repository.dart';
 import '../../shared/chime.dart';
 import '../../shared/l10n.dart';
@@ -10,10 +9,10 @@ import '../../shared/localized_labels.dart';
 import '../../shared/models/order.dart';
 import '../../shared/money.dart';
 import '../../shared/widgets/language_picker.dart';
-import '../state/staff_credentials.dart';
-import '../widgets/staff_login_dialog.dart';
+import '../state/staff_session_controller.dart';
 import 'export_month_dialog.dart';
 import 'menu_edit_page.dart';
+import 'staff_action.dart';
 
 /// The two staff payment actions a card can offer, each a separate backend
 /// route (`restaurant-confirm-bank-transfer`).
@@ -29,25 +28,22 @@ enum PaymentAction {
   switchToCash,
 }
 
-/// What a payment action attempt came back as, after any staff-login retry.
-enum _PayOutcome { ok, disabled, tooManyTries, conflict, other }
-
-/// Internal signal that the server said 401: the credentials just used are
-/// wrong. Never shown; the ID and password themselves never travel in it.
-class _WrongCredentials implements Exception {
-  const _WrongCredentials();
-}
-
-/// The fixed message staff see for a failed payment action, in the language
-/// of [l10n]. It is chosen only by [outcome], so the server's own text is
-/// never shown.
-String _payOutcomeText(_PayOutcome outcome, AppLocalizations l10n) =>
-    switch (outcome) {
-      _PayOutcome.disabled => l10n.payDisabled,
-      _PayOutcome.tooManyTries => l10n.payTryLater,
-      _PayOutcome.conflict => l10n.payConflict,
-      _ => l10n.payFailed,
-    };
+/// The fixed message staff see for a failed staff action, in the language
+/// of [l10n], or null when there is nothing to show (success, or a 401 that
+/// already brought up the login screen). It is chosen only by [outcome], so
+/// the server's own text is never shown. [otherText] is the text for any
+/// other failure (it differs between status changes and payment actions).
+String? _staffOutcomeText(
+  StaffActionOutcome outcome,
+  AppLocalizations l10n, {
+  required String otherText,
+}) => switch (outcome) {
+  StaffActionOutcome.ok || StaffActionOutcome.sessionEnded => null,
+  StaffActionOutcome.disabled => l10n.payDisabled,
+  StaffActionOutcome.tooManyTries => l10n.payTryLater,
+  StaffActionOutcome.conflict => l10n.payConflict,
+  StaffActionOutcome.other => otherText,
+};
 
 /// The transfer content staff look for in the bank app: `DH` + the last 6
 /// digits of the order id (all of them when fewer; non-digits skipped; an id
@@ -80,8 +76,12 @@ String transferReference(String orderId) {
 ///   3. Show a live count of orders that need attention (`awaiting_payment`
 ///      plus `preparing`) as an AppBar badge.
 ///
-/// The AppBar also has buttons for the month export and for the menu editing
-/// screen (`MenuEditPage`, a plain `Navigator.push`).
+/// The AppBar also has buttons for the month export, for the menu editing
+/// screen (`MenuEditPage`, a plain `Navigator.push`) and to log out.
+///
+/// Every staff button sends the signed-in session through [runStaffAction];
+/// a 401 ends the session and the app's login gate (`RestaurantApp`) replaces
+/// this page, and everything pushed on top of it, with the login screen.
 ///
 /// "New" is decided against [_seenIds], the ids already in the repository
 /// when this screen last processed a change. On first mount it is seeded with
@@ -235,121 +235,74 @@ class _OrdersPageState extends State<OrdersPage> {
     setState(() {});
   }
 
-  /// Asks the backend to move order [id] to [status]. On success the
-  /// repository (and the live stream) update the card. On failure staff
-  /// see a short fixed message; the order keeps its old status, because the
-  /// cache only changes after the server says yes.
+  /// Asks the backend to move order [id] to [status], with the staff
+  /// session. On success the repository (and the live stream) update the
+  /// card. On failure staff see a short fixed message; the order keeps its
+  /// old status, because the cache only changes after the server says yes.
+  /// A 409 also re-reads the repository. A 401 ends the session (the login
+  /// screen appears) and the change is not retried.
   Future<void> _changeStatus(String id, OrderStatus status) async {
-    try {
-      await OrderRepository.instance.updateStatus(
+    final outcome = await runStaffAction(
+      (headers) => OrderRepository.instance.updateStatus(
         id,
         status,
-        // Same remembered headers the payment buttons use; empty until staff
-        // have typed them once (the backend doesn't require them yet).
-        staffHeaders:
-            StaffCredentialsHolder.instance.value?.headers ?? const {},
-      );
-    } on OrderRequestException {
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context)!;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(l10n.orderUpdateFailed)));
-    }
+        staffHeaders: headers,
+      ),
+    );
+    await _report(outcome, otherText: (l10n) => l10n.orderUpdateFailed);
   }
 
-  /// Runs one payment action with the given credentials and turns every
-  /// failure into a fixed outcome. Never shows or logs the server's text.
-  Future<_PayOutcome> _sendPaymentAction(
-    String id,
-    PaymentAction action,
-    StaffCredentials credentials,
-  ) async {
-    try {
-      switch (action) {
-        case PaymentAction.confirm:
-          await OrderRepository.instance.confirmPayment(
-            id,
-            staffHeaders: credentials.headers,
-          );
-        case PaymentAction.switchToCash:
-          await OrderRepository.instance.staffSwitchToCash(
-            id,
-            staffHeaders: credentials.headers,
-          );
-      }
-      return _PayOutcome.ok;
-    } on OrderRequestException catch (e) {
-      return switch (e.statusCode) {
-        401 => throw const _WrongCredentials(),
-        403 => _PayOutcome.disabled,
-        429 => _PayOutcome.tooManyTries,
-        409 => _PayOutcome.conflict,
-        _ => _PayOutcome.other,
-      };
-    }
-  }
-
-  /// Confirms a transfer or switches an order to cash. Uses the remembered
-  /// staff ID and password when they are usable, asking only when needed; a
-  /// wrong answer (401) forgets them and asks again. Every other failure
-  /// shows a short fixed message, and a 409 also re-reads the repository
-  /// (the customer or another staff device may have already changed it).
+  /// Confirms a transfer or switches an order to cash, with the staff
+  /// session. Every failure shows a short fixed message, and a 409 also
+  /// re-reads the repository (the customer or another staff device may have
+  /// already changed it). A 401 ends the session (the login screen appears)
+  /// and the action is not retried.
   Future<void> _doPaymentAction(String id, PaymentAction action) async {
     setState(() => _busyPaymentIds.add(id));
     try {
-      var credentials = StaffCredentialsHolder.instance.value;
-      String? promptError;
-      while (true) {
-        if (credentials == null || !credentials.isSendable) {
-          if (!mounted) return;
-          final entered = await showStaffLoginDialog(
-            context,
-            initialError: promptError,
-          );
-          if (entered == null) return; // staff cancelled
-          credentials = entered;
-        }
-        _PayOutcome outcome;
-        try {
-          outcome = await _sendPaymentAction(id, action, credentials);
-        } on _WrongCredentials {
-          StaffCredentialsHolder.instance.clear();
-          credentials = null;
-          if (!mounted) return;
-          promptError = AppLocalizations.of(context)!.staffWrongCredentials;
-          continue;
-        }
-        if (outcome == _PayOutcome.ok) {
-          StaffCredentialsHolder.instance.value = credentials;
-          return;
-        }
-        if (outcome == _PayOutcome.conflict) {
-          // Awaited, not fire-and-forget: the refresh's own merge can ring
-          // the new-work chime and show its own snackbar (e.g. the order
-          // really did move on, paid by someone else) *before* this one, so
-          // ours — the direct answer to the tap — is the one staff see
-          // last, not silently replaced by it.
-          await OrderRepository.instance.refresh();
-        }
-        if (!mounted) return;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                _payOutcomeText(outcome, AppLocalizations.of(context)!),
-              ),
+      final outcome = await runStaffAction(
+        (headers) => switch (action) {
+          PaymentAction.confirm => OrderRepository.instance.confirmPayment(
+            id,
+            staffHeaders: headers,
+          ),
+          PaymentAction.switchToCash =>
+            OrderRepository.instance.staffSwitchToCash(
+              id,
+              staffHeaders: headers,
             ),
-          );
-        return;
-      }
+        },
+      );
+      await _report(outcome, otherText: (l10n) => l10n.payFailed);
     } finally {
       if (mounted) setState(() => _busyPaymentIds.remove(id));
     }
   }
 
-  /// Builds the app bar (menu editing button, month export button and a bell
+  /// Shows the snackbar for a finished staff action, if it needs one. A 409
+  /// first re-reads the repository, awaited, not fire-and-forget: the
+  /// refresh's own merge can ring the new-work chime and show its own
+  /// snackbar (e.g. the order really did move on, paid by someone else)
+  /// *before* this one, so ours — the direct answer to the tap — is the one
+  /// staff see last, not silently replaced by it.
+  Future<void> _report(
+    StaffActionOutcome outcome, {
+    required String Function(AppLocalizations l10n) otherText,
+  }) async {
+    if (outcome == StaffActionOutcome.conflict) {
+      await OrderRepository.instance.refresh();
+    }
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    final text = _staffOutcomeText(outcome, l10n, otherText: otherText(l10n));
+    if (text == null) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Builds the app bar (menu editing button, month export button, language
+  /// picker, logout button and a bell
   /// [Badge] counting `preparing` plus not-yet-lapsed `awaiting_payment`
   /// orders) and the order list, or an empty-state message. It rebuilds
   /// through `setState` from [_onRepoChanged], the expiry timer and payment
@@ -386,6 +339,13 @@ class _OrdersPageState extends State<OrdersPage> {
             onPressed: () => showExportMonthDialog(context),
           ),
           const LanguagePicker(),
+          // One tap, no dialog: ends this device's session only. The login
+          // gate then shows the login screen.
+          IconButton(
+            tooltip: l10n.staffLogout,
+            icon: const Icon(Icons.logout),
+            onPressed: () => StaffSessionController.instance.signOut(),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: Center(
@@ -442,8 +402,8 @@ class _OrderCard extends StatelessWidget {
   /// page does the request and reports a failure.
   final void Function(OrderStatus next) onChangeStatus;
 
-  /// Called when a staff payment button is pressed; the page asks for
-  /// credentials if needed, sends the request and reports the result.
+  /// Called when a staff payment button is pressed; the page sends the
+  /// request with the staff session and reports the result.
   final void Function(PaymentAction action) onPaymentAction;
 
   /// True while a payment action for this order is in flight, so both

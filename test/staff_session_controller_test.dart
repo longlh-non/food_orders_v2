@@ -259,4 +259,85 @@ void main() {
     );
     expect(controller.signedIn, isTrue);
   });
+
+  group('login, sessionEnded and endLocally(token:)', () {
+    StaffSessionController make({
+      Future<http.Response> Function(http.Request)? respond,
+      _FakeStorage? storage,
+    }) {
+      final store = storage ?? _FakeStorage();
+      return StaffSessionController(
+        client: StaffSessionClient(
+          client: MockClient(respond ?? (_) async => http.Response('', 204)),
+        ),
+        readSession: store.read,
+        writeSession: store.write,
+        now: () => now,
+      );
+    }
+
+    test('login signs in with the reply and clears sessionEnded', () async {
+      final storage = _FakeStorage();
+      final controller =
+          make(
+              storage: storage,
+              respond: (_) async => http.Response(
+                '{"token":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",'
+                '"expiresAt":"2026-11-29T23:00:00Z","lifetimeSeconds":57600}',
+                200,
+              ),
+            )
+            ..signIn(session())
+            ..endLocally();
+      expect(controller.sessionEnded, isTrue);
+      await controller.login(
+        const StaffCredentials(id: 'test-staff', password: 'test-pass-1234'),
+      );
+      expect(controller.signedIn, isTrue);
+      expect(controller.sessionEnded, isFalse);
+      expect(storage.value?.token, 'A' * 43);
+    });
+
+    test('a refused login leaves the controller as it was', () async {
+      final controller = make(respond: (_) async => http.Response('', 401));
+      await expectLater(
+        controller.login(
+          const StaffCredentials(id: 'test-staff', password: 'test-pass-1234'),
+        ),
+        throwsA(isA<StaffSessionException>()),
+      );
+      expect(controller.signedIn, isFalse);
+      expect(controller.sessionEnded, isFalse);
+    });
+
+    test('endLocally marks the session ended; signOut does not', () async {
+      final controller = make()..signIn(session());
+      controller.endLocally();
+      expect(controller.sessionEnded, isTrue);
+      controller.signIn(session());
+      expect(controller.sessionEnded, isFalse);
+      await controller.signOut();
+      expect(controller.sessionEnded, isFalse);
+    });
+
+    test('init with an expired session marks it ended', () {
+      final controller = make(
+        storage: _FakeStorage()..value = session(expiresAt: past),
+      )..init();
+      expect(controller.signedIn, isFalse);
+      expect(controller.sessionEnded, isTrue);
+    });
+
+    test('endLocally(token:) ignores a 401 meant for an older session', () {
+      final controller = make()..signIn(session());
+      var calls = 0;
+      controller.addListener(() => calls++);
+      controller.endLocally(token: 'an-older-token');
+      expect(controller.signedIn, isTrue);
+      expect(calls, 0);
+      controller.endLocally(token: token);
+      expect(controller.signedIn, isFalse);
+      expect(calls, 1);
+    });
+  });
 }

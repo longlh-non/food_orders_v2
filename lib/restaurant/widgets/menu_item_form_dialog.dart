@@ -13,8 +13,8 @@ import '../state/menu_admin_state.dart';
 /// said no, so nothing typed is lost). [errorText] is shown above the fields,
 /// e.g. "an item with this name already exists". The form checks the input
 /// with [validateNewItem] and shows the problem under the field; nothing is
-/// returned while something is wrong. The form never sees the staff ID or
-/// password.
+/// returned while something is wrong. The form never sees the staff session
+/// token.
 Future<NewMenuItem?> showMenuItemFormDialog(
   BuildContext context, {
   NewMenuItem? initial,

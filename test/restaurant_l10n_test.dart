@@ -6,9 +6,8 @@ import 'package:food_orders/restaurant/main.dart';
 import 'package:food_orders/restaurant/pages/export_month_dialog.dart';
 import 'package:food_orders/restaurant/pages/menu_edit_page.dart';
 import 'package:food_orders/restaurant/pages/orders_page.dart';
+import 'package:food_orders/restaurant/pages/staff_login_page.dart';
 import 'package:food_orders/restaurant/state/menu_admin_state.dart';
-import 'package:food_orders/restaurant/state/staff_credentials.dart';
-import 'package:food_orders/restaurant/widgets/staff_login_dialog.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
 import 'package:food_orders/shared/api/order_repository.dart';
 import 'package:food_orders/shared/l10n.dart';
@@ -19,6 +18,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'helpers/l10n_app.dart';
+import 'helpers/staff_session.dart';
 
 final _now = DateTime.utc(2026, 11, 12, 9);
 
@@ -42,12 +42,13 @@ void main() {
     OrderRepository.instance
       ..setApiForTest(OrderApiClient())
       ..setOrdersForTest(const []);
-    StaffCredentialsHolder.instance.clear();
+    // Signed in, so RestaurantApp shows the orders page behind its gate.
+    useFakeStaffSession();
     LocaleController.instance.setLocale(LocaleController.defaultLocale);
   });
   tearDown(() {
     OrderRepository.instance.setOrdersForTest(const []);
-    StaffCredentialsHolder.instance.clear();
+    resetStaffSession();
     LocaleController.instance.setLocale(LocaleController.defaultLocale);
   });
 
@@ -286,10 +287,6 @@ void main() {
         admin: MenuAdminClient(client: mock),
       );
       addTearDown(state.dispose);
-      StaffCredentialsHolder.instance.value = const StaffCredentials(
-        id: 'test-staff',
-        password: 'test-password-1234',
-      );
       await tester.pumpWidget(l10nApp(home: MenuEditPage(state: state)));
       await tester.pumpAndSettle();
       expect(find.text('Chỉnh sửa thực đơn'), findsOneWidget);
@@ -408,26 +405,25 @@ void main() {
           expect(tester.takeException(), isNull);
         });
 
-        testWidgets('staff login dialog with an error', (tester) async {
-          await pump(
-            tester,
-            Builder(
-              builder: (context) => TextButton(
-                onPressed: () => showStaffLoginDialog(
-                  context,
-                  initialError: lookupAppLocalizations(locale)
-                      .staffWrongCredentials,
-                ),
-                child: const Text('open'),
-              ),
-            ),
+        testWidgets('staff login page with the ended note and an error', (
+          tester,
+        ) async {
+          // The previous session ended by a 401, and the next login is
+          // refused, so both texts show at once.
+          useFakeStaffSession(respond: (_) async => http.Response('x', 401))
+              .endLocally();
+          await pump(tester, const StaffLoginPage());
+          final l10n = lookupAppLocalizations(locale);
+          expect(find.text(l10n.staffSessionEnded), findsOneWidget);
+          await tester.enterText(find.byType(TextField).at(0), 'staff');
+          await tester.enterText(
+            find.byType(TextField).at(1),
+            'password-12345',
           );
-          await tester.tap(find.text('open'));
+          await tester.pump();
+          await tester.tap(find.byType(FilledButton));
           await tester.pumpAndSettle();
-          expect(
-            find.text(lookupAppLocalizations(locale).staffLoginTitle),
-            findsOneWidget,
-          );
+          expect(find.text(l10n.staffWrongCredentials), findsOneWidget);
           expect(tester.takeException(), isNull);
         });
 
@@ -451,10 +447,6 @@ void main() {
             admin: MenuAdminClient(client: mock),
           );
           addTearDown(state.dispose);
-          StaffCredentialsHolder.instance.value = const StaffCredentials(
-            id: 'test-staff',
-            password: 'test-password-1234',
-          );
           await pump(tester, MenuEditPage(state: state));
           await tester.tap(find.byType(Switch));
           await tester.pumpAndSettle();

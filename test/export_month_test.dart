@@ -6,11 +6,13 @@ import 'package:food_orders/restaurant/api/export_client.dart';
 import 'package:food_orders/restaurant/pages/export_month_dialog.dart';
 import 'package:food_orders/restaurant/pages/orders_page.dart';
 import 'package:food_orders/restaurant/state/staff_credentials.dart';
+import 'package:food_orders/restaurant/state/staff_session_controller.dart';
 import 'package:food_orders/shared/api/order_repository.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'helpers/l10n_app.dart';
+import 'helpers/staff_session.dart';
 
 // Obviously fake test values.
 const staffId = 'test-staff';
@@ -29,9 +31,11 @@ Future<void> typeCreds(WidgetTester tester) async {
 final csv = [0xEF, 0xBB, 0xBF, ...'sep=;\r\n'.codeUnits];
 
 void main() {
-  setUp(StaffCredentialsHolder.instance.clear);
+  // Staff are signed in: the export must still ask the password and never
+  // send (or end) the session.
+  setUp(useFakeStaffSession);
   tearDown(() {
-    StaffCredentialsHolder.instance.clear();
+    resetStaffSession();
     OrderRepository.instance.setOrdersForTest(const []);
   });
 
@@ -268,7 +272,7 @@ void main() {
     });
 
     testWidgets('download: one request for the chosen month, file saved, '
-        'dialog closes, ID and password remembered', (tester) async {
+        'dialog closes, nothing remembered, no session header', (tester) async {
       await openDialog(tester, (_) async => http.Response.bytes(csv, 200));
       await tester.tap(find.text('2026-11'));
       await tester.pumpAndSettle();
@@ -285,16 +289,19 @@ void main() {
       expect(saved.single.$2, 'orders-2026-09.csv');
       expect(saved.single.$3, startsWith('text/csv'));
       expect(find.byType(AlertDialog), findsNothing);
-      expect(StaffCredentialsHolder.instance.value?.id, staffId);
-      expect(StaffCredentialsHolder.instance.value?.password, token);
+      expect(requests.single.headers['X-Staff-Id'], staffId);
+      expect(requests.single.headers['X-Staff-Password'], token);
+      expect(requests.single.headers.containsKey('X-Staff-Session'), isFalse);
+      expect(StaffSessionController.instance.signedIn, isTrue);
 
-      // A second export in the same session: both are already there.
+      // A second export right after: asked again, both fields empty.
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<FilledButton>(downloadButton()).onPressed,
-        isNotNull,
-      );
+      String text(Finder f) => tester.widget<TextField>(f).controller!.text;
+      expect(text(idField()), isEmpty);
+      expect(text(passwordField()), isEmpty);
+      expect(tester.widget<FilledButton>(downloadButton()).onPressed, isNull);
+      expect(find.text('Nhập lại mật khẩu để xuất file'), findsOneWidget);
     });
 
     testWidgets('the report choice defaults to the summary', (tester) async {
@@ -424,26 +431,26 @@ void main() {
       });
     }
 
-    testWidgets('401 shows "Sai mã nhân viên hoặc mật khẩu" and forgets both', (
-      tester,
-    ) async {
-      StaffCredentialsHolder.instance.value = const StaffCredentials(
-        id: 'old-staff',
-        password: 'old-password-123',
-      );
+    testWidgets('401 shows "Sai mã nhân viên hoặc mật khẩu", clears the '
+        'password, and the staff session stays', (tester) async {
       await openDialog(tester, (_) async => http.Response('x', 401));
       String text(Finder f) => tester.widget<TextField>(f).controller!.text;
-      expect(text(idField()), 'old-staff');
-      expect(text(passwordField()), 'old-password-123');
+      // Empty at open even though staff are signed in.
+      expect(text(idField()), isEmpty);
+      expect(text(passwordField()), isEmpty);
+      await typeCreds(tester);
+      await tester.pump();
 
       await tester.tap(downloadButton());
       await tester.pumpAndSettle();
 
       expect(find.text('Sai mã nhân viên hoặc mật khẩu'), findsOneWidget);
-      expect(StaffCredentialsHolder.instance.value, isNull);
-      expect(text(idField()), isEmpty);
       expect(text(passwordField()), isEmpty);
       expect(find.byType(AlertDialog), findsOneWidget);
+      expect(requests.single.headers.containsKey('X-Staff-Session'), isFalse);
+      final session = StaffSessionController.instance;
+      expect(session.signedIn, isTrue);
+      expect(session.sessionEnded, isFalse);
     });
 
     testWidgets('429 says to wait, with the seconds from Retry-After', (
@@ -536,7 +543,6 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       expect(requests, isEmpty);
       expect(saved, isEmpty);
-      expect(StaffCredentialsHolder.instance.value, isNull);
     });
 
     testWidgets('a failing browser download shows the error, not a stuck '

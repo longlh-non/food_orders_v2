@@ -4,6 +4,8 @@ import 'package:food_orders/customer/main.dart';
 import 'package:food_orders/restaurant/main.dart';
 import 'package:food_orders/shared/l10n.dart';
 
+import 'helpers/staff_session.dart';
+
 void main() {
   // Builds the app without any network. The menu body stays on its spinner
   // here (nothing calls MenuState.instance.load()); the page's states and the
@@ -31,6 +33,9 @@ void main() {
     addTearDown(
       () => LocaleController.instance.setLocale(LocaleController.defaultLocale),
     );
+    // Signed in, so the login gate shows the orders page.
+    useFakeStaffSession();
+    addTearDown(resetStaffSession);
     await tester.pumpWidget(const RestaurantApp());
     expect(find.text('Danh sách đơn hàng'), findsOneWidget);
 

@@ -7,17 +7,14 @@ import 'package:food_orders/restaurant/api/menu_admin_client.dart';
 import 'package:food_orders/restaurant/pages/menu_edit_page.dart';
 import 'package:food_orders/restaurant/pages/orders_page.dart';
 import 'package:food_orders/restaurant/state/menu_admin_state.dart';
-import 'package:food_orders/restaurant/state/staff_credentials.dart';
+import 'package:food_orders/restaurant/state/staff_session_controller.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
 import 'package:food_orders/shared/api/order_repository.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'helpers/l10n_app.dart';
-
-// Obviously fake test values.
-const staffId = 'test-staff';
-const password = 'test-password-1234';
+import 'helpers/staff_session.dart';
 
 Map<String, Object?> item(
   String id,
@@ -62,7 +59,7 @@ void main() {
         ),
       );
     };
-    StaffCredentialsHolder.instance.clear();
+    useFakeStaffSession();
     final mock = MockClient((r) {
       if (r.method == 'GET') return onGet(r);
       patches.add(r);
@@ -74,7 +71,7 @@ void main() {
     );
   });
   tearDown(() {
-    StaffCredentialsHolder.instance.clear();
+    resetStaffSession();
     state.dispose();
   });
 
@@ -96,16 +93,6 @@ void main() {
         home: MenuEditPage(state: state),
       ),
     );
-    await tester.pumpAndSettle();
-  }
-
-  Finder fieldLabelled(String label) => find.widgetWithText(TextField, label);
-
-  Future<void> logIn(WidgetTester tester) async {
-    await tester.enterText(fieldLabelled('Mã nhân viên'), staffId);
-    await tester.enterText(fieldLabelled('Mật khẩu nhân viên'), password);
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Xác nhận'));
     await tester.pumpAndSettle();
   }
 
@@ -156,63 +143,24 @@ void main() {
     expect(find.text('Thực đơn đang trống.'), findsOneWidget);
   });
 
-  testWidgets('the credentials dialog comes before the first save, obscured', (
+  testWidgets('a save sends the session at once: no credential dialog', (
     tester,
   ) async {
     await pumpPage(tester);
     await tester.tap(switchOf('Trà đá'));
     await tester.pumpAndSettle();
-    expect(patches, isEmpty);
-    expect(find.text('Đăng nhập nhân viên'), findsOneWidget);
-    expect(
-      tester.widget<TextField>(fieldLabelled('Mật khẩu nhân viên')).obscureText,
-      isTrue,
-    );
-    expect(
-      tester.widget<TextField>(fieldLabelled('Mã nhân viên')).obscureText,
-      isFalse,
-    );
-    await logIn(tester);
+    expect(find.byType(AlertDialog), findsNothing);
     expect(patches, hasLength(1));
     expect(jsonDecode(patches.single.body), {'available': false});
-    expect(patches.single.headers['X-Staff-Id'], staffId);
+    expect(patches.single.headers['X-Staff-Session'], fakeStaffToken);
+    expect(patches.single.headers.containsKey('X-Staff-Password'), isFalse);
     expect(tester.widget<Switch>(switchOf('Trà đá')).value, isFalse);
     expect(find.textContaining('Hết hàng'), findsOneWidget);
-  });
-
-  testWidgets('cancelling the credentials dialog saves nothing', (
-    tester,
-  ) async {
-    await pumpPage(tester);
-    await tester.tap(switchOf('Trà đá'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Hủy'));
-    await tester.pumpAndSettle();
-    expect(patches, isEmpty);
-    expect(tester.widget<Switch>(switchOf('Trà đá')).value, isTrue);
-  });
-
-  testWidgets('with credentials in memory the dialog is skipped', (
-    tester,
-  ) async {
-    StaffCredentialsHolder.instance.value = const StaffCredentials(
-      id: staffId,
-      password: password,
-    );
-    await pumpPage(tester);
-    await tester.tap(switchOf('Trà đá'));
-    await tester.pumpAndSettle();
-    expect(find.text('Đăng nhập nhân viên'), findsNothing);
-    expect(patches, hasLength(1));
   });
 
   testWidgets('price dialog rejects bad input without calling the client', (
     tester,
   ) async {
-    StaffCredentialsHolder.instance.value = const StaffCredentials(
-      id: staffId,
-      password: password,
-    );
     await pumpPage(tester);
     await tester.tap(editOf('Trà đá'));
     await tester.pumpAndSettle();
@@ -234,33 +182,43 @@ void main() {
     expect(find.text('5.000 VNĐ · Còn hàng'), findsOneWidget);
   });
 
-  testWidgets('wrong credentials: asks again with the message', (tester) async {
-    onPatch = (_) async => http.Response('x', 401);
-    await pumpPage(tester);
-    await tester.tap(switchOf('Trà đá'));
-    await tester.pumpAndSettle();
-    await logIn(tester);
-    // Asked again, fields empty, the error shown in the dialog.
-    expect(find.text('Đăng nhập nhân viên'), findsOneWidget);
-    expect(find.text('Sai mã nhân viên hoặc mật khẩu'), findsOneWidget);
-    expect(StaffCredentialsHolder.instance.value, isNull);
-    expect(tester.widget<Switch>(switchOf('Trà đá')).value, isTrue);
-    await tester.tap(find.text('Hủy'));
-    await tester.pumpAndSettle();
-    expect(find.text('Sai mã nhân viên hoặc mật khẩu'), findsNothing);
-  });
+  for (final (label, act) in <(String, Future<void> Function(WidgetTester))>[
+    ('sold-out switch', (tester) => tester.tap(switchOf('Trà đá'))),
+    (
+      'price',
+      (tester) async {
+        await tester.tap(editOf('Trà đá'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), '5000');
+        await tester.tap(find.widgetWithText(FilledButton, 'Lưu'));
+      },
+    ),
+  ]) {
+    testWidgets('401 on a $label save ends the session, sent once, no '
+        'credential dialog', (tester) async {
+      onPatch = (_) async => http.Response('x', 401);
+      await pumpPage(tester);
+      await act(tester);
+      await tester.pumpAndSettle();
+      expect(patches, hasLength(1));
+      expect(StaffSessionController.instance.signedIn, isFalse);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Sai mã nhân viên hoặc mật khẩu'), findsNothing);
+      expect(tester.widget<Switch>(switchOf('Trà đá')).value, isTrue);
+    });
+  }
 
   testWidgets('403 and 429 show their messages on the page', (tester) async {
     onPatch = (_) async => http.Response('x', 403);
     await pumpPage(tester);
     await tester.tap(switchOf('Trà đá'));
     await tester.pumpAndSettle();
-    await logIn(tester);
     expect(
       find.text('Chức năng sửa thực đơn đang tắt trên máy chủ'),
       findsOneWidget,
     );
     expect(tester.widget<Switch>(switchOf('Trà đá')).value, isTrue);
+    expect(StaffSessionController.instance.signedIn, isTrue);
 
     onPatch = (_) async =>
         http.Response('x', 429, headers: {'retry-after': '30'});
@@ -275,10 +233,6 @@ void main() {
   testWidgets('the row is disabled while saving', (tester) async {
     final gate = Completer<http.Response>();
     onPatch = (_) => gate.future;
-    StaffCredentialsHolder.instance.value = const StaffCredentials(
-      id: staffId,
-      password: password,
-    );
     await pumpPage(tester);
     await tester.tap(switchOf('Trà đá'));
     await tester.pump();
@@ -290,32 +244,27 @@ void main() {
     expect(tester.widget<Switch>(switchOf('Trà đá')).onChanged, isNotNull);
   });
 
-  testWidgets('neither the ID nor the password appears in the widget tree', (
-    tester,
-  ) async {
+  testWidgets('the token never appears in the widget tree', (tester) async {
     await pumpPage(tester);
     await tester.tap(switchOf('Trà đá'));
     await tester.pumpAndSettle();
-    await logIn(tester);
     // Also after a failure that shows an error.
-    onPatch = (_) async => http.Response('$staffId $password', 401);
+    onPatch = (_) async => http.Response(fakeStaffToken, 403);
     await tester.tap(switchOf('Trà đá'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Hủy'));
-    await tester.pumpAndSettle();
 
-    for (final secret in [staffId, password]) {
-      expect(find.textContaining(secret), findsNothing);
-      expect(
-        find.byWidgetPredicate((w) {
-          if (w is Text) return (w.data ?? '').contains(secret);
-          if (w is EditableText) return w.controller.text.contains(secret);
-          if (w is Tooltip) return (w.message ?? '').contains(secret);
-          return false;
-        }),
-        findsNothing,
-      );
-    }
+    expect(find.textContaining(fakeStaffToken), findsNothing);
+    expect(
+      find.byWidgetPredicate((w) {
+        if (w is Text) return (w.data ?? '').contains(fakeStaffToken);
+        if (w is EditableText) {
+          return w.controller.text.contains(fakeStaffToken);
+        }
+        if (w is Tooltip) return (w.message ?? '').contains(fakeStaffToken);
+        return false;
+      }),
+      findsNothing,
+    );
   });
 
   for (final scale in [1.0, 1.3, 2.0]) {
@@ -327,8 +276,6 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(switchOf('Trà đá'));
       await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      await logIn(tester);
       expect(tester.takeException(), isNull);
       expect(
         find.text('Chức năng sửa thực đơn đang tắt trên máy chủ'),
