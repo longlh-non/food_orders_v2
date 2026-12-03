@@ -9,6 +9,7 @@ import 'helpers/l10n_app.dart';
 
 import 'package:food_orders/customer/pages/menu_page.dart';
 import 'package:food_orders/customer/pages/payment_qr_page.dart';
+import 'package:food_orders/customer/pages/static_qr_payment_page.dart';
 import 'package:food_orders/customer/state/cart.dart';
 import 'package:food_orders/customer/state/menu_state.dart';
 import 'package:food_orders/customer/state/my_orders.dart';
@@ -503,7 +504,7 @@ void main() {
         final state = stateWith(() => ok(mixedMenu()));
         await state.load();
         OrderRepository.instance.setOrdersForTest([
-          order('mine-done', OrderStatus.delivered),
+          order('mine-done', OrderStatus.finished),
           order('someone-else', OrderStatus.preparing),
         ]);
         MyOrders.instance.track('mine-done');
@@ -512,6 +513,56 @@ void main() {
         expect(find.text('Đơn của bạn'), findsNothing);
         await openTab(tester, 'Đồ uống');
         expect(find.text('Đơn của bạn'), findsNothing);
+      });
+
+      testWidgets('finished and cancelled leave the banner; preparing stays', (
+        tester,
+      ) async {
+        final state = stateWith(() => ok(mixedMenu()));
+        await state.load();
+        OrderRepository.instance.setOrdersForTest([
+          order('cook-0001', OrderStatus.preparing),
+          order('done-0002', OrderStatus.finished),
+          order('gone-0003', OrderStatus.cancelled),
+        ]);
+        for (final id in ['cook-0001', 'done-0002', 'gone-0003']) {
+          MyOrders.instance.track(id);
+        }
+        await pumpPage(tester, state);
+        expect(find.text('#0001'), findsOneWidget);
+        expect(find.text('#0002'), findsNothing);
+        expect(find.text('#0003'), findsNothing);
+
+        // The live one is served: it leaves too, and the banner goes.
+        OrderRepository.instance.setOrdersForTest([
+          order('cook-0001', OrderStatus.finished),
+          order('done-0002', OrderStatus.finished),
+          order('gone-0003', OrderStatus.cancelled),
+        ]);
+        await tester.pump();
+        expect(find.text('Đơn của bạn'), findsNothing);
+        await tester.pump(const Duration(seconds: 5));
+      });
+
+      testWidgets('a cash order staff moved to awaiting_payment is listed '
+          'with the plain label and opens nothing', (tester) async {
+        final state = stateWith(() => ok(mixedMenu()));
+        await state.load();
+        OrderRepository.instance.setOrdersForTest([
+          order(
+            'cash-0006',
+            OrderStatus.awaiting_payment,
+          ).copyWith(paymentMethod: PaymentMethod.cash),
+        ]);
+        MyOrders.instance.track('cash-0006');
+        await pumpPage(tester, state);
+        expect(find.text('#0006'), findsOneWidget);
+        expect(find.text('Chờ thanh toán'), findsOneWidget);
+
+        await tester.tap(find.text('#0006'));
+        await tester.pumpAndSettle();
+        expect(find.byType(PaymentQrPage), findsNothing);
+        expect(find.text('Chuyển sang tiền mặt'), findsNothing);
       });
 
       group('transfer orders', () {
@@ -563,6 +614,32 @@ void main() {
           await tester.pumpAndSettle();
         });
 
+        testWidgets('a no-amount (static) order waiting for payment opens the '
+            'static page; a finished one is not listed', (tester) async {
+          Order static(String id, OrderStatus status) => Order(
+            id: id,
+            customerName: 'An',
+            items: [OrderItem(name: 'Xôi thịt', quantity: 1, price: 25000)],
+            status: status,
+            placedAt: DateTime(2026, 11, 12, 8, 30),
+            paymentMethod: PaymentMethod.bank_transfer_static,
+          );
+          await show(tester, [
+            static('stat-0011', OrderStatus.awaiting_payment),
+            static('done-0012', OrderStatus.finished),
+          ]);
+          expect(find.text('#0011'), findsOneWidget);
+          expect(find.text('#0012'), findsNothing);
+
+          await tester.tap(find.text('#0011'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(find.byType(StaticQrPaymentPage), findsOneWidget);
+          expect(find.byType(PaymentQrPage), findsNothing);
+          await goBack(tester);
+          await tester.pumpAndSettle();
+        });
+
         testWidgets('an order expired within 15 minutes is listed and asks', (
           tester,
         ) async {
@@ -585,7 +662,7 @@ void main() {
           await tester.pumpAndSettle();
         });
 
-        testWidgets('past 15 minutes, staff-cancelled and delivered stay off', (
+        testWidgets('past 15 minutes, staff-cancelled and finished stay off', (
           tester,
         ) async {
           await show(tester, [
@@ -602,7 +679,7 @@ void main() {
             ),
             transfer(
               'done-0005',
-              OrderStatus.delivered,
+              OrderStatus.finished,
               dueIn: const Duration(minutes: -30),
             ),
           ]);

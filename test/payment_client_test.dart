@@ -103,6 +103,77 @@ void main() {
       });
     }
 
+    group('staticQrImage', () {
+      Future<PaymentInfo> info(Map<String, Object?> body) =>
+          _client((_) => _json(body)).fetchInfo();
+
+      test('present with transferEnabled false: the name is kept', () async {
+        final i = await info({
+          'transferEnabled': false,
+          'staticQrImage': 'qr-shop.png',
+        });
+        expect(i.transferEnabled, isFalse);
+        expect(i.staticQrImage, 'qr-shop.png');
+        expect(i.bankName, isNull);
+      });
+
+      test('present together with the old transfer fields', () async {
+        final i = await info({
+          'transferEnabled': true,
+          'bankName': 'ACB',
+          'accountNumber': '123456',
+          'accountName': 'NGUYEN VAN A',
+          'staticQrImage': 'qr-1.webp',
+        });
+        expect(i.transferEnabled, isTrue);
+        expect(i.bankName, 'ACB');
+        expect(i.staticQrImage, 'qr-1.webp');
+      });
+
+      test('absent (older server, or not set up) or JSON null: null', () async {
+        expect((await info({'transferEnabled': false})).staticQrImage, isNull);
+        expect(
+          (await info({'transferEnabled': false, 'staticQrImage': null}))
+              .staticQrImage,
+          isNull,
+        );
+      });
+
+      for (final bad in <Object?>[
+        42,
+        ['qr.png'],
+        {'name': 'qr.png'},
+        true,
+        '',
+        'a/qr.png',
+        '../orders.db',
+        '..',
+        'qr shop.png',
+        'QR.png',
+        'qr.gif',
+        'qr.png.exe',
+        'https://evil.example/qr.png',
+        '//evil.example/qr.png',
+        'javascript:alert(1)',
+        '%2e%2e%2fqr.png',
+        'qr.png\n',
+      ]) {
+        test('a bad value ${jsonEncode(bad)} becomes null, nothing else '
+            'changes', () async {
+          final i = await info({
+            'transferEnabled': true,
+            'bankName': 'ACB',
+            'accountNumber': '123456',
+            'accountName': 'NGUYEN VAN A',
+            'staticQrImage': bad,
+          });
+          expect(i.staticQrImage, isNull);
+          expect(i.transferEnabled, isTrue);
+          expect(i.accountNumber, '123456');
+        });
+      }
+    });
+
     test('account number with letters throws', () async {
       final e = await _failure(
         () => _client(

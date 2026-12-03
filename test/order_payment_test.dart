@@ -179,8 +179,6 @@ void main() {
       const oldEnglish = {
         OrderStatus.awaiting_payment: 'Awaiting payment',
         OrderStatus.preparing: 'Preparing',
-        OrderStatus.ready: 'Ready for pickup',
-        OrderStatus.delivered: 'Delivered',
         OrderStatus.cancelled: 'Cancelled',
       };
       for (final s in OrderStatus.values) {

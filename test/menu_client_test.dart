@@ -181,7 +181,7 @@ void main() {
         'items': [
           {'name': 'Pho', 'quantity': 1, 'price': 9.5},
         ],
-        'status': 'ready',
+        'status': 'finished',
         'placedAt': '2026-11-10T12:00:00.000',
       };
       final api = OrderApiClient(
@@ -195,12 +195,12 @@ void main() {
       final orders = await api.fetchOrders();
       final updated = await api.updateStatus(
         '1',
-        OrderStatus.ready,
+        OrderStatus.finished,
         staffHeaders: staff,
       );
 
       expect(orders.single.id, '1');
-      expect(updated.status, OrderStatus.ready);
+      expect(updated.status, OrderStatus.finished);
       expect(requests, ['GET /api/orders', 'PATCH /api/orders/1']);
     });
   });

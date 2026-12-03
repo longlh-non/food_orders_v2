@@ -47,6 +47,15 @@ Future<void> pumpOrders(
   );
 }
 
+/// Taps the main button "Đánh dấu đã phục vụ", then Yes ("Xác nhận") in
+/// the check-payment dialog it opens.
+Future<void> markServed(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(FilledButton, 'Đánh dấu đã phục vụ'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(FilledButton, 'Xác nhận'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   void reset() => OrderRepository.instance
     ..setApiForTest(OrderApiClient())
@@ -180,28 +189,25 @@ void main() {
     testWidgets('every status shows its own Vietnamese chip text', (
       tester,
     ) async {
-      await pumpOrders(tester, [
-        for (final s in OrderStatus.values) of(s, id: 'order-${s.name}'),
-      ]);
+      // One at a time: the cards are taller than the screen together.
       for (final s in OrderStatus.values) {
+        await pumpOrders(tester, [of(s, id: 'order-${s.name}')]);
         expect(find.text(s.label), findsWidgets, reason: s.name);
       }
     });
 
-    testWidgets('preparing shows the "Đánh dấu sẵn sàng" action; '
-        'ready shows "Đánh dấu đã giao"', (tester) async {
-      await pumpOrders(tester, [
-        of(OrderStatus.preparing, id: 'order-preparing'),
-        of(OrderStatus.ready, id: 'order-ready'),
-      ]);
-      expect(
-        find.widgetWithText(FilledButton, 'Đánh dấu sẵn sàng'),
-        findsOneWidget,
-      );
-      expect(
-        find.widgetWithText(FilledButton, 'Đánh dấu đã giao'),
-        findsOneWidget,
-      );
+    testWidgets('preparing shows "Đánh dấu đã phục vụ"; no card offers '
+        '"Đánh dấu sẵn sàng"', (tester) async {
+      for (final s in OrderStatus.values) {
+        await pumpOrders(tester, [of(s, id: 'order-${s.name}')]);
+        expect(
+          find.widgetWithText(FilledButton, 'Đánh dấu đã phục vụ'),
+          s == OrderStatus.preparing ? findsOneWidget : findsNothing,
+          reason: s.name,
+        );
+        expect(find.text('Đánh dấu sẵn sàng'), findsNothing, reason: s.name);
+        expect(find.text('Đánh dấu đã giao'), findsNothing, reason: s.name);
+      }
     });
   });
 
@@ -231,10 +237,7 @@ void main() {
           orderWith([plain]),
         ]);
 
-        await tester.tap(
-          find.widgetWithText(FilledButton, 'Đánh dấu sẵn sàng'),
-        );
-        await tester.pumpAndSettle();
+        await markServed(tester);
 
         expect(find.text(failure), findsOneWidget);
         expect(statusOf('order-0001'), OrderStatus.preparing);
@@ -247,7 +250,7 @@ void main() {
       backend(
         (request) async => http.Response.bytes(
           utf8.encode(
-            jsonEncode(order.copyWith(status: OrderStatus.ready).toJson()),
+            jsonEncode(order.copyWith(status: OrderStatus.finished).toJson()),
           ),
           200,
           headers: {'content-type': 'application/json; charset=utf-8'},
@@ -255,15 +258,13 @@ void main() {
       );
       await pumpOrders(tester, [order]);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Đánh dấu sẵn sàng'));
-      await tester.pumpAndSettle();
+      await markServed(tester);
 
       expect(find.text(failure), findsNothing);
-      expect(statusOf('order-0001'), OrderStatus.ready);
-      expect(
-        find.widgetWithText(FilledButton, 'Đánh dấu đã giao'),
-        findsOneWidget,
-      );
+      expect(statusOf('order-0001'), OrderStatus.finished);
+      // A finished card has no main button and no cancel button.
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.text('Hủy đơn'), findsNothing);
     });
 
     testWidgets('a status change sends the session header, not a password', (
@@ -278,8 +279,7 @@ void main() {
         orderWith([plain]),
       ]);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Đánh dấu sẵn sàng'));
-      await tester.pumpAndSettle();
+      await markServed(tester);
 
       expect(sent, hasLength(1));
       expect(sent.single.method, 'PATCH');
@@ -298,8 +298,7 @@ void main() {
         orderWith([plain]),
       ]);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Đánh dấu sẵn sàng'));
-      await tester.pumpAndSettle();
+      await markServed(tester);
 
       expect(sent, hasLength(1));
       expect(StaffSessionController.instance.signedIn, isFalse);
@@ -313,7 +312,7 @@ void main() {
     for (final (status, message) in [
       (403, 'Chức năng đang tắt trên máy chủ'),
       (429, 'Thử lại sau.'),
-      (409, 'Đơn này đã được xử lý'),
+      (409, 'Không thể đổi trạng thái đơn này.'),
     ]) {
       testWidgets('HTTP $status on a status change shows "$message"; the '
           'session stays', (tester) async {
@@ -326,10 +325,7 @@ void main() {
           orderWith([plain]),
         ]);
 
-        await tester.tap(
-          find.widgetWithText(FilledButton, 'Đánh dấu sẵn sàng'),
-        );
-        await tester.pumpAndSettle();
+        await markServed(tester);
 
         expect(find.text(message), findsOneWidget);
         expect(StaffSessionController.instance.signedIn, isTrue);
@@ -478,23 +474,18 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('buttons: preparing -> Mark ready, ready -> Mark delivered', (
+    testWidgets('buttons: only preparing has "Đánh dấu đã phục vụ"', (
       tester,
     ) async {
       await pumpOrders(tester, [
         make('order-100001', OrderStatus.preparing),
-        make('order-100002', OrderStatus.ready),
-        make('order-100003', OrderStatus.delivered),
+        make('order-100003', OrderStatus.finished),
       ], now: () => now);
       expect(
-        find.widgetWithText(FilledButton, 'Đánh dấu sẵn sàng'),
+        find.widgetWithText(FilledButton, 'Đánh dấu đã phục vụ'),
         findsOneWidget,
       );
-      expect(
-        find.widgetWithText(FilledButton, 'Đánh dấu đã giao'),
-        findsOneWidget,
-      );
-      expect(find.byType(FilledButton), findsNWidgets(2));
+      expect(find.byType(FilledButton), findsOneWidget);
     });
 
     testWidgets('badge counts awaiting_payment + preparing only', (
@@ -503,8 +494,7 @@ void main() {
       await pumpOrders(tester, [
         transfer('order-100001', OrderStatus.awaiting_payment, due: soon),
         make('order-100002', OrderStatus.preparing),
-        make('order-100003', OrderStatus.ready),
-        make('order-100004', OrderStatus.delivered),
+        make('order-100003', OrderStatus.finished),
         make('order-100005', OrderStatus.cancelled),
         // revived as cash: preparing again, counts
         make('order-100006', OrderStatus.preparing),
@@ -590,7 +580,7 @@ void main() {
         ]);
         await arrive(tester, [transfer('order-100001', OrderStatus.preparing)]);
         expect(rings, 1);
-        await arrive(tester, [transfer('order-100001', OrderStatus.ready)]);
+        await arrive(tester, [transfer('order-100001', OrderStatus.finished)]);
         await arrive(tester, [transfer('order-100001', OrderStatus.preparing)]);
         expect(rings, 1);
       });
@@ -757,12 +747,11 @@ void main() {
       },
     );
 
-    testWidgets('never for cash, preparing, ready, delivered, or a '
-        'purposely cancelled order', (tester) async {
+    testWidgets('never for cash, preparing, finished, or a purposely '
+        'cancelled order', (tester) async {
       await start(tester, [
         cash('order-100001', OrderStatus.preparing),
-        cash('order-100002', OrderStatus.ready),
-        cash('order-100003', OrderStatus.delivered),
+        cash('order-100003', OrderStatus.finished),
         cash('order-100004', OrderStatus.cancelled),
         transfer('order-100005', OrderStatus.cancelled), // no deadline
       ]);

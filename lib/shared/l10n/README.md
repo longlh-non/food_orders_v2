@@ -81,3 +81,34 @@ credentials and the 429 lockout reuse `staffWrongCredentials`,
 - `en`: drafted.
 - `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
   **unverified** (no fluent reader has checked them). No plural messages.
+
+## No-amount QR transfer (qr-static-l10n-strings)
+
+10 keys were added to all 10 files: `paymentBankTransferStatic`, `statusPaid`,
+`paymentStaticMessage` (`{amount}`, already formatted with `formatVnd`),
+`paymentStaticDownload`, `paymentStaticDownloadFailed`,
+`paymentStaticAwaitingStaff`, `paymentStaticQrSemantics`,
+`paymentStaticReference` (`{items}`), `paymentStaticReferenceCopy`,
+`paymentStaticReferenceCopied`. No screen uses them yet.
+
+Reused instead of new keys (same meaning): `customerQrLoadFailed` and
+`commonRetry` (the QR image is missing or failed to load),
+`customerPayReceived`, `customerPayCashOrder`, `customerPayCancelled`,
+`customerBackToMenu`, `customerSwitchToCash`, `customerCashHint`,
+`customerPayActionFailed` (the payment page's other states). There are no
+bank, account or account-holder labels for this option.
+
+- `vi`: `paymentStaticMessage` is the owner's sentence, verbatim.
+  `paymentBankTransferStatic` copies `paymentBankTransfer` ("Chuyển khoản").
+  Everything else (`statusPaid` "Đã thanh toán", "Tải mã QR", the helper line,
+  the transfer-note texts) is an agent draft. **Pending owner acceptance.**
+- `en`: drafted.
+- `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
+  **unverified** (no fluent reader has checked them). No plural messages.
+
+## Removed with `ready` / `delivered` (status-finished-shared-cleanup)
+
+`statusReady`, `statusDelivered`, `orderMarkReady` and `orderMarkDelivered`
+were deleted from all 10 files: the two statuses no longer exist (schema step
+9 turned them into `preparing` and `finished`; the app skips them if a stale
+server still sends one).

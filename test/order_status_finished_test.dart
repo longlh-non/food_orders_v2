@@ -67,9 +67,10 @@ void main() {
       expect(() => Order.fromJson(_json('bogus')), throwsArgumentError);
     });
 
-    test('ready and delivered still parse', () {
-      expect(Order.fromJson(_json('ready')).status, OrderStatus.ready);
-      expect(Order.fromJson(_json('delivered')).status, OrderStatus.delivered);
+    test('ready and delivered no longer parse (status-finished-shared-'
+        'cleanup)', () {
+      expect(() => Order.fromJson(_json('ready')), throwsArgumentError);
+      expect(() => Order.fromJson(_json('delivered')), throwsArgumentError);
     });
   });
 
@@ -108,12 +109,11 @@ void main() {
     final repo = OrderRepository.instance;
     tearDown(() => repo.setOrdersForTest(const []));
 
-    test('leaves out finished, delivered and cancelled', () {
+    test('leaves out finished and cancelled', () {
       repo.setOrdersForTest([
         _order(OrderStatus.preparing, id: 'a'),
         _order(OrderStatus.finished, id: 'b'),
         _order(OrderStatus.cancelled, id: 'c'),
-        _order(OrderStatus.delivered, id: 'd'),
         _order(OrderStatus.awaiting_payment, id: 'e'),
       ]);
       expect(repo.activeOrders.map((o) => o.id), ['a', 'e']);

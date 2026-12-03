@@ -357,6 +357,40 @@ void main() {
       expect(find.text('Về menu'), findsOneWidget);
     });
 
+    testWidgets('preparing then finished by transfer: still the paid view', (
+      tester,
+    ) async {
+      setOrder(orderWith());
+      await open(tester);
+      setOrder(orderWith(status: OrderStatus.preparing));
+      await tester.pump();
+      setOrder(orderWith(status: OrderStatus.finished));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(qr(), findsNothing);
+      expect(find.text('Đã nhận thanh toán. Cảm ơn bạn!'), findsOneWidget);
+      expect(find.text('Về menu'), findsOneWidget);
+    });
+
+    testWidgets('cash moved back to awaiting_payment by staff: the cash view, '
+        'no spinner, no QR', (tester) async {
+      setOrder(orderWith());
+      await open(tester);
+      setOrder(
+        orderWith(status: OrderStatus.preparing, method: PaymentMethod.cash),
+      );
+      await tester.pump();
+      setOrder(orderWith(method: PaymentMethod.cash, noDue: true));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(qr(), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(
+        find.text('Đơn của bạn sẽ được thanh toán bằng tiền mặt.'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('preparing as cash: cash view, no QR', (tester) async {
       setOrder(orderWith());
       await open(tester);

@@ -138,18 +138,6 @@ abstract class AppLocalizations {
   /// **'Đang chuẩn bị'**
   String get statusPreparing;
 
-  /// Order status chip: ready for pickup.
-  ///
-  /// In vi, this message translates to:
-  /// **'Sẵn sàng lấy hàng'**
-  String get statusReady;
-
-  /// Order status chip: handed over to the customer.
-  ///
-  /// In vi, this message translates to:
-  /// **'Đã giao'**
-  String get statusDelivered;
-
   /// Order status chip: cancelled.
   ///
   /// In vi, this message translates to:
@@ -347,18 +335,6 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Tổng: {total}'**
   String orderTotal(String total);
-
-  /// Button: mark a preparing order as ready.
-  ///
-  /// In vi, this message translates to:
-  /// **'Đánh dấu sẵn sàng'**
-  String get orderMarkReady;
-
-  /// Button: mark a ready order as delivered.
-  ///
-  /// In vi, this message translates to:
-  /// **'Đánh dấu đã giao'**
-  String get orderMarkDelivered;
 
   /// Order status: the order has been served to the customer (the end of a normal order).
   ///
@@ -1067,6 +1043,66 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Nhập lại mật khẩu để xuất file'**
   String get exportPasswordNote;
+
+  /// Payment method: transfer by scanning the shop's own QR image (no amount in the code). Cart choice and the restaurant card.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chuyển khoản'**
+  String get paymentBankTransferStatic;
+
+  /// Order status: the money was received and the order is in the kitchen queue.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã thanh toán'**
+  String get statusPaid;
+
+  /// No-amount transfer page: the owner's message, verbatim. {amount} is already formatted (e.g. 25.000 VNĐ).
+  ///
+  /// In vi, this message translates to:
+  /// **'Vui lòng chuyển khoản {amount} vào tài khoản dưới đây hoặc quét mã được dán tại quán sau đó thông báo với chủ quán. Rất chân thành cảm ơn!'**
+  String paymentStaticMessage(String amount);
+
+  /// No-amount transfer page: button that saves the QR image file.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tải mã QR'**
+  String get paymentStaticDownload;
+
+  /// No-amount transfer page: the QR image file could not be saved.
+  ///
+  /// In vi, this message translates to:
+  /// **'Không tải xuống được mã QR'**
+  String get paymentStaticDownloadFailed;
+
+  /// No-amount transfer page: tell the shop after paying, so staff confirm.
+  ///
+  /// In vi, this message translates to:
+  /// **'Sau khi chuyển khoản, hãy báo với chủ quán để xác nhận.'**
+  String get paymentStaticAwaitingStaff;
+
+  /// No-amount transfer page: screen reader label of the QR image.
+  ///
+  /// In vi, this message translates to:
+  /// **'Mã QR chuyển khoản của quán'**
+  String get paymentStaticQrSemantics;
+
+  /// No-amount transfer page: the transfer note line. {items} is the order items without accents, e.g. 2 Xoi thit, 1 Tra da.
+  ///
+  /// In vi, this message translates to:
+  /// **'Nội dung chuyển khoản: {items}'**
+  String paymentStaticReference(String items);
+
+  /// No-amount transfer page: button that copies the transfer note (the items only).
+  ///
+  /// In vi, this message translates to:
+  /// **'Sao chép nội dung'**
+  String get paymentStaticReferenceCopy;
+
+  /// No-amount transfer page: shown after the note was copied.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã sao chép'**
+  String get paymentStaticReferenceCopied;
 }
 
 class _AppLocalizationsDelegate

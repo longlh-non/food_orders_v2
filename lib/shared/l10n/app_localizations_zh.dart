@@ -22,12 +22,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get statusPreparing => '准备中';
 
   @override
-  String get statusReady => '可取餐';
-
-  @override
-  String get statusDelivered => '已送达';
-
-  @override
   String get statusCancelled => '已取消';
 
   @override
@@ -135,12 +129,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String orderTotal(String total) {
     return '合计：$total';
   }
-
-  @override
-  String get orderMarkReady => '标记为可取餐';
-
-  @override
-  String get orderMarkDelivered => '标记为已送达';
 
   @override
   String get statusFinished => '已上菜';
@@ -540,4 +528,38 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get exportPasswordNote => '请重新输入密码以导出文件';
+
+  @override
+  String get paymentBankTransferStatic => '银行转账';
+
+  @override
+  String get statusPaid => '已付款';
+
+  @override
+  String paymentStaticMessage(String amount) {
+    return '请将$amount转账到下方账户，或扫描店内张贴的二维码，然后告知店主。非常感谢！';
+  }
+
+  @override
+  String get paymentStaticDownload => '下载二维码';
+
+  @override
+  String get paymentStaticDownloadFailed => '无法下载二维码';
+
+  @override
+  String get paymentStaticAwaitingStaff => '转账后，请告知店主以便确认。';
+
+  @override
+  String get paymentStaticQrSemantics => '本店转账二维码';
+
+  @override
+  String paymentStaticReference(String items) {
+    return '转账备注：$items';
+  }
+
+  @override
+  String get paymentStaticReferenceCopy => '复制备注';
+
+  @override
+  String get paymentStaticReferenceCopied => '已复制';
 }

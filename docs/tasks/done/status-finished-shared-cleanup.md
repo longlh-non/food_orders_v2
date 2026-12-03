@@ -3,6 +3,7 @@ executor: task-executor
 scopes: [shared, customer, restaurant]
 workKinds: [flutter, quality-gate]
 blockedBy: [status-finished-restaurant, status-finished-customer]
+securityReview: required
 ---
 
 # Remove `ready` and `delivered` from the enum, labels and all 10 ARBs

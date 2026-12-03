@@ -22,12 +22,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get statusPreparing => 'En préparation';
 
   @override
-  String get statusReady => 'Prêt à être retiré';
-
-  @override
-  String get statusDelivered => 'Livré';
-
-  @override
   String get statusCancelled => 'Annulé';
 
   @override
@@ -147,12 +141,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String orderTotal(String total) {
     return 'Total : $total';
   }
-
-  @override
-  String get orderMarkReady => 'Marquer comme prêt';
-
-  @override
-  String get orderMarkDelivered => 'Marquer comme livré';
 
   @override
   String get statusFinished => 'Servi';
@@ -580,4 +568,40 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get exportPasswordNote =>
       'Saisissez à nouveau le mot de passe pour exporter le fichier';
+
+  @override
+  String get paymentBankTransferStatic => 'Virement bancaire';
+
+  @override
+  String get statusPaid => 'Payé';
+
+  @override
+  String paymentStaticMessage(String amount) {
+    return 'Veuillez virer $amount sur le compte ci-dessous ou scanner le code affiché dans la boutique, puis prévenir le patron. Merci beaucoup !';
+  }
+
+  @override
+  String get paymentStaticDownload => 'Télécharger le code QR';
+
+  @override
+  String get paymentStaticDownloadFailed =>
+      'Impossible de télécharger le code QR';
+
+  @override
+  String get paymentStaticAwaitingStaff =>
+      'Après le virement, prévenez le patron pour que le paiement soit confirmé.';
+
+  @override
+  String get paymentStaticQrSemantics => 'Code QR de virement de la boutique';
+
+  @override
+  String paymentStaticReference(String items) {
+    return 'Libellé du virement : $items';
+  }
+
+  @override
+  String get paymentStaticReferenceCopy => 'Copier le libellé';
+
+  @override
+  String get paymentStaticReferenceCopied => 'Copié';
 }

@@ -10,6 +10,16 @@ import '../../shared/localized_labels.dart';
 import '../state/cart.dart';
 import '../state/my_orders.dart';
 import 'payment_qr_page.dart';
+import 'static_qr_payment_page.dart';
+
+/// Whether the cart offers the old QR-with-amount transfer (`bank_transfer`).
+/// Suspended (owner decision QS12, 2026-11-26): the cart offers cash and the
+/// no-amount transfer (`bank_transfer_static`) only. The old flow is kept,
+/// not deleted: to bring it back, set this to true **and** lift the matching
+/// suspension in the backend (`orders_api.dart`), which otherwise answers
+/// 503 "Bank transfer is suspended". Both transfer tiles are then titled
+/// "Chuyển khoản" in Vietnamese, so give the old one its own label first.
+const offerAmountQrTransfer = false;
 
 /// Review-and-checkout page for the customer's current [Cart].
 ///
@@ -18,11 +28,20 @@ import 'payment_qr_page.dart';
 /// only when the order is accepted is the id registered with [MyOrders], the
 /// cart emptied and the page closed. A failure keeps everything and says so.
 class CartPage extends StatefulWidget {
-  const CartPage({super.key, this.paymentClient});
+  const CartPage({
+    super.key,
+    this.paymentClient,
+    @visibleForTesting this.offerAmountQr = offerAmountQrTransfer,
+  });
 
-  /// Asks the server whether bank transfer is set up. Tests pass a fake with
-  /// a mock HTTP client; the app leaves it null and the page makes its own.
+  /// Asks the server which transfer options are set up. Tests pass a fake
+  /// with a mock HTTP client; the app leaves it null and the page makes its
+  /// own.
   final PaymentClient? paymentClient;
+
+  /// Tests only: whether the suspended old transfer is offered (the app
+  /// uses [offerAmountQrTransfer]).
+  final bool offerAmountQr;
 
   @override
   State<CartPage> createState() => _CartPageState();
@@ -49,6 +68,12 @@ class _CartPageState extends State<CartPage> {
 
   /// Null while the "is transfer set up?" check runs; then true or false.
   /// A failed check counts as false. It never blocks cash.
+  ///
+  /// [_staticQrReady]: the no-amount transfer ("Chuyển khoản"), on when
+  /// `GET /payment-info` names a static QR picture. [_transferEnabled]: the
+  /// suspended old transfer, on when the `BANK_*` details are set up; only
+  /// used when [CartPage.offerAmountQr] brings that choice back.
+  bool? _staticQrReady;
   bool? _transferEnabled;
 
   PaymentClient? _ownClient;
@@ -63,22 +88,34 @@ class _CartPageState extends State<CartPage> {
     _checkTransfer();
   }
 
-  /// Asks the server (network call) whether bank transfer is set up, then
+  /// Asks the server (network call) which transfer options are set up, then
   /// redraws. Any failure counts as "not set up", which falls back to cash.
   Future<void> _checkTransfer() async {
+    var staticReady = false;
     var enabled = false;
     try {
       final client = widget.paymentClient ?? (_ownClient = PaymentClient());
-      enabled = (await client.fetchInfo()).transferEnabled;
+      final info = await client.fetchInfo();
+      staticReady = info.staticQrImage?.isNotEmpty ?? false;
+      enabled = info.transferEnabled;
     } catch (_) {
       // Any failure (no answer, wrong shape) just leaves transfer off.
     }
     if (!mounted) return;
     setState(() {
+      _staticQrReady = staticReady;
       _transferEnabled = enabled;
-      if (!enabled) _method = PaymentMethod.cash;
+      if (!_isOffered(_method)) _method = PaymentMethod.cash;
     });
   }
+
+  /// Whether [method] can be picked right now.
+  bool _isOffered(PaymentMethod method) => switch (method) {
+    PaymentMethod.cash => true,
+    PaymentMethod.bank_transfer_static => _staticQrReady == true,
+    PaymentMethod.bank_transfer =>
+      widget.offerAmountQr && _transferEnabled == true,
+  };
 
   /// Releases the name controller and, if the page made its own
   /// [PaymentClient], closes it so no HTTP client is left open.
@@ -92,7 +129,8 @@ class _CartPageState extends State<CartPage> {
   /// Checks the name, builds the order and sends it to the server, then waits
   /// for the answer. On failure it keeps the cart and shows an error line.
   /// On success it tracks the id in [MyOrders] and empties the cart. A
-  /// transfer order then replaces this page with the payment QR page; a cash
+  /// transfer order then replaces this page with its payment page
+  /// ([StaticQrPaymentPage] for the no-amount transfer); a cash
   /// order shows a thank-you SnackBar and closes the page.
   Future<void> _placeOrder() async {
     final cart = Cart.instance;
@@ -109,15 +147,14 @@ class _CartPageState extends State<CartPage> {
 
     // A new order (and id) per tap: a failed one never reached the server or
     // was rejected, so a retry starts fresh.
-    final transfer = _method == PaymentMethod.bank_transfer;
+    final method = _isOffered(_method) ? _method : PaymentMethod.cash;
+    final transfer = method != PaymentMethod.cash;
     final order = Order(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       customerName: name,
       items: cart.toOrderItems(),
       status: transfer ? OrderStatus.awaiting_payment : OrderStatus.preparing,
-      paymentMethod: transfer
-          ? PaymentMethod.bank_transfer
-          : PaymentMethod.cash,
+      paymentMethod: method,
       placedAt: DateTime.now(),
     );
     setState(() {
@@ -152,10 +189,12 @@ class _CartPageState extends State<CartPage> {
     _nameController.clear();
     setState(() => _sending = false);
     if (transfer) {
-      // Hand over to the QR page, replacing the cart (it is empty now).
+      // Hand over to the payment page, replacing the cart (it is empty now).
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
-          builder: (_) => PaymentQrPage(orderId: order.id),
+          builder: (_) => method == PaymentMethod.bank_transfer_static
+              ? StaticQrPaymentPage(orderId: order.id)
+              : PaymentQrPage(orderId: order.id),
         ),
       );
       return;
@@ -275,10 +314,11 @@ class _CartPageState extends State<CartPage> {
     );
   }
 
-  /// The two choices. Transfer is disabled until the server says it is set up.
+  /// Cash and "Chuyển khoản" (the no-amount transfer); the suspended old
+  /// transfer only when [CartPage.offerAmountQr] is on. A transfer choice is
+  /// disabled, with the reason, until the server says it is set up.
   Widget _paymentChoice() {
     final l10n = AppLocalizations.of(context)!;
-    final enabled = _transferEnabled == true;
     return RadioGroup<PaymentMethod>(
       groupValue: _method,
       onChanged: (value) {
@@ -293,13 +333,22 @@ class _CartPageState extends State<CartPage> {
             title: Text(PaymentMethod.cash.localized(l10n)),
           ),
           RadioListTile<PaymentMethod>(
-            value: PaymentMethod.bank_transfer,
-            enabled: enabled,
-            title: Text(PaymentMethod.bank_transfer.localized(l10n)),
-            subtitle: _transferEnabled == false
+            value: PaymentMethod.bank_transfer_static,
+            enabled: _isOffered(PaymentMethod.bank_transfer_static),
+            title: Text(PaymentMethod.bank_transfer_static.localized(l10n)),
+            subtitle: _staticQrReady == false
                 ? Text(l10n.customerTransferOff)
                 : null,
           ),
+          if (widget.offerAmountQr)
+            RadioListTile<PaymentMethod>(
+              value: PaymentMethod.bank_transfer,
+              enabled: _isOffered(PaymentMethod.bank_transfer),
+              title: Text(PaymentMethod.bank_transfer.localized(l10n)),
+              subtitle: _transferEnabled == false
+                  ? Text(l10n.customerTransferOff)
+                  : null,
+            ),
         ],
       ),
     );

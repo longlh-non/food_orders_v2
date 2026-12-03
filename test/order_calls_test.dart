@@ -131,18 +131,18 @@ void main() {
       final api = OrderApiClient(
         client: MockClient((request) async {
           sent = request;
-          return json(order.copyWith(status: OrderStatus.ready).toJson());
+          return json(order.copyWith(status: OrderStatus.finished).toJson());
         }),
       );
       final updated = await api.updateStatus(
         order.id,
-        OrderStatus.ready,
+        OrderStatus.finished,
         staffHeaders: staff,
       );
-      expect(updated.status, OrderStatus.ready);
+      expect(updated.status, OrderStatus.finished);
       expect(sent.method, 'PATCH');
       expect(sent.url.path, '/api/orders/${order.id}');
-      expect(jsonDecode(sent.body), {'status': 'ready'});
+      expect(jsonDecode(sent.body), {'status': 'finished'});
     });
 
     test('the id is encoded, so it cannot change the path or query', () async {
@@ -155,7 +155,7 @@ void main() {
       );
       await api.updateStatus(
         '../menu?x=1%zz',
-        OrderStatus.ready,
+        OrderStatus.finished,
         staffHeaders: staff,
       );
       expect(sent.url.pathSegments, ['api', 'orders', '../menu?x=1%zz']);
@@ -168,7 +168,7 @@ void main() {
         () async => http.Response('Order not found', 404),
       );
       await expectFailure(
-        api.updateStatus('nope', OrderStatus.ready, staffHeaders: staff),
+        api.updateStatus('nope', OrderStatus.finished, staffHeaders: staff),
         404,
       );
     });
@@ -178,7 +178,7 @@ void main() {
         () async => throw http.ClientException('Connection refused'),
       );
       await expectFailure(
-        api.updateStatus(order.id, OrderStatus.ready, staffHeaders: staff),
+        api.updateStatus(order.id, OrderStatus.finished, staffHeaders: staff),
         null,
       );
     });
@@ -232,7 +232,7 @@ void main() {
       );
 
       await expectFailure(
-        repo.updateStatus(order.id, OrderStatus.ready, staffHeaders: staff),
+        repo.updateStatus(order.id, OrderStatus.finished, staffHeaders: staff),
         500,
       );
 
@@ -243,13 +243,18 @@ void main() {
       repo.setOrdersForTest([order]);
       repo.setApiForTest(
         clientAnswering(
-          () async => json(order.copyWith(status: OrderStatus.ready).toJson()),
+          () async =>
+              json(order.copyWith(status: OrderStatus.finished).toJson()),
         ),
       );
 
-      await repo.updateStatus(order.id, OrderStatus.ready, staffHeaders: staff);
+      await repo.updateStatus(
+        order.id,
+        OrderStatus.finished,
+        staffHeaders: staff,
+      );
 
-      expect(repo.orders.single.status, OrderStatus.ready);
+      expect(repo.orders.single.status, OrderStatus.finished);
     });
   });
 }

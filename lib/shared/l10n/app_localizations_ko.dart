@@ -22,12 +22,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get statusPreparing => '준비 중';
 
   @override
-  String get statusReady => '수령 가능';
-
-  @override
-  String get statusDelivered => '전달 완료';
-
-  @override
   String get statusCancelled => '취소됨';
 
   @override
@@ -135,12 +129,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String orderTotal(String total) {
     return '합계: $total';
   }
-
-  @override
-  String get orderMarkReady => '준비 완료로 표시';
-
-  @override
-  String get orderMarkDelivered => '전달 완료로 표시';
 
   @override
   String get statusFinished => '서빙 완료';
@@ -540,4 +528,38 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get exportPasswordNote => '파일을 내보내려면 비밀번호를 다시 입력하세요';
+
+  @override
+  String get paymentBankTransferStatic => '계좌 이체';
+
+  @override
+  String get statusPaid => '결제 완료';
+
+  @override
+  String paymentStaticMessage(String amount) {
+    return '아래 계좌로 $amount을(를) 이체하시거나 가게에 붙어 있는 코드를 스캔하신 후 사장님께 알려 주세요. 진심으로 감사합니다!';
+  }
+
+  @override
+  String get paymentStaticDownload => 'QR 코드 다운로드';
+
+  @override
+  String get paymentStaticDownloadFailed => 'QR 코드를 다운로드하지 못했습니다';
+
+  @override
+  String get paymentStaticAwaitingStaff => '이체 후 확인을 위해 사장님께 알려 주세요.';
+
+  @override
+  String get paymentStaticQrSemantics => '가게 이체용 QR 코드';
+
+  @override
+  String paymentStaticReference(String items) {
+    return '이체 메모: $items';
+  }
+
+  @override
+  String get paymentStaticReferenceCopy => '메모 복사';
+
+  @override
+  String get paymentStaticReferenceCopied => '복사했습니다';
 }

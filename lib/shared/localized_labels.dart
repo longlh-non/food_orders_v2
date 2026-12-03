@@ -9,8 +9,7 @@ extension OrderStatusText on OrderStatus {
   String localized(AppLocalizations l10n) => switch (this) {
     OrderStatus.awaiting_payment => l10n.statusAwaitingPayment,
     OrderStatus.preparing => l10n.statusPreparing,
-    OrderStatus.ready => l10n.statusReady,
-    OrderStatus.delivered => l10n.statusDelivered,
+    OrderStatus.paid => l10n.statusPaid,
     OrderStatus.finished => l10n.statusFinished,
     OrderStatus.cancelled => l10n.statusCancelled,
   };
@@ -21,5 +20,6 @@ extension PaymentMethodText on PaymentMethod {
   String localized(AppLocalizations l10n) => switch (this) {
     PaymentMethod.cash => l10n.paymentCash,
     PaymentMethod.bank_transfer => l10n.paymentBankTransfer,
+    PaymentMethod.bank_transfer_static => l10n.paymentBankTransferStatic,
   };
 }

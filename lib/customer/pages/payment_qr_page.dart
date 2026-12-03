@@ -338,6 +338,16 @@ class _PaymentQrPageState extends State<PaymentQrPage> {
     }
     switch (order.status) {
       case OrderStatus.awaiting_payment:
+        // A cash order staff moved to `awaiting_payment` (SF16): nothing to
+        // pay online and nothing the server will settle, so no spinner.
+        if (order.paymentMethod == PaymentMethod.cash) {
+          return _message(
+            context,
+            l10n.customerPayCashOrder,
+            icon: Icons.check_circle_outline,
+            withMenuButton: true,
+          );
+        }
         if (_isPayable(order, now)) return _qrView(context, order, now);
         // Past the deadline by our clock, or no deadline: the server's event
         // (cancelled) decides what happens next.
@@ -357,13 +367,14 @@ class _PaymentQrPageState extends State<PaymentQrPage> {
           );
         }
         return _expiredView(context, order, now);
+      // An order moves `preparing` -> `finished` ("Đã phục vụ"); both mean
+      // the payment question is settled.
       case OrderStatus.preparing:
-      case OrderStatus.ready:
-      case OrderStatus.delivered:
+      case OrderStatus.paid:
       case OrderStatus.finished:
         return _message(
           context,
-          order.paymentMethod == PaymentMethod.bank_transfer
+          order.paymentMethod != PaymentMethod.cash
               ? l10n.customerPayReceived
               : l10n.customerPayCashOrder,
           icon: Icons.check_circle_outline,

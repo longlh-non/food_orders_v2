@@ -22,12 +22,6 @@ class AppLocalizationsVi extends AppLocalizations {
   String get statusPreparing => 'Đang chuẩn bị';
 
   @override
-  String get statusReady => 'Sẵn sàng lấy hàng';
-
-  @override
-  String get statusDelivered => 'Đã giao';
-
-  @override
   String get statusCancelled => 'Đã hủy';
 
   @override
@@ -137,12 +131,6 @@ class AppLocalizationsVi extends AppLocalizations {
   String orderTotal(String total) {
     return 'Tổng: $total';
   }
-
-  @override
-  String get orderMarkReady => 'Đánh dấu sẵn sàng';
-
-  @override
-  String get orderMarkDelivered => 'Đánh dấu đã giao';
 
   @override
   String get statusFinished => 'Đã phục vụ';
@@ -557,4 +545,39 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get exportPasswordNote => 'Nhập lại mật khẩu để xuất file';
+
+  @override
+  String get paymentBankTransferStatic => 'Chuyển khoản';
+
+  @override
+  String get statusPaid => 'Đã thanh toán';
+
+  @override
+  String paymentStaticMessage(String amount) {
+    return 'Vui lòng chuyển khoản $amount vào tài khoản dưới đây hoặc quét mã được dán tại quán sau đó thông báo với chủ quán. Rất chân thành cảm ơn!';
+  }
+
+  @override
+  String get paymentStaticDownload => 'Tải mã QR';
+
+  @override
+  String get paymentStaticDownloadFailed => 'Không tải xuống được mã QR';
+
+  @override
+  String get paymentStaticAwaitingStaff =>
+      'Sau khi chuyển khoản, hãy báo với chủ quán để xác nhận.';
+
+  @override
+  String get paymentStaticQrSemantics => 'Mã QR chuyển khoản của quán';
+
+  @override
+  String paymentStaticReference(String items) {
+    return 'Nội dung chuyển khoản: $items';
+  }
+
+  @override
+  String get paymentStaticReferenceCopy => 'Sao chép nội dung';
+
+  @override
+  String get paymentStaticReferenceCopied => 'Đã sao chép';
 }

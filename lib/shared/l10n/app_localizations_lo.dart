@@ -22,12 +22,6 @@ class AppLocalizationsLo extends AppLocalizations {
   String get statusPreparing => 'ກຳລັງກະກຽມ';
 
   @override
-  String get statusReady => 'ພ້ອມໃຫ້ມາຮັບ';
-
-  @override
-  String get statusDelivered => 'ສົ່ງແລ້ວ';
-
-  @override
   String get statusCancelled => 'ຍົກເລີກແລ້ວ';
 
   @override
@@ -136,12 +130,6 @@ class AppLocalizationsLo extends AppLocalizations {
   String orderTotal(String total) {
     return 'ລວມ: $total';
   }
-
-  @override
-  String get orderMarkReady => 'ໝາຍວ່າພ້ອມແລ້ວ';
-
-  @override
-  String get orderMarkDelivered => 'ໝາຍວ່າສົ່ງແລ້ວ';
 
   @override
   String get statusFinished => 'ເສີບແລ້ວ';
@@ -551,4 +539,39 @@ class AppLocalizationsLo extends AppLocalizations {
 
   @override
   String get exportPasswordNote => 'ກະລຸນາປ້ອນລະຫັດຜ່ານອີກຄັ້ງເພື່ອສົ່ງອອກໄຟລ໌';
+
+  @override
+  String get paymentBankTransferStatic => 'ໂອນເງິນຜ່ານທະນາຄານ';
+
+  @override
+  String get statusPaid => 'ຈ່າຍແລ້ວ';
+
+  @override
+  String paymentStaticMessage(String amount) {
+    return 'ກະລຸນາໂອນ $amount ເຂົ້າບັນຊີລຸ່ມນີ້ ຫຼື ສະແກນລະຫັດທີ່ຕິດຢູ່ຮ້ານ ແລ້ວແຈ້ງໃຫ້ເຈົ້າຂອງຮ້ານຮູ້. ຂອບໃຈຫຼາຍໆ!';
+  }
+
+  @override
+  String get paymentStaticDownload => 'ດາວໂຫຼດລະຫັດ QR';
+
+  @override
+  String get paymentStaticDownloadFailed => 'ດາວໂຫຼດລະຫັດ QR ບໍ່ໄດ້';
+
+  @override
+  String get paymentStaticAwaitingStaff =>
+      'ຫຼັງຈາກໂອນແລ້ວ ກະລຸນາແຈ້ງເຈົ້າຂອງຮ້ານເພື່ອຢືນຢັນ.';
+
+  @override
+  String get paymentStaticQrSemantics => 'ລະຫັດ QR ໂອນເງິນຂອງຮ້ານ';
+
+  @override
+  String paymentStaticReference(String items) {
+    return 'ເນື້ອໃນການໂອນ: $items';
+  }
+
+  @override
+  String get paymentStaticReferenceCopy => 'ສຳເນົາເນື້ອໃນ';
+
+  @override
+  String get paymentStaticReferenceCopied => 'ສຳເນົາແລ້ວ';
 }

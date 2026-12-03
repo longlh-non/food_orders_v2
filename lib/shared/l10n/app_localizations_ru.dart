@@ -22,12 +22,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get statusPreparing => 'Готовится';
 
   @override
-  String get statusReady => 'Готов к выдаче';
-
-  @override
-  String get statusDelivered => 'Выдан';
-
-  @override
   String get statusCancelled => 'Отменён';
 
   @override
@@ -149,12 +143,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String orderTotal(String total) {
     return 'Итого: $total';
   }
-
-  @override
-  String get orderMarkReady => 'Отметить готовым';
-
-  @override
-  String get orderMarkDelivered => 'Отметить выданным';
 
   @override
   String get statusFinished => 'Подан';
@@ -574,4 +562,39 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get exportPasswordNote =>
       'Введите пароль ещё раз, чтобы экспортировать файл';
+
+  @override
+  String get paymentBankTransferStatic => 'Банковский перевод';
+
+  @override
+  String get statusPaid => 'Оплачено';
+
+  @override
+  String paymentStaticMessage(String amount) {
+    return 'Пожалуйста, переведите $amount на счёт ниже или отсканируйте код, размещённый в кафе, а затем сообщите владельцу. Большое спасибо!';
+  }
+
+  @override
+  String get paymentStaticDownload => 'Скачать QR-код';
+
+  @override
+  String get paymentStaticDownloadFailed => 'Не удалось скачать QR-код';
+
+  @override
+  String get paymentStaticAwaitingStaff =>
+      'После перевода сообщите владельцу для подтверждения оплаты.';
+
+  @override
+  String get paymentStaticQrSemantics => 'QR-код для перевода в кафе';
+
+  @override
+  String paymentStaticReference(String items) {
+    return 'Назначение платежа: $items';
+  }
+
+  @override
+  String get paymentStaticReferenceCopy => 'Скопировать';
+
+  @override
+  String get paymentStaticReferenceCopied => 'Скопировано';
 }

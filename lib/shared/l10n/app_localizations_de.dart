@@ -22,12 +22,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get statusPreparing => 'In Zubereitung';
 
   @override
-  String get statusReady => 'Abholbereit';
-
-  @override
-  String get statusDelivered => 'Ausgeliefert';
-
-  @override
   String get statusCancelled => 'Storniert';
 
   @override
@@ -146,12 +140,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String orderTotal(String total) {
     return 'Gesamt: $total';
   }
-
-  @override
-  String get orderMarkReady => 'Als bereit markieren';
-
-  @override
-  String get orderMarkDelivered => 'Als ausgeliefert markieren';
 
   @override
   String get statusFinished => 'Serviert';
@@ -582,4 +570,40 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get exportPasswordNote =>
       'Geben Sie das Passwort erneut ein, um die Datei zu exportieren';
+
+  @override
+  String get paymentBankTransferStatic => 'Banküberweisung';
+
+  @override
+  String get statusPaid => 'Bezahlt';
+
+  @override
+  String paymentStaticMessage(String amount) {
+    return 'Bitte überweise $amount auf das unten stehende Konto oder scanne den im Laden ausgehängten Code und gib dann dem Inhaber Bescheid. Vielen herzlichen Dank!';
+  }
+
+  @override
+  String get paymentStaticDownload => 'QR-Code herunterladen';
+
+  @override
+  String get paymentStaticDownloadFailed =>
+      'QR-Code konnte nicht heruntergeladen werden';
+
+  @override
+  String get paymentStaticAwaitingStaff =>
+      'Bitte gib nach der Überweisung dem Inhaber Bescheid, damit die Zahlung bestätigt werden kann.';
+
+  @override
+  String get paymentStaticQrSemantics => 'Überweisungs-QR-Code des Ladens';
+
+  @override
+  String paymentStaticReference(String items) {
+    return 'Verwendungszweck: $items';
+  }
+
+  @override
+  String get paymentStaticReferenceCopy => 'Text kopieren';
+
+  @override
+  String get paymentStaticReferenceCopied => 'Kopiert';
 }

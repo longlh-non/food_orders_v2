@@ -34,7 +34,6 @@ class OrderRepository extends ChangeNotifier {
   List<Order> get activeOrders => _orders
       .where(
         (o) =>
-            o.status != OrderStatus.delivered &&
             o.status != OrderStatus.finished &&
             o.status != OrderStatus.cancelled,
       )

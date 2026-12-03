@@ -68,19 +68,19 @@ void main() {
         const Locale('vi'),
         'Danh sách đơn hàng',
         'Đang chuẩn bị',
-        'Đánh dấu sẵn sàng',
+        'Đánh dấu đã phục vụ',
         'Tổng: 4.000 VNĐ',
       ),
       (
         const Locale('en'),
         'Incoming Orders',
         'Preparing',
-        'Mark ready',
+        'Mark served',
         'Total: 4.000 VNĐ',
       ),
       // Non-Latin script: catches missing glyph or encoding problems.
-      (const Locale('ja'), '受信した注文', '準備中', '準備完了にする', '合計：4.000 VNĐ'),
-      (const Locale('ko'), '들어온 주문', '준비 중', '준비 완료로 표시', '합계: 4.000 VNĐ'),
+      (const Locale('ja'), '受信した注文', '準備中', '提供済みにする', '合計：4.000 VNĐ'),
+      (const Locale('ko'), '들어온 주문', '준비 중', '서빙 완료로 표시', '합계: 4.000 VNĐ'),
     ];
     for (final (locale, title, chip, action, total) in cases) {
       testWidgets('$locale', (tester) async {
@@ -261,8 +261,7 @@ void main() {
     final vi = lookupAppLocalizations(const Locale('vi'));
     expect(OrderStatus.awaiting_payment.localized(vi), 'Chờ thanh toán');
     expect(OrderStatus.preparing.localized(vi), 'Đang chuẩn bị');
-    expect(OrderStatus.ready.localized(vi), 'Sẵn sàng lấy hàng');
-    expect(OrderStatus.delivered.localized(vi), 'Đã giao');
+    expect(OrderStatus.finished.localized(vi), 'Đã phục vụ');
     expect(OrderStatus.cancelled.localized(vi), 'Đã hủy');
     expect(PaymentMethod.cash.localized(vi), 'Tiền mặt');
     expect(PaymentMethod.bank_transfer.localized(vi), 'Chuyển khoản');
@@ -363,7 +362,7 @@ void main() {
               due: _now.subtract(const Duration(minutes: 3)),
             ),
             _order(OrderStatus.preparing, id: 'a-333333'),
-            _order(OrderStatus.ready, id: 'a-444444'),
+            _order(OrderStatus.finished, id: 'a-444444'),
           ]);
           await pump(tester, OrdersPage(now: () => _now, chime: () {}));
           expect(tester.takeException(), isNull);

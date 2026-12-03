@@ -14,6 +14,7 @@ import '../state/my_orders.dart';
 import 'add_food_dialog.dart';
 import 'cart_page.dart';
 import 'payment_qr_page.dart';
+import 'static_qr_payment_page.dart';
 
 /// Home screen for the customer app.
 ///
@@ -21,10 +22,12 @@ import 'payment_qr_page.dart';
 ///   1. Show the menu (loaded from the backend by [MenuState]) as a grid and
 ///      let the user add items to [Cart].
 ///   2. Show an "Đơn của bạn" banner at the top for any orders this session
-///      has placed (via [MyOrders]) that are still active: not delivered or
-///      cancelled, plus expired unpaid transfer orders that can still be
-///      renewed. A transfer order waiting for payment (or expired and
-///      renewable) can be tapped to open the payment page.
+///      has placed (via [MyOrders]) that have not ended: not `finished`
+///      ("Đã phục vụ") and not `cancelled`, plus expired unpaid transfer
+///      orders that can still be renewed. A transfer order waiting for
+///      payment (or expired and renewable) can be tapped to open the payment
+///      page; any other row, including a cash order that staff moved to
+///      `awaiting_payment`, opens nothing.
 ///   3. Fire a snackbar when the status of one of this session's orders
 ///      changes (for example "Đơn #1234: Đang chuẩn bị", shown live).
 ///
@@ -136,9 +139,9 @@ class _MenuPageState extends State<MenuPage> {
     }
   }
 
-  /// Orders placed in this session that haven't reached a terminal state,
-  /// plus those cancelled by the payment expiry that can still be renewed or
-  /// switched to cash (15 minutes, by the phone's clock).
+  /// Orders placed in this session that haven't ended (`finished` or
+  /// `cancelled`), plus those cancelled by the payment expiry that can still
+  /// be renewed or switched to cash (15 minutes, by the phone's clock).
   List<Order> get _myActiveOrders {
     final myIds = MyOrders.instance.ids;
     final now = DateTime.now();
@@ -148,8 +151,7 @@ class _MenuPageState extends State<MenuPage> {
         final until = safeRenewableUntil(o);
         return until != null && !now.isAfter(until);
       }
-      return o.status != OrderStatus.delivered &&
-          o.status != OrderStatus.finished &&
+      return o.status != OrderStatus.finished &&
           o.status != OrderStatus.cancelled;
     }).toList();
   }
@@ -558,8 +560,12 @@ class _MyOrdersBanner extends StatelessWidget {
   }
 }
 
-/// One banner line. A transfer order that is waiting for payment, or expired
-/// and still renewable, opens the payment page when tapped.
+/// One banner line. An old transfer order that is waiting for payment, or
+/// expired and still renewable, opens the payment page when tapped; a
+/// no-amount (`bank_transfer_static`) order waiting for payment opens
+/// [StaticQrPaymentPage]. A cash order is
+/// never tappable, even in `awaiting_payment` (staff can put it there; it has
+/// no QR and nothing to pay online).
 class _BannerRow extends StatelessWidget {
   const _BannerRow({required this.order, required this.child});
 
@@ -573,15 +579,20 @@ class _BannerRow extends StatelessWidget {
     final opensPayment =
         order.paymentMethod == PaymentMethod.bank_transfer &&
         (order.status == OrderStatus.awaiting_payment || order.expiredUnpaid);
+    final opensStaticPayment =
+        order.paymentMethod == PaymentMethod.bank_transfer_static &&
+        order.status == OrderStatus.awaiting_payment;
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: child,
     );
-    if (!opensPayment) return row;
+    if (!opensPayment && !opensStaticPayment) return row;
     return InkWell(
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => PaymentQrPage(orderId: order.id),
+          builder: (_) => opensStaticPayment
+              ? StaticQrPaymentPage(orderId: order.id)
+              : PaymentQrPage(orderId: order.id),
         ),
       ),
       child: ConstrainedBox(

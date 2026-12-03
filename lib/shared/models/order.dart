@@ -3,29 +3,39 @@ import 'display_text.dart';
 /// The order lifecycle. A cash order starts `preparing`; a bank-transfer
 /// order starts `awaiting_payment` and moves on through the payment routes.
 /// Later steps happen on the restaurant side via
-/// [OrderRepository.updateStatus]. `delivered` and `cancelled` are terminal
-/// (except that an order cancelled by the payment expiry can be renewed or
-/// switched to cash within a window the server decides).
+/// [OrderRepository.updateStatus]. `paid` ("Đã thanh toán") means a transfer
+/// was received and the order is in the kitchen queue (a `bank_transfer_static`
+/// order reaches it through `confirm-payment`, or any transfer by a staff
+/// PATCH; never a cash order). `finished` ("Đã phục vụ") and
+/// `cancelled` end an order (staff may still move a `finished` one; a
+/// `cancelled` one is final, except that an order cancelled by the payment
+/// expiry can be renewed or switched to cash within a window the server
+/// decides).
 ///
-/// `finished` ("Đã phục vụ") is being added to replace `ready` and
-/// `delivered`; those two stay in this enum until the cleanup task removes
-/// them, and screens treat `finished` like `delivered` until then.
+/// The old `ready` and `delivered` are gone (schema step 9 turned stored ones
+/// into `preparing` and `finished`). A reply that still carries one, from a
+/// stale server or an old export, is skipped by the parsers like any other
+/// unknown status.
 ///
 /// Keep in sync by hand with the backend's status list (see CLAUDE.md).
 enum OrderStatus {
   // ignore: constant_identifier_names
   awaiting_payment,
   preparing,
-  ready,
-  delivered,
+  paid,
   finished,
   cancelled,
 }
 
 /// How an order is paid. Keep in sync with the backend (`cash`,
-/// `bank_transfer`).
+/// `bank_transfer`, `bank_transfer_static`).
+///
+/// - `bank_transfer`: the old QR-with-amount flow with a 5-minute deadline,
+///   suspended for new orders but still served for stored ones.
+/// - `bank_transfer_static`: the owner's own QR image, no amount and no
+///   deadline (`paymentDueAt` is always null, so it never expires).
 // ignore: constant_identifier_names
-enum PaymentMethod { cash, bank_transfer }
+enum PaymentMethod { cash, bank_transfer, bank_transfer_static }
 
 /// A topping chosen for one order line, with the price it had when ordered.
 class OrderTopping {
@@ -179,7 +189,9 @@ class Order {
   });
 
   /// True for an order the server cancelled because the transfer wasn't made
-  /// in time (a staff cancel clears [paymentDueAt]).
+  /// in time (a staff cancel clears [paymentDueAt]). Only the old
+  /// `bank_transfer` has a deadline; a `bank_transfer_static` order never
+  /// expires, so it is never this, whatever [paymentDueAt] says.
   bool get expiredUnpaid =>
       status == OrderStatus.cancelled &&
       paymentMethod == PaymentMethod.bank_transfer &&
@@ -263,8 +275,7 @@ extension OrderStatusLabel on OrderStatus {
   String get label => switch (this) {
     OrderStatus.awaiting_payment => 'Chờ thanh toán',
     OrderStatus.preparing => 'Đang chuẩn bị',
-    OrderStatus.ready => 'Sẵn sàng lấy hàng',
-    OrderStatus.delivered => 'Đã giao',
+    OrderStatus.paid => 'Đã thanh toán',
     OrderStatus.finished => 'Đã phục vụ',
     OrderStatus.cancelled => 'Đã hủy',
   };
@@ -275,5 +286,6 @@ extension PaymentMethodLabel on PaymentMethod {
   String get label => switch (this) {
     PaymentMethod.cash => 'Tiền mặt',
     PaymentMethod.bank_transfer => 'Chuyển khoản',
+    PaymentMethod.bank_transfer_static => 'Chuyển khoản',
   };
 }

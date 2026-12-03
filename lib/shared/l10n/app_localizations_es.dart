@@ -22,12 +22,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get statusPreparing => 'En preparación';
 
   @override
-  String get statusReady => 'Listo para recoger';
-
-  @override
-  String get statusDelivered => 'Entregado';
-
-  @override
   String get statusCancelled => 'Cancelado';
 
   @override
@@ -148,12 +142,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String orderTotal(String total) {
     return 'Total: $total';
   }
-
-  @override
-  String get orderMarkReady => 'Marcar como listo';
-
-  @override
-  String get orderMarkDelivered => 'Marcar como entregado';
 
   @override
   String get statusFinished => 'Servido';
@@ -580,4 +568,39 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get exportPasswordNote =>
       'Vuelve a introducir la contraseña para exportar el archivo';
+
+  @override
+  String get paymentBankTransferStatic => 'Transferencia bancaria';
+
+  @override
+  String get statusPaid => 'Pagado';
+
+  @override
+  String paymentStaticMessage(String amount) {
+    return 'Por favor, transfiere $amount a la cuenta de abajo o escanea el código que está en el local y luego avisa al dueño. ¡Muchas gracias!';
+  }
+
+  @override
+  String get paymentStaticDownload => 'Descargar código QR';
+
+  @override
+  String get paymentStaticDownloadFailed => 'No se pudo descargar el código QR';
+
+  @override
+  String get paymentStaticAwaitingStaff =>
+      'Después de transferir, avisa al dueño para que se confirme el pago.';
+
+  @override
+  String get paymentStaticQrSemantics => 'Código QR de transferencia del local';
+
+  @override
+  String paymentStaticReference(String items) {
+    return 'Concepto de la transferencia: $items';
+  }
+
+  @override
+  String get paymentStaticReferenceCopy => 'Copiar concepto';
+
+  @override
+  String get paymentStaticReferenceCopied => 'Copiado';
 }

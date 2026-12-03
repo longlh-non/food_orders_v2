@@ -211,26 +211,33 @@ void main() {
       expect(find.text('25.000 VNĐ'), findsOneWidget);
     });
 
-    testWidgets('an order status change shows a SnackBar in the language', (
-      tester,
-    ) async {
-      final state = await _loadedMenu();
-      MyOrders.instance.track('o1234');
-      OrderRepository.instance.setOrdersForTest([
-        _order(OrderStatus.preparing, due: null),
-      ]);
-      await tester.pumpWidget(
-        l10nApp(
-          locale: const Locale('en'),
-          home: MenuPage(state: state),
-        ),
-      );
-      OrderRepository.instance.setOrdersForTest([
-        _order(OrderStatus.ready, due: null),
-      ]);
-      await tester.pump();
-      expect(find.text('Order #1234: Ready for pickup'), findsOneWidget);
-    });
+    for (final (locale, text) in [
+      ('vi', 'Đơn #1234: Đã phục vụ'),
+      ('en', 'Order #1234: Served'),
+    ]) {
+      testWidgets('preparing -> finished shows "$text" ($locale)', (
+        tester,
+      ) async {
+        final state = await _loadedMenu();
+        MyOrders.instance.track('o1234');
+        OrderRepository.instance.setOrdersForTest([
+          _order(OrderStatus.preparing, due: null),
+        ]);
+        await tester.pumpWidget(
+          l10nApp(
+            locale: Locale(locale),
+            home: MenuPage(state: state),
+          ),
+        );
+        OrderRepository.instance.setOrdersForTest([
+          _order(OrderStatus.finished, due: null),
+        ]);
+        await tester.pump();
+        expect(find.text(text), findsOneWidget);
+        // A finished order has ended: it leaves the banner.
+        expect(find.textContaining('#1234'), findsOneWidget);
+      });
+    }
   });
 
   group('cart page', () {

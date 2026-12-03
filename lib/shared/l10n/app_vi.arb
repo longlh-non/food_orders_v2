@@ -16,14 +16,6 @@
   "@statusPreparing": {
     "description": "Order status chip: the kitchen is preparing the order."
   },
-  "statusReady": "Sẵn sàng lấy hàng",
-  "@statusReady": {
-    "description": "Order status chip: ready for pickup."
-  },
-  "statusDelivered": "Đã giao",
-  "@statusDelivered": {
-    "description": "Order status chip: handed over to the customer."
-  },
   "statusCancelled": "Đã hủy",
   "@statusCancelled": {
     "description": "Order status chip: cancelled."
@@ -183,14 +175,6 @@
         "type": "String"
       }
     }
-  },
-  "orderMarkReady": "Đánh dấu sẵn sàng",
-  "@orderMarkReady": {
-    "description": "Button: mark a preparing order as ready."
-  },
-  "orderMarkDelivered": "Đánh dấu đã giao",
-  "@orderMarkDelivered": {
-    "description": "Button: mark a ready order as delivered."
   },
   "statusFinished": "Đã phục vụ",
   "@statusFinished": {
@@ -757,5 +741,57 @@
   "exportPasswordNote": "Nhập lại mật khẩu để xuất file",
   "@exportPasswordNote": {
     "description": "Line on the export dialog: the export always asks for the staff password, even when signed in."
+  },
+  "paymentBankTransferStatic": "Chuyển khoản",
+  "@paymentBankTransferStatic": {
+    "description": "Payment method: transfer by scanning the shop's own QR image (no amount in the code). Cart choice and the restaurant card."
+  },
+  "statusPaid": "Đã thanh toán",
+  "@statusPaid": {
+    "description": "Order status: the money was received and the order is in the kitchen queue."
+  },
+  "paymentStaticMessage": "Vui lòng chuyển khoản {amount} vào tài khoản dưới đây hoặc quét mã được dán tại quán sau đó thông báo với chủ quán. Rất chân thành cảm ơn!",
+  "@paymentStaticMessage": {
+    "description": "No-amount transfer page: the owner's message, verbatim. {amount} is already formatted (e.g. 25.000 VNĐ).",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "25.000 VNĐ"
+      }
+    }
+  },
+  "paymentStaticDownload": "Tải mã QR",
+  "@paymentStaticDownload": {
+    "description": "No-amount transfer page: button that saves the QR image file."
+  },
+  "paymentStaticDownloadFailed": "Không tải xuống được mã QR",
+  "@paymentStaticDownloadFailed": {
+    "description": "No-amount transfer page: the QR image file could not be saved."
+  },
+  "paymentStaticAwaitingStaff": "Sau khi chuyển khoản, hãy báo với chủ quán để xác nhận.",
+  "@paymentStaticAwaitingStaff": {
+    "description": "No-amount transfer page: tell the shop after paying, so staff confirm."
+  },
+  "paymentStaticQrSemantics": "Mã QR chuyển khoản của quán",
+  "@paymentStaticQrSemantics": {
+    "description": "No-amount transfer page: screen reader label of the QR image."
+  },
+  "paymentStaticReference": "Nội dung chuyển khoản: {items}",
+  "@paymentStaticReference": {
+    "description": "No-amount transfer page: the transfer note line. {items} is the order items without accents, e.g. 2 Xoi thit, 1 Tra da.",
+    "placeholders": {
+      "items": {
+        "type": "String",
+        "example": "2 Xoi thit (Them cha), 1 Tra da"
+      }
+    }
+  },
+  "paymentStaticReferenceCopy": "Sao chép nội dung",
+  "@paymentStaticReferenceCopy": {
+    "description": "No-amount transfer page: button that copies the transfer note (the items only)."
+  },
+  "paymentStaticReferenceCopied": "Đã sao chép",
+  "@paymentStaticReferenceCopied": {
+    "description": "No-amount transfer page: shown after the note was copied."
   }
 }

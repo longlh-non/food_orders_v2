@@ -176,10 +176,16 @@ class OrderApiClient {
   /// it has none. Relative, so it stays same-origin through Caddy and in
   /// deploy. The name is checked again here, so an item built in code with
   /// a bad name gets no URL rather than a strange one.
-  static String? imageUrlFor(MenuItem item) {
-    final image = item.image;
-    if (image == null || !menuImageName.hasMatch(image)) return null;
-    return '$_baseUrl/images/$image';
+  static String? imageUrlFor(MenuItem item) => imageUrlForName(item.image);
+
+  /// The address of the picture file [name] in the images folder (a menu
+  /// picture, or the static payment QR named by `staticQrImage` in
+  /// `GET /payment-info`), or null when [name] is null or breaks the
+  /// picture-name rule ([menuImageName]), so no unchecked text ever reaches a
+  /// URL.
+  static String? imageUrlForName(String? name) {
+    if (name == null || !menuImageName.hasMatch(name)) return null;
+    return '$_baseUrl/images/$name';
   }
 
   /// The menu, in the order the backend lists it.

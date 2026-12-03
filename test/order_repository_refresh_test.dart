@@ -34,7 +34,7 @@ void main() {
       (_) => http.Response.bytes(
         utf8.encode(
           jsonEncode([
-            order('a', OrderStatus.ready).toJson(),
+            order('a', OrderStatus.finished).toJson(),
             order('b', OrderStatus.preparing).toJson(),
           ]),
         ),
@@ -50,7 +50,7 @@ void main() {
     expect(repo.orders.map((o) => o.id).toSet(), {'a', 'b'});
     expect(
       repo.orders.firstWhere((o) => o.id == 'a').status,
-      OrderStatus.ready,
+      OrderStatus.finished,
     );
     expect(notified, 1);
   });

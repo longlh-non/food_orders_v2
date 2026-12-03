@@ -9,6 +9,7 @@ import 'helpers/l10n_app.dart';
 import 'package:food_orders/customer/api/payment_client.dart';
 import 'package:food_orders/customer/pages/cart_page.dart';
 import 'package:food_orders/customer/pages/payment_qr_page.dart';
+import 'package:food_orders/customer/pages/static_qr_payment_page.dart';
 import 'package:food_orders/customer/state/cart.dart';
 import 'package:food_orders/customer/state/my_orders.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
@@ -32,14 +33,18 @@ http.Response echo(http.Request request) => http.Response.bytes(
   headers: {'content-type': 'application/json; charset=utf-8'},
 );
 
-/// A payment client whose `/payment-info` says transfer is [enabled]
-/// (or fails with a 500 when [enabled] is null).
-PaymentClient paymentClient({bool? enabled = true}) => PaymentClient(
+/// A payment client whose `/payment-info` says the old transfer is
+/// [enabled] and names the static QR picture [staticQr] (absent when null),
+/// or fails with a 500 when [enabled] is null.
+PaymentClient paymentClient({
+  bool? enabled = false,
+  String? staticQr = 'qr-shop.png',
+}) => PaymentClient(
   client: MockClient((_) async {
     if (enabled == null) return http.Response('boom', 500);
     return http.Response(
-      jsonEncode(
-        enabled
+      jsonEncode({
+        ...enabled
             ? {
                 'transferEnabled': true,
                 'bankName': 'ACB',
@@ -47,7 +52,8 @@ PaymentClient paymentClient({bool? enabled = true}) => PaymentClient(
                 'accountName': 'QUAN XOI',
               }
             : {'transferEnabled': false},
-      ),
+        'staticQrImage': ?staticQr,
+      }),
       200,
       headers: {'content-type': 'application/json'},
     );
@@ -71,7 +77,9 @@ void main() {
   Future<List<http.Request>> openCart(
     WidgetTester tester,
     Future<http.Response> Function(http.Request) respond, {
-    bool? transferEnabled = true,
+    bool? transferEnabled = false,
+    String? staticQr = 'qr-shop.png',
+    bool offerAmountQr = false,
   }) async {
     final sent = <http.Request>[];
     OrderRepository.instance.setApiForTest(
@@ -92,7 +100,11 @@ void main() {
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => CartPage(
-                      paymentClient: paymentClient(enabled: transferEnabled),
+                      paymentClient: paymentClient(
+                        enabled: transferEnabled,
+                        staticQr: staticQr,
+                      ),
+                      offerAmountQr: offerAmountQr,
                     ),
                   ),
                 ),
@@ -180,11 +192,59 @@ void main() {
     expect(find.text('Đặt hàng thành công, An!'), findsOneWidget);
   });
 
-  testWidgets(
-    'Chuyển khoản: posts bank_transfer + awaiting_payment, opens QR',
-    (tester) async {
-      // Like the real backend: the stored copy carries the payment deadline.
-      final sent = await openCart(tester, (r) async {
+  testWidgets('two choices: cash and "Chuyển khoản"; the old transfer is '
+      'not offered', (tester) async {
+    await openCart(tester, (r) async => echo(r), transferEnabled: true);
+    expect(find.byType(RadioListTile<PaymentMethod>), findsNWidgets(2));
+    expect(find.text('Tiền mặt'), findsOneWidget);
+    expect(find.text('Chuyển khoản'), findsOneWidget);
+    final transfer = tester.widget<RadioListTile<PaymentMethod>>(
+      find.widgetWithText(RadioListTile<PaymentMethod>, 'Chuyển khoản'),
+    );
+    expect(transfer.value, PaymentMethod.bank_transfer_static);
+    expect(transfer.enabled, isTrue);
+    expect(offerAmountQrTransfer, isFalse);
+  });
+
+  testWidgets('Chuyển khoản (static QR set up, old transfer off): posts '
+      'bank_transfer_static + awaiting_payment, opens the static page', (
+    tester,
+  ) async {
+    final sent = await openCart(tester, (r) async => echo(r));
+    await chooseTransfer(tester);
+
+    await tester.tap(find.text('Đặt hàng'));
+    // Not pumpAndSettle: the payment page shows a spinner while it loads.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final posted = body(sent.single);
+    expect(posted['paymentMethod'], 'bank_transfer_static');
+    expect(posted['status'], 'awaiting_payment');
+    expect(posted.containsKey('paymentDueAt'), isFalse);
+    final id = posted['id'] as String;
+    expect(MyOrders.instance.ids, contains(id));
+    expect(Cart.instance.isEmpty, isTrue);
+    expect(find.byType(CartPage), findsNothing);
+    expect(find.byType(PaymentQrPage), findsNothing);
+    expect(
+      tester
+          .widget<StaticQrPaymentPage>(find.byType(StaticQrPaymentPage))
+          .orderId,
+      id,
+    );
+    expect(
+      OrderRepository.instance.orders.single.paymentMethod,
+      PaymentMethod.bank_transfer_static,
+    );
+  });
+
+  testWidgets('with the suspension switch on, the old choice is back and '
+      'follows transferEnabled', (tester) async {
+    // The old flow: the stored copy carries the payment deadline.
+    final sent = await openCart(
+      tester,
+      (r) async {
         final stored = body(r)
           ..['paymentDueAt'] = DateTime.now()
               .toUtc()
@@ -195,36 +255,56 @@ void main() {
           200,
           headers: {'content-type': 'application/json; charset=utf-8'},
         );
-      });
-      await chooseTransfer(tester);
+      },
+      transferEnabled: true,
+      staticQr: null,
+      offerAmountQr: true,
+    );
+    final tiles = find.byType(RadioListTile<PaymentMethod>);
+    expect(tiles, findsNWidgets(3));
+    final old = tester.widget<RadioListTile<PaymentMethod>>(tiles.at(2));
+    expect(old.value, PaymentMethod.bank_transfer);
+    expect(old.enabled, isTrue);
+    // The static one is off (no picture).
+    expect(
+      tester.widget<RadioListTile<PaymentMethod>>(tiles.at(1)).enabled,
+      isFalse,
+    );
 
-      await tester.tap(find.text('Đặt hàng'));
-      // Not pumpAndSettle: the QR page's countdown timer keeps frames coming.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(tiles.at(2));
+    await tester.pump();
+    await tester.tap(find.text('Đặt hàng'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
 
-      final posted = body(sent.single);
-      expect(posted['paymentMethod'], 'bank_transfer');
-      expect(posted['status'], 'awaiting_payment');
-      expect(posted.containsKey('paymentDueAt'), isFalse);
-      final id = posted['id'] as String;
-      expect(MyOrders.instance.ids, contains(id));
-      expect(Cart.instance.isEmpty, isTrue);
-      expect(find.byType(CartPage), findsNothing);
-      expect(
-        tester.widget<PaymentQrPage>(find.byType(PaymentQrPage)).orderId,
-        id,
-      );
-      expect(
-        OrderRepository.instance.orders.single.status,
-        OrderStatus.awaiting_payment,
-      );
-    },
-  );
+    expect(body(sent.single)['paymentMethod'], 'bank_transfer');
+    expect(body(sent.single)['status'], 'awaiting_payment');
+    expect(find.byType(PaymentQrPage), findsOneWidget);
+  });
 
-  for (final (label, enabled) in <(String, bool?)>[
-    ('transferEnabled false', false),
-    ('info call failed', null),
+  testWidgets('with the switch on but transferEnabled false, the old choice '
+      'is shown disabled', (tester) async {
+    await openCart(
+      tester,
+      (r) async => echo(r),
+      transferEnabled: false,
+      offerAmountQr: true,
+    );
+    final tiles = find.byType(RadioListTile<PaymentMethod>);
+    expect(
+      tester.widget<RadioListTile<PaymentMethod>>(tiles.at(2)).enabled,
+      isFalse,
+    );
+    expect(
+      tester.widget<RadioListTile<PaymentMethod>>(tiles.at(1)).enabled,
+      isTrue,
+    );
+  });
+
+  for (final (label, enabled, staticQr) in <(String, bool?, String?)>[
+    ('no static QR', false, null),
+    ('no static QR, old transfer set up', true, null),
+    ('info call failed', null, 'qr-shop.png'),
   ]) {
     testWidgets('$label: transfer disabled with the reason, cash works', (
       tester,
@@ -233,6 +313,7 @@ void main() {
         tester,
         (r) async => echo(r),
         transferEnabled: enabled,
+        staticQr: staticQr,
       );
 
       expect(find.text('Chuyển khoản chưa được bật'), findsOneWidget);
@@ -244,6 +325,7 @@ void main() {
       expect(body(sent.single)['paymentMethod'], 'cash');
       expect(body(sent.single)['status'], 'preparing');
       expect(find.byType(PaymentQrPage), findsNothing);
+      expect(find.byType(StaticQrPaymentPage), findsNothing);
     });
   }
 
@@ -252,7 +334,7 @@ void main() {
   ) async {
     final sent = await openCart(
       tester,
-      (_) async => http.Response('Bank transfer is not set up', 503),
+      (_) async => http.Response('Static QR transfer is not set up', 503),
     );
     await chooseTransfer(tester);
 
@@ -260,8 +342,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(sent, hasLength(1));
+    expect(body(sent.single)['paymentMethod'], 'bank_transfer_static');
     expect(find.byType(CartPage), findsOneWidget);
     expect(find.byType(PaymentQrPage), findsNothing);
+    expect(find.byType(StaticQrPaymentPage), findsNothing);
     expect(find.text('Không thể đặt hàng. Vui lòng thử lại.'), findsOneWidget);
     expect(Cart.instance.isEmpty, isFalse);
     expect(MyOrders.instance.ids, isEmpty);
@@ -517,7 +601,9 @@ void main() {
                 .copyWith(textScaler: const TextScaler.linear(2.0)),
             child: child!,
           ),
-          home: CartPage(paymentClient: paymentClient(enabled: enabled)),
+          home: CartPage(
+            paymentClient: paymentClient(staticQr: enabled ? 'qr.png' : null),
+          ),
         ),
       );
       await tester.pumpAndSettle();

@@ -68,6 +68,55 @@ void main() {
     });
   });
 
+  group('a stale server or old export still sending ready / delivered', () {
+    Map<String, Object?> withStatus(String id, String status) => {
+      ...orderJson(id),
+      'status': status,
+    };
+
+    test('fetchOrders skips them and keeps the rest', () async {
+      final api = OrderApiClient(
+        client: MockClient(
+          (_) async => http.Response.bytes(
+            utf8.encode(
+              jsonEncode([
+                withStatus('1', 'delivered'),
+                withStatus('2', 'finished'),
+                withStatus('3', 'ready'),
+                orderJson('4'),
+              ]),
+            ),
+            200,
+          ),
+        ),
+      );
+      final orders = await api.fetchOrders();
+      expect(orders.map((o) => o.id), ['2', '4']);
+    });
+
+    test('streamUpdates skips them and delivers the next good one', () async {
+      final api = OrderApiClient(
+        client: MockClient.streaming((request, body) async {
+          final events = [
+            ': connected\n\n',
+            'data: ${jsonEncode(withStatus('a', 'ready'))}\n\n',
+            'data: ${jsonEncode(withStatus('b', 'delivered'))}\n\n',
+            'data: ${jsonEncode(withStatus('c', 'finished'))}\n\n',
+          ];
+          return http.StreamedResponse(
+            Stream.fromIterable([for (final e in events) utf8.encode(e)]),
+            200,
+          );
+        }),
+      );
+      final first = await api.streamUpdates().first.timeout(
+        const Duration(seconds: 5),
+      );
+      expect(first.id, 'c');
+      expect(first.status, OrderStatus.finished);
+    });
+  });
+
   group('order text is cleaned for display', () {
     test('customer, item and topping names lose fake line breaks and '
         'hidden marks', () {

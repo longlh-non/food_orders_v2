@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../shared/models/display_text.dart';
+import '../../shared/models/menu_item.dart';
 
 /// Why a payment request failed. The pages pick their own fixed text.
 enum PaymentFailure {
@@ -35,16 +36,28 @@ class PaymentException implements Exception {
   String toString() => 'PaymentException: $message';
 }
 
-/// Whether bank transfer is set up, and the account to show next to the QR.
+/// What `GET /payment-info` says: whether the old bank transfer is set up
+/// (with the account to show next to its QR), and the file name of the
+/// owner's static QR picture.
 class PaymentInfo {
   const PaymentInfo({
     required this.transferEnabled,
     this.bankName,
     this.accountNumber,
     this.accountName,
+    this.staticQrImage,
   });
 
+  /// The old QR-with-amount transfer (`BANK_*` settings).
   final bool transferEnabled;
+
+  /// The static QR picture's file name (e.g. `qr-shop.png`), or null when
+  /// the static transfer isn't set up. Independent of [transferEnabled].
+  /// Always a valid picture name ([menuImageName]); anything else the server
+  /// sent becomes null, so the page shows its "QR unavailable" state instead
+  /// of building a URL from unchecked text. Turn it into an address with
+  /// `OrderApiClient.imageUrlForName`.
+  final String? staticQrImage;
 
   /// Set only when [transferEnabled] is true.
   final String? bankName;
@@ -97,9 +110,13 @@ class PaymentClient {
     final json = await _get('GET /payment-info', '$_baseUrl/payment-info');
     final enabled = json['transferEnabled'];
     if (enabled is! bool) throw _invalid('GET /payment-info');
-    if (!enabled) return const PaymentInfo(transferEnabled: false);
+    final staticQrImage = _pictureName(json['staticQrImage']);
+    if (!enabled) {
+      return PaymentInfo(transferEnabled: false, staticQrImage: staticQrImage);
+    }
     return PaymentInfo(
       transferEnabled: true,
+      staticQrImage: staticQrImage,
       bankName: _text(json, 'bankName', 'GET /payment-info'),
       accountNumber: _match(
         json,
@@ -191,6 +208,14 @@ class PaymentClient {
     }
     return fields;
   }
+
+  /// [raw] when it is a valid picture file name, else null: absent (an
+  /// older server, or not set up), JSON null, a non-string, or a name with
+  /// `/`, `..`, spaces, capitals or another extension. Null rather than an
+  /// error, so a bad value only hides the static QR and never breaks the
+  /// old transfer's info.
+  static String? _pictureName(Object? raw) =>
+      raw is String && menuImageName.hasMatch(raw) ? raw : null;
 
   static final _twoDigits = RegExp(r'^[0-9]{2}$');
 

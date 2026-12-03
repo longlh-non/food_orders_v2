@@ -22,12 +22,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get statusPreparing => '準備中';
 
   @override
-  String get statusReady => 'お受け取り可能';
-
-  @override
-  String get statusDelivered => 'お渡し済み';
-
-  @override
   String get statusCancelled => 'キャンセル済み';
 
   @override
@@ -135,12 +129,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String orderTotal(String total) {
     return '合計：$total';
   }
-
-  @override
-  String get orderMarkReady => '準備完了にする';
-
-  @override
-  String get orderMarkDelivered => 'お渡し済みにする';
 
   @override
   String get statusFinished => '提供済み';
@@ -541,4 +529,38 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get exportPasswordNote => 'ファイルを書き出すにはパスワードを再入力してください';
+
+  @override
+  String get paymentBankTransferStatic => '銀行振込';
+
+  @override
+  String get statusPaid => '支払い済み';
+
+  @override
+  String paymentStaticMessage(String amount) {
+    return '下記の口座に$amountをお振り込みいただくか、店内に掲示されたコードを読み取ってから、店主にお知らせください。誠にありがとうございます！';
+  }
+
+  @override
+  String get paymentStaticDownload => 'QRコードを保存';
+
+  @override
+  String get paymentStaticDownloadFailed => 'QRコードを保存できませんでした';
+
+  @override
+  String get paymentStaticAwaitingStaff => '振り込み後、確認のため店主にお知らせください。';
+
+  @override
+  String get paymentStaticQrSemantics => 'お店の振込用QRコード';
+
+  @override
+  String paymentStaticReference(String items) {
+    return '振込メモ：$items';
+  }
+
+  @override
+  String get paymentStaticReferenceCopy => 'メモをコピー';
+
+  @override
+  String get paymentStaticReferenceCopied => 'コピーしました';
 }

@@ -22,12 +22,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statusPreparing => 'Preparing';
 
   @override
-  String get statusReady => 'Ready for pickup';
-
-  @override
-  String get statusDelivered => 'Delivered';
-
-  @override
   String get statusCancelled => 'Cancelled';
 
   @override
@@ -143,12 +137,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String orderTotal(String total) {
     return 'Total: $total';
   }
-
-  @override
-  String get orderMarkReady => 'Mark ready';
-
-  @override
-  String get orderMarkDelivered => 'Mark delivered';
 
   @override
   String get statusFinished => 'Served';
@@ -569,4 +557,39 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get exportPasswordNote =>
       'Enter the password again to export the file';
+
+  @override
+  String get paymentBankTransferStatic => 'Bank transfer';
+
+  @override
+  String get statusPaid => 'Paid';
+
+  @override
+  String paymentStaticMessage(String amount) {
+    return 'Please transfer $amount to the account below or scan the code posted in the shop, then let the owner know. Thank you very much!';
+  }
+
+  @override
+  String get paymentStaticDownload => 'Download QR code';
+
+  @override
+  String get paymentStaticDownloadFailed => 'Could not download the QR code';
+
+  @override
+  String get paymentStaticAwaitingStaff =>
+      'After transferring, please tell the owner so the payment can be confirmed.';
+
+  @override
+  String get paymentStaticQrSemantics => 'The shop\'s transfer QR code';
+
+  @override
+  String paymentStaticReference(String items) {
+    return 'Transfer note: $items';
+  }
+
+  @override
+  String get paymentStaticReferenceCopy => 'Copy note';
+
+  @override
+  String get paymentStaticReferenceCopied => 'Copied';
 }
