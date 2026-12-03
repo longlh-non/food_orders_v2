@@ -10,7 +10,7 @@ dependencies:
   shelf: ^1.4.1
   shelf_router: ^1.1.4
   shelf_cors_headers: ^0.1.5
-  sqlite3: ^3.9.1
+  sqlite3: ^3.9.2
   archive: ^4.7.1
   crypto: ^3.0.8
 dev_dependencies:
