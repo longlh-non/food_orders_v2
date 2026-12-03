@@ -5,51 +5,7 @@ Owner is new to Flutter; keep explanations grounded and avoid over-engineering.
 
 ## Layout
 
-(Main files only; the tree is not a complete listing.)
-
-```
-lib/
-├── shared/          # imported by BOTH apps — never import across customer/restaurant
-│   ├── models/      # Order (status + paymentMethod + paymentDueAt), OrderItem, OrderStatus, PaymentMethod, MenuItem, Topping
-│   ├── api/         # OrderApiClient (HTTP + SSE, incl. the payment routes) and OrderRepository (ChangeNotifier singleton cache)
-│   ├── money.dart   # formatVnd(): every price on screen (25.000 VNĐ)
-│   ├── theme.dart   # customerTheme(), restaurantTheme()
-│   ├── l10n.dart    # the one import for translated text: exports AppLocalizations and LocaleController
-│   ├── l10n/        # app_<code>.arb x 10 (app_vi.arb is the template) + the generated app_localizations*.dart (checked in; see "Languages") + README.md (wording status)
-│   ├── locale_controller.dart   # LocaleController: ChangeNotifier singleton; supported list, default vi, setLocale
-│   ├── locale_storage.dart      # conditional export: locale_storage_web.dart (localStorage) / locale_storage_stub.dart (VM, stores nothing)
-│   ├── localized_labels.dart    # OrderStatus.localized(l10n) and PaymentMethod.localized(l10n)
-│   └── widgets/     # language_picker.dart: LanguagePicker, the globe menu in both apps' AppBar
-├── customer/
-│   ├── main.dart    # CustomerApp entry point
-│   ├── api/         # payment_client.dart: GET /payment-info and GET /orders/{id}/payment-qr
-│   ├── state/       # Cart, MenuState, MyOrders (ChangeNotifier singletons)
-│   └── pages/       # MenuPage (grid), CartPage (pick cash or bank transfer), PaymentQrPage (payment_qr_page.dart: QR, countdown, switch to cash / new QR)
-├── restaurant/
-│   ├── main.dart    # RestaurantApp entry point
-│   ├── api/         # export_client.dart (the month export, 3 report choices), menu_admin_client.dart
-│   └── pages/       # OrdersPage (payment buttons), export_month_dialog.dart
-└── dev/
-    └── demo.dart    # dev-only split view (customer left, restaurant right, shared state)
-
-backend/
-├── bin/
-│   ├── server.dart            # the server: startup, settings, listens on :3000
-│   └── seed_mock_orders.dart  # dev-only: adds fake finished/cancelled orders for testing the reports
-└── lib/
-    ├── orders_api.dart        # /orders routes, payment routes, /payment-info, month export, SSE
-    ├── menu_api.dart, images_api.dart, staff_gate.dart, database.dart, order_status_log.dart ...
-    ├── shop_settings.dart     # SHOP_* and BANK_* settings
-    ├── vietqr.dart            # QR text and transfer reference (DH + 6 digits)
-    ├── orders_export.dart     # the CSV export
-    ├── orders_report.dart     # what the two Excel reports count (finished orders per day, cash vs transfer)
-    ├── report_summary.dart    # the summary .xlsx (sheets gộp and tách)
-    ├── report_detail.dart     # the detail .xlsx (one sheet)
-    └── xlsx_writer.dart       # a small .xlsx writer used by both reports
-
-deploy/
-└── docker/          # Docker alternative to the systemd path: compose.yaml, Caddyfile, backup.Dockerfile, *.env.example (guide: docs/deploy.md, section "Running with Docker")
-```
+`lib/shared/` is imported by both apps; `lib/customer/` and `lib/restaurant/` never import each other; `lib/dev/demo.dart` is the dev-only split view; `backend/` is the Dart server; `deploy/docker/` is the Docker alternative (guide: `docs/deploy.md`, "Running with Docker").
 
 `l10n.yaml` (project root) configures `flutter gen-l10n`: ARB folder `lib/shared/l10n`, template `app_vi.arb`, output `app_localizations.dart`. `pubspec.yaml` has `generate: true`.
 
@@ -62,21 +18,9 @@ Backend: a Dart `shelf` server at `backend/` that both apps call via `/api/*`. S
 
 ## Running
 
-Prereq: `export PATH="$HOME/development/flutter/bin:$PATH"` (already in `~/.bashrc`).
+Prereq: `export PATH="$HOME/development/flutter/bin:$PATH"` (already in `~/.bashrc`). Gates run through the Makefile (see "Verification").
 
-```bash
-# From project root:
-flutter run -t lib/customer/main.dart   -d chrome --web-port=8080
-flutter run -t lib/restaurant/main.dart -d chrome --web-port=8081
-flutter run -t lib/dev/demo.dart        -d chrome --web-port=8082   # split-view demo
-```
-
-VS Code: `.vscode/launch.json` has configs for all three. Press F5, pick one.
-
-Tests: `flutter test`. Analyze: `flutter analyze`.
-
-Owner's step-by-step tasks (start, restart, back up, restore, staff ID and password, shop and bank settings, checks): see `docs/runbook-local.md`.
-Putting it on the public internet (free VM, Caddy, backups, release steps): see `docs/deploy.md`.
+How to run the apps, the backend, the local domains, the Caddy/nginx proxy and phone access over mDNS: the `local-ops` skill (`.claude/skills/local-ops/SKILL.md`). The owner's step-by-step tasks: `docs/runbook-local.md`. Hosting: `docs/deploy.md`.
 
 ## Languages
 
@@ -91,110 +35,7 @@ Both apps are multi-language. The Vietnamese texts quoted elsewhere in this file
 - **Web page files stay Vietnamese:** `web/index.html` (`lang="vi"`, title "Đặt Món") and `web/manifest.json` are static and cannot follow the picker. The browser tab title does follow it, through `MaterialApp.onGenerateTitle` (`appTitleCustomer`, `appTitleRestaurant`).
 - **Wording status (as of 2026-11-23):** `vi` is the Vietnamese the owner accepted, except strings drafted after that acceptance (menu editor, export dialog, payment buttons), whose acceptance is pending. `en` is partly restored from the old English and partly redrafted; unconfirmed. **`zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja` were machine-translated and have not been confirmed by a fluent speaker as of 2026-11-23.** The owner explicitly accepted shipping them as unverified (LANG5 closed that way). Lao and Russian plural forms need particular care. Details: `lib/shared/l10n/README.md`; the per-language review record is in `docs/runbook-local.md` ("Language review log").
 
-## Local domains (customer.local / restaurant.local)
-
-One-time setup:
-
-```bash
-sudo tee -a /etc/hosts <<< "127.0.0.1  customer.local  restaurant.local"
-```
-
-Then launch each app bound to all interfaces (so the custom hostname reaches it):
-
-```bash
-flutter run -t lib/customer/main.dart   -d chrome --web-hostname=0.0.0.0 --web-port=8080
-flutter run -t lib/restaurant/main.dart -d chrome --web-hostname=0.0.0.0 --web-port=8081
-```
-
-Open http://customer.local:8080 and http://restaurant.local:8081.
-
-The port suffix is ugly. The reverse proxy removes it.
-
-## Reverse proxy — current setup (Caddy)
-
-Caddy sits on port 80 and routes by `Host:` header to the right Flutter dev server. The result is clean URLs: `http://customer.local` and `http://restaurant.local` with no port.
-
-Config source of truth: `dev/Caddyfile` (committed with the project). The running systemd Caddy service reads `/etc/caddy/Caddyfile` — so after any edit, sync + reload:
-
-```bash
-# Install (one time) — Ubuntu/Debian:
-sudo apt install -y caddy
-
-# Copy our config into place and reload:
-sudo cp dev/Caddyfile /etc/caddy/Caddyfile
-sudo systemctl reload caddy
-
-# Check status / logs:
-systemctl is-active caddy
-sudo journalctl -u caddy -f
-```
-
-The systemd unit runs Caddy as root (which is how it binds :80). Do NOT run `caddy run` manually alongside the service — port 80 can only have one listener.
-
-While Caddy is running, the Flutter apps must be reachable on `localhost:8080` and `localhost:8081` (either `--web-hostname=localhost` or `--web-hostname=0.0.0.0` works — Caddy proxies to `localhost:…`).
-
-## Reverse proxy — migrating to nginx
-
-Owner plans to switch to nginx. The config is already written at `dev/nginx.conf`.
-
-```bash
-# Install:
-sudo apt install -y nginx
-
-# apt starts a default nginx on :80 — stop it and the Caddy process first:
-sudo systemctl stop nginx
-sudo systemctl stop caddy
-
-# Run our config in the foreground (keeps logs in /tmp/food_orders_nginx_*.log):
-sudo nginx -c $PWD/dev/nginx.conf -p $PWD
-
-# Stop:
-sudo nginx -c $PWD/dev/nginx.conf -p $PWD -s stop
-```
-
-Both configs refuse request bodies over 64 KB on `/api/*` (see "Size limits" under "Backend"). After editing `dev/Caddyfile`, copy it into place and reload Caddy as shown above.
-
-The nginx config includes the WebSocket `Upgrade` header forwarding, which is required for Flutter's hot-reload channel to work through the proxy. Caddy does this automatically; nginx has to be told.
-
-### Caddy vs nginx — why someone would switch to nginx
-
-**Caddy wins on:**
-- Automatic HTTPS (including local CA for `.local` names — zero cert config)
-- 4-line config vs ~30 lines
-- HTTP/2 and HTTP/3 on by default, Brotli out of the box
-- Config is declarative; errors are human-readable
-
-**nginx wins on:**
-- Ubiquity — ~1/3 of all web traffic; every tutorial, Docker image, cloud guide uses it
-- Fine-grained control: timeouts, buffer sizes, caching rules, load-balancing algorithms, rate limiting
-- Non-HTTP proxying: TCP/UDP streams (databases, mail protocols) via the `stream` module
-- Mature ecosystem: `ngx_http_lua_module` scripting, third-party modules, OpenResty
-- Ops familiarity: more Stack Overflow answers, more hireable ops skill, matches what cloud/enterprise tutorials assume
-- Managed/commercial variants (NGINX Plus, F5) exist for enterprise support
-- Fewer surprises in production: battle-tested at huge scale for ~20 years
-
-For local dev, Caddy is objectively easier. For a production deployment that an ops team or hosting provider will touch, nginx is the safer default.
-
-## Running flutter + proxy together (end-to-end)
-
-Three terminals:
-
-```bash
-# Terminal 1 — customer app:
-flutter run -t lib/customer/main.dart -d chrome --web-hostname=0.0.0.0 --web-port=8080
-
-# Terminal 2 — restaurant app:
-flutter run -t lib/restaurant/main.dart -d chrome --web-hostname=0.0.0.0 --web-port=8081
-
-# Terminal 3 — reverse proxy (pick one):
-# Caddy — runs as systemd service, reload after editing dev/Caddyfile:
-sudo cp dev/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
-# nginx — runs in the foreground; stop the systemd Caddy first:
-sudo systemctl stop caddy
-sudo nginx -c $PWD/dev/nginx.conf -p $PWD
-```
-
-Then open http://customer.local and http://restaurant.local in Chrome.
+Proxy facts every task needs: `dev/Caddyfile` (and `dev/nginx.conf`) are the config source of truth; the proxy routes `/api/*` to the backend and refuses request bodies over 64 KB there (see "Size limits"). Agents never run the `sudo` commands; they print them for the owner.
 
 ## Backend
 
@@ -319,59 +160,7 @@ Storage:
 - The 5 snacks named after toppings (`an-nhe-cha` "Chả" …) are the toppings sold on their own. **They're separate rows from `toppings`, so change a price in both places.**
 - Deleting the file wipes all orders **and** resets the menu. Don't do it to "re-seed".
 
-Editing the menu: price and sold-out have an editing screen in the restaurant app; **adding** an item works now with `curl` (`POST /menu`, see below) and will work from the restaurant app once its add form lands (that screen does not exist yet); renaming and deleting still need the `sqlite3` CLI. Install it once with `sudo apt install sqlite3`, then:
-
-```bash
-# look
-sqlite3 backend/data/orders.db "SELECT id, name, price, category, allow_toppings FROM menu_items"
-sqlite3 backend/data/orders.db "SELECT * FROM toppings"
-# change a price (VND, whole number)
-sqlite3 backend/data/orders.db "UPDATE menu_items SET price = 27000 WHERE id = 'xoi-thit'"
-# add an item (category: 'food' Đồ ăn, 'snack' Ăn nhẹ, 'drink' Đồ uống, 'nibble' Ăn vặt)
-sqlite3 backend/data/orders.db "INSERT INTO menu_items (id, name, description, price, category, allow_toppings) VALUES ('xoi-ga', 'Xôi gà', '', 30000, 'food', 1)"
-sqlite3 backend/data/orders.db "INSERT INTO menu_items (id, name, description, price, category, allow_toppings) VALUES ('nuoc-cam', 'Nước cam', '', 20000, 'drink', 0)"
-# Ăn vặt (example name and price: use your own)
-sqlite3 backend/data/orders.db "INSERT INTO menu_items (id, name, description, price, category, allow_toppings) VALUES ('khoai-lang-nuong', 'Khoai lang nướng', '', 15000, 'nibble', 0)"
-# move an existing item to Ăn vặt
-sqlite3 backend/data/orders.db "UPDATE menu_items SET category = 'nibble', allow_toppings = 0 WHERE id = 'trung-ngai-cuu'"
-# a dish that takes no toppings
-sqlite3 backend/data/orders.db "UPDATE menu_items SET allow_toppings = 0 WHERE id = 'xoi-ruoc'"
-# toppings: add, re-price, remove (then fix the matching an-nhe-* snack too)
-sqlite3 backend/data/orders.db "INSERT INTO toppings (id, name, price) VALUES ('pate', 'Thêm pate', 8000)"
-sqlite3 backend/data/orders.db "UPDATE toppings SET price = 11000 WHERE id = 'cha'"
-sqlite3 backend/data/orders.db "DELETE FROM toppings WHERE id = 'pate'"
-# remove an item
-sqlite3 backend/data/orders.db "DELETE FROM menu_items WHERE id = 'nuoc-cam'"
-# give an item a picture, or remove it (file name only, see below)
-sqlite3 backend/data/orders.db "UPDATE menu_items SET image = 'xoi-thit.webp' WHERE id = 'xoi-thit'"
-sqlite3 backend/data/orders.db "UPDATE menu_items SET image = NULL WHERE id = 'xoi-thit'"
-# mark an item sold out (0), or available again (1)
-sqlite3 backend/data/orders.db "UPDATE menu_items SET available = 0 WHERE id = 'tra-da'"
-sqlite3 backend/data/orders.db "UPDATE menu_items SET available = 1 WHERE id = 'tra-da'"
-```
-
-- **Picture names:** lowercase letters, digits and `-` only, ending in `.jpg`, `.jpeg`, `.png` or `.webp`. An iPhone photo called `IMG_1234.JPG` must be renamed first, e.g. to `xoi-thit.jpg`. The table refuses names with `/`, spaces, capitals or `%`. A name that breaks the rule in another way (e.g. `.gif`) is returned as `null`, so no picture shows.
-- **Adding a picture:** copy the file into the images folder, then set the name. The folder is public: only public pictures go in it, never the data folder or a database backup (the route does not check content).
-  - The folder is `backend/data/images/` by default (git-ignored, created when the backend starts). `IMAGES_DIR=/path` overrides it; a built binary must set it (like `ORDERS_DB`). The backend is built with `dart build cli`, not `dart compile exe`, which refuses the `sqlite3` build hook: see `docs/deploy.md`.
-  - Example: `cp ~/Pictures/xoi-thit.webp backend/data/images/`, then run the `sqlite3` UPDATE above.
-  - Check it at `http://customer.local/api/images/xoi-thit.webp`.
-  - The name alone shows nothing until the file is in the folder.
-- **Size and format:** use webp or jpg, about 800 px wide, ideally under 200 KB; the tile crops to fit. Only `.jpg`, `.jpeg`, `.png` and `.webp` are served (no `.svg` or `.gif`), and files over 1 MiB are refused. The server doesn't resize.
-- **Changing a photo:** browsers may keep showing the old picture for up to 5 minutes. To change it straight away, save the new photo under a **new file name** and update `image`.
-- **There's no upload screen.** The pictures are real data like the database: back up the folder together with `orders.db`.
-
-- **The CLI edits the same file that holds the orders.** Before bigger edits, make a dated backup (see the backup bullet above), with the backend stopped or using `.backup`.
-- **Price and sold-out can also be changed over HTTP** by staff, with the staff ID and password, without the `sqlite3` CLI. Example: `curl -X PATCH -H "X-Staff-Id: $STAFF_ID" -H "X-Staff-Password: $STAFF_PASSWORD" -H 'Content-Type: application/json' -d '{"available": false}' http://customer.local/api/menu/tra-da`. While curl runs, other users on the same machine can see its arguments (`ps`), and so the password. That's fine on your own laptop; on a shared machine, put the header in a file and use `curl -H @file`.
-  - The restaurant app has a screen for price and sold-out.
-  - Adding an item over HTTP: `POST /menu` (same headers; `-d '{"name": "Xôi lá cẩm", "price": 30000, "category": "food", "allowToppings": true}'`, the `curl -H @file` advice above applies).
-  - Renaming or deleting items still needs `sqlite3`.
-  - A price change doesn't touch carts that are already open: until MENU-DB3, the server trusts the price an order sends.
-- **Keep ids stable.** Other code and future features refer to items by id.
-- **What the tables refuse:** a price that isn't a number, is negative, or is absurdly large (it blocks Infinity); binary data as a name or description; a category other than `food`, `snack`, `drink` or `nibble`; an `allow_toppings` other than 0 or 1; an `image` with characters other than lowercase letters, digits, `-` and `.`, or shorter than 5 or longer than 80 characters; an `available` other than 0 or 1. A number typed as a name is simply stored as text.
-- **While you edit,** the backend waits up to 2 s for your write to finish, instead of failing a request.
-- **Past orders don't change.** Each order stores its own item names and prices.
-- **Starting items:** the seed lists in `database.dart` (`seedMenu`, `seedToppings`) only affect a brand-new database. To change your real menu, use the commands above.
-- The `sqlite3` Dart package needs no system library. On the first build it downloads a precompiled SQLite from the package's GitHub release (`sqlite3-3.9.1`) and checks it against a SHA-256 hash shipped inside the package. So the first `dart test` or `dart run` needs network access.
+Editing the menu (the restaurant app's price and sold-out screen, `POST /menu` with curl, the `sqlite3` cookbook for renaming and deleting, and menu pictures): see the `local-ops` skill. **Keep ids stable**: other code refers to items by id. **Past orders don't change**: each order stores its own item names and prices. The 5 snacks named after toppings are separate rows from `toppings`, so a price change goes in both places.
 
 ### Payment by bank transfer
 
@@ -435,22 +224,7 @@ Ten settings are read from the environment **when the backend starts** (like the
 - **What switches on:** all five `SHOP_*` valid = the summary report works (`reportEnabled`); otherwise `report=summary` answers 503. All four `BANK_*` valid = the old bank transfer's info is on (`transferEnabled`); it matters only for orders already stored as `bank_transfer`, because new ones are suspended (503). `STATIC_QR_IMAGE` valid **and** its file present as a regular file in the images folder = the no-amount transfer works: `GET /payment-info` returns `staticQrImage`, and the cart offers "Chuyển khoản". Otherwise `bank_transfer_static` orders answer 503 "Static QR transfer is not set up", `staticQrImage` is `null` and the cart offers cash only. `bank_transfer_static` does **not** need `BANK_*`, and the old `bank_transfer` does not need `STATIC_QR_IMAGE`. A missing or invalid value switches off only its own feature and never stops the backend. The CSV and the detail report need none of them.
 - **Startup lines:** the backend prints `shop details for reports: enabled` or `disabled (missing or invalid: ...)`, and the same for `bank transfer` (the old one) and `static QR transfer: enabled` or `static QR transfer: disabled (missing or invalid: STATIC_QR_IMAGE)` (invalid, or the file is not in the images folder). Only the variable **names** are printed, never a value, not even its length.
 - **The account number isn't secret** (the QR and `GET /payment-info` show it to every customer), but keep these values (the picture name too) out of the repo, your shell history and any file in the project.
-- **Start command** (the values below are fake placeholders; type your own at the prompts, so they stay out of your shell history):
-
-```bash
-cd backend
-read -r STAFF_ID && read -rs STAFF_PASSWORD && export STAFF_ID STAFF_PASSWORD
-for v in SHOP_NAME SHOP_TAX_CODE SHOP_ADDRESS SHOP_LOCATION SHOP_REPRESENTATIVE \
-         BANK_BIN BANK_ACCOUNT BANK_ACCOUNT_NAME BANK_NAME STATIC_QR_IMAGE; do
-  read -r -p "$v: " "$v" && export "$v"
-done
-dart run bin/server.dart
-# Example answers (fake): SHOP_NAME = Example Shop, SHOP_TAX_CODE = 0000000000,
-# SHOP_ADDRESS = 1 Example Street, SHOP_LOCATION = 1 Example Street,
-# SHOP_REPRESENTATIVE = Example Person, BANK_BIN = 000000,
-# BANK_ACCOUNT = 000000000, BANK_ACCOUNT_NAME = EXAMPLE PERSON, BANK_NAME = Example Bank, STATIC_QR_IMAGE = qr-shop.png (a file you copied into backend/data/images/)
-```
-
+- **Start command** (typing the values at prompts so they stay out of shell history): see the `local-ops` skill.
 - Step by step for your own machine: `docs/runbook-local.md` ("Shop and bank settings"). On a hosted server the values go in the service's environment file: see `docs/deploy.md`.
 - Whether a banking app really opens the transfer with the right amount from the QR is owner acceptance; agents can't scan it. The same goes for the static QR image: it is the third-party service's code, and only the owner can check it works by scanning it with their own banking app.
 
@@ -528,15 +302,6 @@ Staff sign in once and then use the session instead of typing the ID and passwor
 - **Device label:** the optional `deviceLabel` typed at login (at most 40 UTF-16 units) is stored with the session and copied into the order status log (below) so the owner can tell devices apart. The log holds the session id and the label, never the token, its hash or the password.
 - **No "who am I" route** (owner decided): the app learns that a stored session is dead from the first 401.
 
-Run it:
-
-```bash
-export PATH="$HOME/development/flutter/bin:$PATH"   # for `dart` binary
-cd backend
-dart pub get                                        # one-time
-dart run bin/server.dart                            # listens on localhost:3000, data in backend/data/orders.db
-```
-
 Caddy routes `/api/*` on both `customer.local` and `restaurant.local` to `localhost:3000`, stripping the `/api` prefix (so Flutter requests `/api/orders` → backend sees `/orders`). This means the Flutter apps call the API same-origin — no CORS.
 
 ### Order status log
@@ -553,65 +318,7 @@ A record of every real order status change: who or what did it, from which statu
 - **No screen or route reads it yet.** A future pair of tasks may add a route and a read-only "Lịch sử" view behind the staff session; until then, the `sqlite3` CLI is the only way.
 - **Code:** `backend/lib/order_status_log.dart` (`OrderStatusLog`, `Actor`). `backend/lib/orders_api.dart` calls `OrderStatusLog.record` inside the same transaction as every write above.
 
-### How the Flutter side consumes it
-
-- `lib/shared/api/order_api_client.dart` — thin HTTP wrapper. The SSE listener (`streamUpdates()`) parses `text/event-stream` and auto-reconnects on drop.
-- `lib/shared/api/order_repository.dart` — `ChangeNotifier` singleton. `init()` fetches the current list once, then listens to the SSE stream and merges every incoming Order into the local cache. UI widgets watch the repo with `ListenableBuilder` — no code there changed when we swapped the in-memory backend for HTTP.
-- Entry points call `OrderRepository.instance.init()` before `runApp`. The call is fire-and-forget — if the backend is down the app still boots and the SSE stream will reconnect when the backend comes up.
-- Menu pictures: each grid tile loads its picture from `/api/images/<name>`, using `OrderApiClient.imageUrlFor` (never build the URL by hand). It shows the placeholder when the item has no picture, while loading, or when the load fails (missing file, offline). To add a photo, see "Editing the menu" under "Backend".
-
-### Running the whole thing end-to-end
-
-Four processes:
-
-```bash
-# 1. Backend
-cd backend && dart run bin/server.dart
-
-# 2. Customer app
-cd .. && flutter run -t lib/customer/main.dart -d web-server --web-hostname=0.0.0.0 --web-port=8080
-
-# 3. Restaurant app
-flutter run -t lib/restaurant/main.dart -d web-server --web-hostname=0.0.0.0 --web-port=8081
-
-# 4. Reverse proxy — Caddy service (reload after editing dev/Caddyfile):
-sudo cp dev/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
-```
-
-Open http://customer.local and http://restaurant.local — place an order on the left, watch it appear on the right.
-
-## Mobile access on the same wifi (iOS)
-
-The two `.local` hostnames are advertised to the LAN via mDNS (Avahi). iOS/Safari resolves them natively — no app, no hosts-file edit on the phone. Android Chrome's `.local` resolution is spotty; iOS is reliable.
-
-Setup (one-time):
-
-```bash
-sudo apt install -y avahi-utils
-sudo ufw allow 80/tcp
-sudo cp dev/food-orders-mdns@.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now 'food-orders-mdns@customer.local' 'food-orders-mdns@restaurant.local'
-```
-
-Pieces:
-- `dev/mdns-publish.sh` — resolves the primary LAN IP at runtime and calls `avahi-publish -a -R <name> <ip>`.
-- `dev/food-orders-mdns@.service` — systemd template; one instance per alias.
-
-Verify from the laptop:
-
-```bash
-avahi-resolve -n customer.local
-# → customer.local  192.168.1.X
-```
-
-On the phone (same wifi): open `http://customer.local` in Safari. If it resolves but Caddy serves a connection error, check `sudo ufw status` — port 80 must be allowed.
-
-Changing wifi networks: the published IP is read once at service start. Restart to pick up the new address:
-
-```bash
-sudo systemctl restart 'food-orders-mdns@*'
-```
+Picture URLs (menu pictures and the static payment QR) are built only with `OrderApiClient.imageUrlFor` / `imageUrlForName`, never by hand.
 
 ## Notifications
 
