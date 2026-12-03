@@ -10,36 +10,40 @@ import '../../shared/models/order.dart';
 ///
 /// - A `cancelled` order (final) and an [expired] card get none, so no
 ///   picker.
-/// - `awaiting_payment` is offered only for a `cash` order (staff may hold
-///   it there, owner decision A); the old `bank_transfer` gets it only
+/// - `awaiting_payment` is offered for a `cash` order (staff may hold it
+///   there, owner decision A) and a `bank_transfer_static` one (it has no
+///   deadline); never for the old `bank_transfer`, which gets it only
 ///   through POST.
-/// - `paid` doesn't exist yet; `qr-static-restaurant-orders` adds it.
+/// - `paid` is offered for both transfer methods, never for cash.
 List<OrderStatus> allowedTargets(Order order, {bool expired = false}) {
   if (expired || order.status == OrderStatus.cancelled) return const [];
+  final method = order.paymentMethod;
+  bool fits(OrderStatus target) => switch (target) {
+    OrderStatus.awaiting_payment =>
+      method == PaymentMethod.cash ||
+          method == PaymentMethod.bank_transfer_static,
+    OrderStatus.paid => method != PaymentMethod.cash,
+    _ => true,
+  };
   return [
-    for (final target in const [
-      OrderStatus.awaiting_payment,
-      OrderStatus.preparing,
-      OrderStatus.finished,
-      OrderStatus.cancelled,
-    ])
-      if (target != order.status &&
-          (target != OrderStatus.awaiting_payment ||
-              order.paymentMethod == PaymentMethod.cash))
-        target,
+    for (final target in OrderStatus.values)
+      if (target != order.status && fits(target)) target,
   ];
 }
 
 /// Whether a move to [target] needs a confirmation first (SF12, SF14):
-/// only the moves to `finished` (later also `paid`) and `cancelled`.
+/// only the moves to `paid`, `finished` and `cancelled`.
 bool needsConfirmation(OrderStatus target) =>
-    target == OrderStatus.finished || target == OrderStatus.cancelled;
+    target == OrderStatus.paid ||
+    target == OrderStatus.finished ||
+    target == OrderStatus.cancelled;
 
-/// Asks before a move that ends in `finished` (and, once it exists, `paid`):
+/// Asks before a move that ends in `paid` or `finished`:
 /// one Yes / No dialog with the owner's sentence "Vui lòng kiểm tra nếu đơn
 /// hàng đã được thanh toán" (SF18), plus the report note for `finished`.
-/// Used by the main button, the picker and (in `qr-static-restaurant-orders`)
-/// "Đã nhận chuyển khoản". True only on Yes.
+/// Used by the main button, the picker and "Đã nhận chuyển khoản" on a
+/// no-amount (`bank_transfer_static`) order, which ends in `paid`. True only
+/// on Yes.
 Future<bool> confirmCheckPaid(
   BuildContext context, {
   required OrderStatus target,

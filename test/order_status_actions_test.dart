@@ -150,7 +150,7 @@ void main() {
       ]);
     });
 
-    test('old transfer: never awaiting_payment', () {
+    test('old transfer: paid, never awaiting_payment', () {
       final live = make(
         'a',
         OrderStatus.awaiting_payment,
@@ -159,6 +159,7 @@ void main() {
       );
       expect(allowedTargets(live), [
         OrderStatus.preparing,
+        OrderStatus.paid,
         OrderStatus.finished,
         OrderStatus.cancelled,
       ]);
@@ -166,7 +167,7 @@ void main() {
         allowedTargets(
           make('a', OrderStatus.preparing, method: PaymentMethod.bank_transfer),
         ),
-        [OrderStatus.finished, OrderStatus.cancelled],
+        [OrderStatus.paid, OrderStatus.finished, OrderStatus.cancelled],
       );
     });
 

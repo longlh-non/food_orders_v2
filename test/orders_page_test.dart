@@ -196,13 +196,15 @@ void main() {
       }
     });
 
-    testWidgets('preparing shows "Đánh dấu đã phục vụ"; no card offers '
+    testWidgets('preparing and paid show "Đánh dấu đã phục vụ"; no card offers '
         '"Đánh dấu sẵn sàng"', (tester) async {
       for (final s in OrderStatus.values) {
         await pumpOrders(tester, [of(s, id: 'order-${s.name}')]);
         expect(
           find.widgetWithText(FilledButton, 'Đánh dấu đã phục vụ'),
-          s == OrderStatus.preparing ? findsOneWidget : findsNothing,
+          s == OrderStatus.preparing || s == OrderStatus.paid
+              ? findsOneWidget
+              : findsNothing,
           reason: s.name,
         );
         expect(find.text('Đánh dấu sẵn sàng'), findsNothing, reason: s.name);

@@ -75,13 +75,15 @@ String transferReference(String orderId) {
 ///   2. Fire a snackbar + play a two-note chime for new work: a new order id
 ///      that arrives `preparing` (cash) or `awaiting_payment` (transfer), and
 ///      a transfer order that was already on screen, never rang, and becomes
-///      `preparing` after payment. Each id rings at most once.
-///   3. Show a live count of orders that need attention (`awaiting_payment`
-///      plus `preparing`) as an AppBar badge.
+///      `preparing` or `paid` after payment. Each id rings at most once, so a
+///      new order that rang on arrival doesn't ring again when it is paid.
+///   3. Show a live count of orders that need attention (`awaiting_payment`,
+///      `preparing` and `paid`) as an AppBar badge.
 ///   4. Let staff move orders on: the card's main button ("Đánh dấu đã phục
 ///      vụ"), the cancel button and the "Đổi trạng thái" picker, with the
 ///      confirmations of [confirmCheckPaid] and [confirmCancel] for the
-///      moves to `finished` and `cancelled` (status-finished-restaurant).
+///      moves to `paid`, `finished` and `cancelled` (status-finished-
+///      restaurant), and "Đã nhận chuyển khoản" on a no-amount transfer.
 ///
 /// The AppBar also has buttons for the month export, for the menu editing
 /// screen (`MenuEditPage`, a plain `Navigator.push`) and to log out.
@@ -95,7 +97,8 @@ String transferReference(String orderId) {
 /// whatever is already there, so historical orders don't ring on page load.
 /// [_awaitingUnrung] holds the seeded transfer ids that were
 /// `awaiting_payment`: the only known ids that may still ring (once, when
-/// they become `preparing`). A cash order staff held in `awaiting_payment` is
+/// they become `preparing` or `paid`). A cash order staff held in
+/// `awaiting_payment` is
 /// not a transfer waiting for money, so it is not in it.
 /// An expired or revived order is never in it, so it never rings again.
 ///
@@ -139,8 +142,8 @@ class _OrdersPageState extends State<OrdersPage> {
   /// processed. An id not in here is "new".
   final _seenIds = <String>{};
 
-  /// Known `awaiting_payment` orders (seeded at start) that have not rung yet;
-  /// each rings once if it becomes `preparing` (paid).
+  /// Known transfer orders seeded at start as `awaiting_payment` that have
+  /// not rung yet; each rings once if it becomes `preparing` or `paid`.
   final _awaitingUnrung = <String>{};
 
   /// Ids with a staff action running (payment or status), so every action
@@ -226,7 +229,7 @@ class _OrdersPageState extends State<OrdersPage> {
         }
       } else if (_awaitingUnrung.contains(o.id)) {
         // Known transfer order that never rang: paid -> rings once.
-        if (o.status == OrderStatus.preparing) {
+        if (o.status == OrderStatus.preparing || o.status == OrderStatus.paid) {
           toAnnounce.add(o);
           _awaitingUnrung.remove(o.id);
         } else if (o.status != OrderStatus.awaiting_payment) {
@@ -266,8 +269,8 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   /// Opens "Đổi trạng thái" for [order] with [targets], then moves it to the
-  /// pick through [_confirmAndSend] (which asks only for `finished` and
-  /// `cancelled`). Busy from the first tap, like [_changeStatus].
+  /// pick through [_confirmAndSend] (which asks only for `paid`, `finished`
+  /// and `cancelled`). Busy from the first tap, like [_changeStatus].
   Future<void> _pickStatus(Order order, List<OrderStatus> targets) async {
     if (_busyIds.contains(order.id)) return;
     setState(() => _busyIds.add(order.id));
@@ -280,9 +283,9 @@ class _OrdersPageState extends State<OrdersPage> {
     }
   }
 
-  /// Asks what [target] needs (`cancelled`: [confirmCancel]; `finished`:
-  /// [confirmCheckPaid]; anything else: nothing), then sends it. Only Yes
-  /// sends.
+  /// Asks what [target] needs (`cancelled`: [confirmCancel]; `paid` or
+  /// `finished`: [confirmCheckPaid]; anything else: nothing), then sends it.
+  /// Only Yes sends.
   ///
   /// The dialog is built from the order as it is now in the repository, and
   /// after Yes the order is read again: if it changed while the dialog was
@@ -297,8 +300,7 @@ class _OrdersPageState extends State<OrdersPage> {
   /// order is cancelled). A 401 ends the session (the login screen appears)
   /// and the change is not retried.
   Future<void> _confirmAndSend(String id, OrderStatus target) async {
-    Order? current() =>
-        OrderRepository.instance.orders.where((o) => o.id == id).firstOrNull;
+    Order? current() => _current(id);
     final shown = current();
     if (shown == null) return;
     // Taken now, before the dialog: compared after Yes, so a payment window
@@ -333,6 +335,10 @@ class _OrdersPageState extends State<OrdersPage> {
     );
   }
 
+  /// The order with [id] as it is now in the repository, or null.
+  Order? _current(String id) =>
+      OrderRepository.instance.orders.where((o) => o.id == id).firstOrNull;
+
   /// Replaces the current snackbar with [text].
   void _showSnack(String text) {
     ScaffoldMessenger.of(context)
@@ -345,10 +351,27 @@ class _OrdersPageState extends State<OrdersPage> {
   /// re-reads the repository (the customer or another staff device may have
   /// already changed it). A 401 ends the session (the login screen appears)
   /// and the action is not retried.
+  ///
+  /// "Đã nhận chuyển khoản" on a no-amount transfer ends in `paid`, so it
+  /// first asks the check-payment question ([confirmCheckPaid]); like every
+  /// confirmation, nothing is sent if the order changed while it was open.
   Future<void> _doPaymentAction(String id, PaymentAction action) async {
     if (_busyIds.contains(id)) return;
     setState(() => _busyIds.add(id));
     try {
+      final shown = _current(id);
+      if (action == PaymentAction.confirm &&
+          shown?.paymentMethod == PaymentMethod.bank_transfer_static) {
+        final ok = await confirmCheckPaid(context, target: OrderStatus.paid);
+        if (!ok || !mounted) return;
+        final latest = _current(id);
+        if (latest == null ||
+            latest.status != shown!.status ||
+            latest.paymentMethod != shown.paymentMethod) {
+          _showSnack(AppLocalizations.of(context)!.payConflict);
+          return;
+        }
+      }
       final outcome = await runStaffAction(
         (headers) => switch (action) {
           PaymentAction.confirm => OrderRepository.instance.confirmPayment(
@@ -402,8 +425,8 @@ class _OrdersPageState extends State<OrdersPage> {
 
   /// Builds the app bar (menu editing button, month export button, language
   /// picker, logout button and a bell
-  /// [Badge] counting `preparing` plus not-yet-lapsed `awaiting_payment`
-  /// orders) and the order list, or an empty-state message. It rebuilds
+  /// [Badge] counting `preparing`, `paid` and not-yet-lapsed
+  /// `awaiting_payment` orders) and the order list, or an empty-state message. It rebuilds
   /// through `setState` from [_onRepoChanged], the expiry timer and payment
   /// actions.
   @override
@@ -412,11 +435,13 @@ class _OrdersPageState extends State<OrdersPage> {
     final repo = OrderRepository.instance;
     final orders = repo.orders;
     final now = widget.now();
-    // PAY10: unpaid transfers and orders being prepared need attention.
+    // PAY10: unpaid transfers, paid ones and orders being prepared need
+    // attention. A no-amount transfer has no deadline, so it never lapses.
     final activeCount = orders
         .where(
           (o) =>
               o.status == OrderStatus.preparing ||
+              o.status == OrderStatus.paid ||
               (o.status == OrderStatus.awaiting_payment && !_isLapsed(o, now)),
         )
         .length;
@@ -485,8 +510,14 @@ class _OrdersPageState extends State<OrdersPage> {
 /// button, the payment buttons for an unpaid transfer, and the "Đổi trạng
 /// thái" picker and cancel button.
 ///
-/// The main button only exists for `preparing`: "Đánh dấu đã phục vụ"
-/// (`finished`, after the check-payment question). There is no "ready" step.
+/// The main button only exists for `preparing` and `paid`: "Đánh dấu đã phục
+/// vụ" (`finished`, after the check-payment question). There is no "ready"
+/// step. A `paid` order shows the localized "Đã thanh toán" status chip.
+///
+/// A no-amount transfer (`bank_transfer_static`) reads "Chuyển khoản" like
+/// the old one but has no deadline, so it is never shown as expired, and no
+/// `DH...` line: the customer typed the order's items, which the card lists,
+/// and staff match by those and the total.
 ///
 /// Payment buttons follow the order's current status: a live waiting
 /// transfer gets "Đã nhận chuyển khoản" and "Chuyển sang tiền mặt"; an
@@ -531,9 +562,9 @@ class _OrderCard extends StatelessWidget {
   });
 
   /// The status the main button moves the order to, or null when there is no
-  /// such button (everything except `preparing`).
+  /// such button (everything except `preparing` and `paid`).
   OrderStatus? get _nextStatus => switch (order.status) {
-    OrderStatus.preparing => OrderStatus.finished,
+    OrderStatus.preparing || OrderStatus.paid => OrderStatus.finished,
     _ => null,
   };
 
@@ -588,7 +619,9 @@ class _OrderCard extends StatelessWidget {
                   visualDensity: VisualDensity.compact,
                 ),
                 if (awaiting) Text(l10n.orderUnpaid),
-                if (awaiting && isTransfer)
+                // Only the old flow has a `DH...` reference to look for.
+                if (awaiting &&
+                    order.paymentMethod == PaymentMethod.bank_transfer)
                   Text(l10n.orderTransferContent(transferReference(order.id))),
                 if (expired)
                   Text(
@@ -603,30 +636,44 @@ class _OrderCard extends StatelessWidget {
             ...order.items.map(
               (item) => Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Long names and topping lists wrap instead of pushing
-                    // the price off a narrow screen; the kitchen needs the
-                    // whole text, so nothing is cut.
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('${item.quantity}× ${item.name}'),
-                          if (item.toppings.isNotEmpty)
-                            Text(
-                              [for (final t in item.toppings) '+ ${t.name}']
-                                  .join(', '),
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                        ],
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Long names and topping lists wrap instead of pushing
+                      // the price off a narrow screen; the kitchen needs the
+                      // whole text, so nothing is cut. The name gets all the
+                      // room the price doesn't need.
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('${item.quantity}× ${item.name}'),
+                            if (item.toppings.isNotEmpty)
+                              Text(
+                                [for (final t in item.toppings) '+ ${t.name}']
+                                    .join(', '),
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    // Already includes the toppings (OrderItem.subtotal).
-                    Text(formatVnd(item.subtotal)),
-                  ],
+                      const SizedBox(width: 8),
+                      // Already includes the toppings (OrderItem.subtotal).
+                      // Its own width, up to a third of the line: at a large
+                      // text size on a narrow phone it wraps ("25.000 / VNĐ")
+                      // instead of overflowing; never cut.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth / 3,
+                        ),
+                        child: Text(
+                          formatVnd(item.subtotal),
+                          textAlign: TextAlign.end,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
