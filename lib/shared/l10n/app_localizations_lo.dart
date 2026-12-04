@@ -574,4 +574,8 @@ class AppLocalizationsLo extends AppLocalizations {
 
   @override
   String get paymentStaticReferenceCopied => 'ສຳເນົາແລ້ວ';
+
+  @override
+  String get paymentStaticCopyFailed =>
+      'ສຳເນົາບໍ່ໄດ້. ກະລຸນາພິມເນື້ອຫາຂ້າງເທິງເອງເວລາໂອນເງິນ.';
 }

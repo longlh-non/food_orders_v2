@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../shared/api/order_api_client.dart';
 import '../../shared/api/order_repository.dart';
@@ -9,6 +8,7 @@ import '../../shared/l10n.dart';
 import '../../shared/models/order.dart';
 import '../../shared/money.dart';
 import '../api/payment_client.dart';
+import '../clipboard/copy_text.dart' as clipboard;
 import '../download/image_download.dart' as download;
 import '../static_transfer_note.dart';
 
@@ -16,6 +16,10 @@ import '../static_transfer_note.dart';
 /// [fileName]; false when nothing was saved. The app uses
 /// `image_download.dart`; tests pass a fake.
 typedef SaveImage = Future<bool> Function(String imageUrl, String fileName);
+
+/// Puts [text] on the clipboard; false when it couldn't. The app uses
+/// `copy_text.dart` (with the `http://` fallback); tests pass a fake.
+typedef CopyText = Future<bool> Function(String text);
 
 /// The payment page for a no-amount transfer (`bank_transfer_static`): the
 /// owner's message with the amount, the owner's QR picture, a "Tải mã QR"
@@ -41,6 +45,7 @@ class StaticQrPaymentPage extends StatefulWidget {
     this.paymentClient,
     this.canSaveImage,
     this.saveImage,
+    this.copyText,
     this.imageProvider,
   });
 
@@ -55,6 +60,9 @@ class StaticQrPaymentPage extends StatefulWidget {
 
   /// Saves the picture. Defaults to the browser download.
   final SaveImage? saveImage;
+
+  /// Copies the transfer note. Defaults to `copy_text.dart`.
+  final CopyText? copyText;
 
   /// Turns the picture address into an image. Defaults to [NetworkImage];
   /// tests pass an in-memory image.
@@ -92,6 +100,9 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
   bool _busy = false;
   _Notice? _notice;
   bool _copied = false;
+
+  /// The last copy failed in every way: show the "type it" text.
+  bool _copyFailed = false;
 
   Order? get _order {
     for (final order in _repo.orders) {
@@ -131,6 +142,7 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
         _snapshot = snapshot;
         _notice = null;
         _copied = false;
+        _copyFailed = false;
       }
     });
   }
@@ -190,19 +202,21 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
       );
   }
 
-  /// Copies only the items text. A browser that refuses the clipboard gets
-  /// the short failure text (the line itself can still be selected).
+  /// Copies only the items text. When every way of copying fails, the page
+  /// asks the customer to type the note (a retry wouldn't help, and the
+  /// line's own "Copy" uses the same clipboard).
   Future<void> _copy(String note) async {
-    var ok = true;
+    final copy = widget.copyText ?? clipboard.copyText;
+    bool ok;
     try {
-      await Clipboard.setData(ClipboardData(text: note));
+      ok = await copy(note);
     } on Object {
       ok = false;
     }
     if (!mounted) return;
     setState(() {
       _copied = ok;
-      if (!ok) _notice = _Notice.failed;
+      _copyFailed = !ok;
     });
   }
 
@@ -351,6 +365,14 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
             ),
           ),
         ),
+        if (_copyFailed)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              l10n.paymentStaticCopyFailed,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
         const SizedBox(height: 8),
         Text(l10n.paymentStaticAwaitingStaff),
         const SizedBox(height: 24),

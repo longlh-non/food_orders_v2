@@ -592,4 +592,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get paymentStaticReferenceCopied => 'Copied';
+
+  @override
+  String get paymentStaticCopyFailed =>
+      'Couldn\'t copy. Please type the content above in your transfer.';
 }

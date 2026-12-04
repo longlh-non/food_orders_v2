@@ -164,5 +164,6 @@
   "paymentStaticQrSemantics": "The shop's transfer QR code",
   "paymentStaticReference": "Transfer note: {items}",
   "paymentStaticReferenceCopy": "Copy note",
-  "paymentStaticReferenceCopied": "Copied"
+  "paymentStaticReferenceCopied": "Copied",
+  "paymentStaticCopyFailed": "Couldn't copy. Please type the content above in your transfer."
 }

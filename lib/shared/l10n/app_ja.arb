@@ -164,5 +164,6 @@
   "paymentStaticQrSemantics": "お店の振込用QRコード",
   "paymentStaticReference": "振込メモ：{items}",
   "paymentStaticReferenceCopy": "メモをコピー",
-  "paymentStaticReferenceCopied": "コピーしました"
+  "paymentStaticReferenceCopied": "コピーしました",
+  "paymentStaticCopyFailed": "コピーできませんでした。振込時に上の内容を入力してください。"
 }

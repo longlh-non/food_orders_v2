@@ -164,5 +164,6 @@
   "paymentStaticQrSemantics": "Code QR de virement de la boutique",
   "paymentStaticReference": "Libellé du virement : {items}",
   "paymentStaticReferenceCopy": "Copier le libellé",
-  "paymentStaticReferenceCopied": "Copié"
+  "paymentStaticReferenceCopied": "Copié",
+  "paymentStaticCopyFailed": "Impossible de copier. Veuillez saisir le contenu ci-dessus dans votre virement."
 }

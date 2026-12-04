@@ -164,5 +164,6 @@
   "paymentStaticQrSemantics": "Código QR de transferencia del local",
   "paymentStaticReference": "Concepto de la transferencia: {items}",
   "paymentStaticReferenceCopy": "Copiar concepto",
-  "paymentStaticReferenceCopied": "Copiado"
+  "paymentStaticReferenceCopied": "Copiado",
+  "paymentStaticCopyFailed": "No se pudo copiar. Escriba el contenido de arriba en su transferencia."
 }

@@ -580,4 +580,8 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get paymentStaticReferenceCopied => 'Đã sao chép';
+
+  @override
+  String get paymentStaticCopyFailed =>
+      'Không sao chép được. Vui lòng tự gõ nội dung trên khi chuyển khoản.';
 }

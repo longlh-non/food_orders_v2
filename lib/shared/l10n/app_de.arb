@@ -164,5 +164,6 @@
   "paymentStaticQrSemantics": "Überweisungs-QR-Code des Ladens",
   "paymentStaticReference": "Verwendungszweck: {items}",
   "paymentStaticReferenceCopy": "Text kopieren",
-  "paymentStaticReferenceCopied": "Kopiert"
+  "paymentStaticReferenceCopied": "Kopiert",
+  "paymentStaticCopyFailed": "Kopieren nicht möglich. Bitte geben Sie den obigen Inhalt bei der Überweisung selbst ein."
 }

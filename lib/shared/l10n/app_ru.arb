@@ -164,5 +164,6 @@
   "paymentStaticQrSemantics": "QR-код для перевода в кафе",
   "paymentStaticReference": "Назначение платежа: {items}",
   "paymentStaticReferenceCopy": "Скопировать",
-  "paymentStaticReferenceCopied": "Скопировано"
+  "paymentStaticReferenceCopied": "Скопировано",
+  "paymentStaticCopyFailed": "Не удалось скопировать. Введите текст выше в переводе вручную."
 }

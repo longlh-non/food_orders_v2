@@ -562,4 +562,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get paymentStaticReferenceCopied => '복사했습니다';
+
+  @override
+  String get paymentStaticCopyFailed => '복사할 수 없습니다. 이체할 때 위 내용을 직접 입력해 주세요.';
 }

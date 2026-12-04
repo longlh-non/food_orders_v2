@@ -1103,6 +1103,12 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Đã sao chép'**
   String get paymentStaticReferenceCopied;
+
+  /// No-amount transfer page: shown when the note could not be copied in any way (e.g. a browser that blocks the clipboard). Asks the customer to type the note by hand.
+  ///
+  /// In vi, this message translates to:
+  /// **'Không sao chép được. Vui lòng tự gõ nội dung trên khi chuyển khoản.'**
+  String get paymentStaticCopyFailed;
 }
 
 class _AppLocalizationsDelegate

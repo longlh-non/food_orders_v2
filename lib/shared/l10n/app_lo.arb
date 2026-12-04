@@ -164,5 +164,6 @@
   "paymentStaticQrSemantics": "ລະຫັດ QR ໂອນເງິນຂອງຮ້ານ",
   "paymentStaticReference": "ເນື້ອໃນການໂອນ: {items}",
   "paymentStaticReferenceCopy": "ສຳເນົາເນື້ອໃນ",
-  "paymentStaticReferenceCopied": "ສຳເນົາແລ້ວ"
+  "paymentStaticReferenceCopied": "ສຳເນົາແລ້ວ",
+  "paymentStaticCopyFailed": "ສຳເນົາບໍ່ໄດ້. ກະລຸນາພິມເນື້ອຫາຂ້າງເທິງເອງເວລາໂອນເງິນ."
 }

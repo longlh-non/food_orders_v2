@@ -563,4 +563,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get paymentStaticReferenceCopied => 'コピーしました';
+
+  @override
+  String get paymentStaticCopyFailed => 'コピーできませんでした。振込時に上の内容を入力してください。';
 }

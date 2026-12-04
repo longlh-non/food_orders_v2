@@ -28,6 +28,8 @@ const message =
 const noteLine = 'Nội dung chuyển khoản: 1 Xoi thit (Them cha)';
 const note = '1 Xoi thit (Them cha)';
 const received = 'Đã nhận thanh toán. Cảm ơn bạn!';
+const copyFailed =
+    'Không sao chép được. Vui lòng tự gõ nội dung trên khi chuyển khoản.';
 const cashView = 'Đơn của bạn sẽ được thanh toán bằng tiền mặt.';
 const cancelledView = 'Đơn của bạn đã bị hủy.';
 const qrFailed = 'Không tải được mã QR.';
@@ -128,6 +130,7 @@ void main() {
     double scale = 1.0,
     Locale locale = const Locale('vi'),
     ImageProvider Function(String url)? provider,
+    CopyText? copy,
   }) async {
     tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1.0;
@@ -169,6 +172,7 @@ void main() {
             saves.add((url, name));
             return saveResult;
           },
+          copyText: copy,
           imageProvider:
               provider ??
               (url) {
@@ -265,10 +269,73 @@ void main() {
       await tester.tap(find.text('Sao chép nội dung'));
       await tester.pump();
       expect(find.text('Đã sao chép'), findsNothing);
+      expect(find.text(copyFailed), findsOneWidget);
       expect(
         find.text('Không thực hiện được. Vui lòng thử lại.'),
-        findsOneWidget,
+        findsNothing,
       );
+    });
+
+    testWidgets('a copy that fails in every way asks to type the note', (
+      tester,
+    ) async {
+      await cachePng(tester);
+      final copied = <String>[];
+      await open(
+        tester,
+        copy: (text) async {
+          copied.add(text);
+          return false;
+        },
+      );
+      await tester.tap(find.text('Sao chép nội dung'));
+      await tester.pump();
+      expect(copied, [note]);
+      expect(find.text('Đã sao chép'), findsNothing);
+      expect(find.text(copyFailed), findsOneWidget);
+      expect(
+        find.text('Không thực hiện được. Vui lòng thử lại.'),
+        findsNothing,
+      );
+    });
+
+    testWidgets('a copy that works (e.g. the http fallback) says "copied" '
+        'and clears the failure text', (tester) async {
+      await cachePng(tester);
+      var result = false;
+      final copied = <String>[];
+      await open(
+        tester,
+        copy: (text) async {
+          copied.add(text);
+          return result;
+        },
+      );
+      await tester.tap(find.text('Sao chép nội dung'));
+      await tester.pump();
+      expect(find.text(copyFailed), findsOneWidget);
+      result = true;
+      await tester.tap(find.text('Sao chép nội dung'));
+      await tester.pump();
+      expect(copied, [note, note]);
+      expect(find.text('Đã sao chép'), findsOneWidget);
+      expect(find.text(copyFailed), findsNothing);
+      expect(clipboard, isEmpty);
+    });
+
+    testWidgets('the copy failure text is cleared when the order changes', (
+      tester,
+    ) async {
+      await cachePng(tester);
+      await open(tester, copy: (_) async => false);
+      await tester.tap(find.text('Sao chép nội dung'));
+      await tester.pump();
+      expect(find.text(copyFailed), findsOneWidget);
+      setOrder(order(status: OrderStatus.paid));
+      await tester.pump();
+      setOrder(order());
+      await tester.pump();
+      expect(find.text(copyFailed), findsNothing);
     });
 
     testWidgets('"copied" is cleared when the order changes', (tester) async {

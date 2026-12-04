@@ -164,5 +164,6 @@
   "paymentStaticQrSemantics": "가게 이체용 QR 코드",
   "paymentStaticReference": "이체 메모: {items}",
   "paymentStaticReferenceCopy": "메모 복사",
-  "paymentStaticReferenceCopied": "복사했습니다"
+  "paymentStaticReferenceCopied": "복사했습니다",
+  "paymentStaticCopyFailed": "복사할 수 없습니다. 이체할 때 위 내용을 직접 입력해 주세요."
 }

@@ -597,4 +597,8 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get paymentStaticReferenceCopied => 'Скопировано';
+
+  @override
+  String get paymentStaticCopyFailed =>
+      'Не удалось скопировать. Введите текст выше в переводе вручную.';
 }

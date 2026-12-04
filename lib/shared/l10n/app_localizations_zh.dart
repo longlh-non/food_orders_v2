@@ -562,4 +562,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get paymentStaticReferenceCopied => '已复制';
+
+  @override
+  String get paymentStaticCopyFailed => '无法复制。请在转账时手动输入上面的内容。';
 }

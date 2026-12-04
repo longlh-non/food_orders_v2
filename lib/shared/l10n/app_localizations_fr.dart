@@ -604,4 +604,8 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get paymentStaticReferenceCopied => 'Copié';
+
+  @override
+  String get paymentStaticCopyFailed =>
+      'Impossible de copier. Veuillez saisir le contenu ci-dessus dans votre virement.';
 }
