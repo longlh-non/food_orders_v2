@@ -236,7 +236,22 @@ STAFF_ID=your-staff-id
 STAFF_PASSWORD=your-long-random-password
 ```
 
-Optional shop and bank transfer values (`SHOP_NAME`, `SHOP_ADDRESS`, `SHOP_TAX_CODE`, `SHOP_REPRESENTATIVE`, `SHOP_LOCATION`, and `BANK_NAME`, `BANK_BIN`, `BANK_ACCOUNT`, `BANK_ACCOUNT_NAME`) go in the same file; without the `BANK_*` set, bank transfer orders answer 503. See `backend/lib/shop_settings.dart` for the rules.
+Optional shop and bank transfer values (`SHOP_NAME`, `SHOP_ADDRESS`, `SHOP_TAX_CODE`, `SHOP_REPRESENTATIVE`, `SHOP_LOCATION`, and `BANK_NAME`, `BANK_BIN`, `BANK_ACCOUNT`, `BANK_ACCOUNT_NAME`) go in the same file. The `BANK_*` values only serve orders already stored with the old QR-with-amount transfer, which is suspended for new orders. See `backend/lib/shop_settings.dart` for the rules.
+
+**The payment QR image (`STATIC_QR_IMAGE`, optional).** The "Chuyển khoản" choice in the cart shows the payment service's QR picture. It needs no `BANK_*` value. On a **first install**, only add the line of step 2 now and do steps 1 and 3 after 5.8 (the service doesn't exist yet); later changes: as written.
+
+1. Copy the picture into the images folder under a **neutral** name that follows the picture-name rule (lowercase letters, digits and `-`, starting with a letter or digit, at most 64 characters before the extension, ending `.png`, `.jpg`, `.jpeg` or `.webp`, at most 1 MiB), for example `qr-thanh-toan.png`. Never use a name with an account number, a person's name or a bank detail: the name is shown to every visitor. Copy it to the VM as for the menu photos (the `rsync` line in 5.8), then:
+
+   ```bash
+   sudo cp ~/photos/qr-thanh-toan.png /var/lib/food-orders/images/
+   sudo chown food-orders:food-orders /var/lib/food-orders/images/qr-thanh-toan.png
+   sudo chmod 644 /var/lib/food-orders/images/qr-thanh-toan.png
+   ```
+
+2. Add the line `STATIC_QR_IMAGE=qr-thanh-toan.png` (your file name) to `/etc/food-orders/backend.env` with `sudoedit`.
+3. `sudo systemctl restart food-orders-backend`, then `sudo journalctl -u food-orders-backend -n 30 --no-pager` must show `static QR transfer: enabled`. `disabled (missing or invalid: STATIC_QR_IMAGE)` means the name breaks the rule or the file isn't in the folder.
+
+The images folder is covered by the existing backup (section 9: `images-DATE.tar.gz`). The unit makes it read-only to the service, so the backend can't change the picture. **Whoever can write that folder or change `STATIC_QR_IMAGE` can swap the payee QR so customers pay someone else**: keep it owner-only (mode 700, as in 5.3). The folder is public: it holds only pictures; never point `IMAGES_DIR` at the data folder and never put database backups in it. To change the QR, save the new picture under a **new** file name, change `STATIC_QR_IMAGE` and restart (browsers keep a picture for up to 5 minutes under the same name). Only you can check the picture is the right one, by scanning it with your own banking app (unverified by agents).
 
 This staff password is **different** from the shared website password in 5.6. Never commit either, and keep them in a password manager. The file lives on the server only.
 
@@ -279,7 +294,7 @@ sudo cp ~/food-orders-src/Caddyfile /etc/caddy/Caddyfile
 sudoedit /etc/caddy/Caddyfile      # replace customer.example.com and restaurant.example.com with your hostnames
 ```
 
-The file also holds the cross-site guard: inside each site's `/api/*` block, a request whose `Sec-Fetch-Site` header is `cross-site` gets **403** (see section 11), the gate password is not forwarded to the backend (`header_up -Authorization`; the `X-Staff-*` headers still pass), and pages cannot be framed (`X-Frame-Options`). Leave everything else, in particular the `/api/*` block, `request_body { max_size 64KB }`, `flush_interval -1` and automatic HTTPS (never add `auto_https off`). The `root` paths already match section 5.3. Check and start:
+The file also holds the cross-site guard: inside each site's `/api/*` block, a request whose `Sec-Fetch-Site` header is `cross-site` gets **403** (see section 11), the gate password is not forwarded to the backend (`header_up -Authorization`; the `X-Staff-*` headers still pass, including the staff login's `X-Staff-Session`: that is why the session token is its own header and not an `Authorization: Bearer` one, see `docs/staff-session-header-decision.md`), and pages cannot be framed (`X-Frame-Options`). Leave everything else, in particular the `/api/*` block, `request_body { max_size 64KB }`, `flush_interval -1` and automatic HTTPS (never add `auto_https off`). The `root` paths already match section 5.3. Check and start:
 
 ```bash
 sudo systemctl restart caddy
@@ -379,6 +394,8 @@ The first visit after a release may still show the old version for a returning v
 
 A schema step runs automatically when the new backend starts, and **cannot be undone**, so take a backup first (`CLAUDE.md` "Storage").
 
+**Steps 9 to 12 run together on the first start** of a backend that hasn't seen them (9: `delivered` becomes `finished`, `ready` becomes `preparing`; 10: the QR-image payment method; 11: the staff sessions table; 12: the order status log). So: dated backup first (step 1 below), taken when no orders are coming in (or stop the service first: `sudo systemctl stop food-orders-backend`), so no order placed after the backup is lost if you have to restore it; and for this release do **7.2 first and the 7.1 web upload only after** the new backend is running (Caddy serves new web files at once, and the new apps don't work against the old backend); then tell staff to hard-reload. A tab opened before doesn't know the new statuses and its staff actions get 400 or 401 until it is reloaded and signed in. Test the upgrade once on a copy of the real `orders.db` first, with the **new** version's `backend/` (the rehearsal in 9.4). No new environment variable is required; `STATIC_QR_IMAGE` (5.5) is optional. Every backend restart signs all staff out (sessions are deleted at each start), so staff sign in again after the update.
+
 ```bash
 # 1. On the VM: backup first
 cd / && sudo -u food-orders /opt/food-orders/backup.sh
@@ -422,6 +439,14 @@ All of these are **unverified until you do them**:
 6. A staff login works in the restaurant app (the staff ID and password from 5.5, separate from the shared website password).
 7. A photo copied to the images folder shows on the menu over HTTPS.
 8. A backup is created and a restore rehearsed (section 9).
+
+**After the release with schema steps 9 to 12** (the statuses "Đã phục vụ" and "Đã thanh toán", the staff login, the payment QR picture), also check:
+
+9. The database reached version 12: `cd / && sudo -u food-orders sqlite3 -readonly /var/lib/food-orders/orders.db "PRAGMA user_version"` prints `12`. A lower number means the new backend isn't the one running (a failed step stops the backend, it never keeps running half-upgraded): check `sudo systemctl status food-orders-backend` and `sudo journalctl -u food-orders-backend -n 50 --no-pager`, and keep the backup from 7.2 step 1.
+10. If `STATIC_QR_IMAGE` is set (5.5): `sudo journalctl -u food-orders-backend -b --no-pager | grep -F 'static QR transfer'` shows `static QR transfer: enabled` (the last line counts; it is printed once per start, so a short `-n 30` tail can miss it).
+11. One "Chuyển khoản" order end to end, on a phone: the cart offers "Chuyển khoản" (not greyed out); the payment page shows your QR picture and the amount. On the restaurant site, signed in, the order shows "Chưa thanh toán"; "Đã nhận chuyển khoản" asks "Vui lòng kiểm tra nếu đơn hàng đã được thanh toán" and then shows "Đã thanh toán"; "Đánh dấu đã phục vụ" asks the same question (and that it changes the month's report), then gives "Đã phục vụ". **Then cancel the test order** ("Đổi trạng thái" → "Đã hủy"): a "Đã phục vụ" order counts as income in that month's Excel reports. Scanning the QR with your banking app is yours to check (agents can't scan).
+12. Signed in on the restaurant site: a status change ("Đổi trạng thái") and a price or sold-out change work with no password prompt; the month export ("Xuất đơn hàng theo tháng") asks for the staff ID and password.
+13. After `sudo systemctl restart food-orders-backend`, the next staff tap shows the login screen ("Phiên đăng nhập đã hết, vui lòng đăng nhập lại"): every restart signs staff out. Sign in again.
 
 ---
 
@@ -619,6 +644,7 @@ STAFF_ID=
 STAFF_PASSWORD=
 # optional: SHOP_NAME, SHOP_TAX_CODE, SHOP_ADDRESS, SHOP_LOCATION, SHOP_REPRESENTATIVE
 # optional: BANK_BIN, BANK_ACCOUNT, BANK_ACCOUNT_NAME, BANK_NAME
+# optional: STATIC_QR_IMAGE   (the payment QR picture's file name, 11a.11)
 ```
 
 - The example file ships `STAFF_PASSWORD=CHANGE-ME`, which is deliberately too short: if you forget to replace it, the staff routes stay off (403) instead of running with a published password.
@@ -694,7 +720,7 @@ Notes:
 
 **Web-only release (no restart).** Same as 7.1 (build, then the two guarded `rsync` lines to `/var/www/food-orders/...`). Caddy reads the files from read-only mounts of those folders on each request, so nothing is restarted. Tell staff to hard-reload (see 7.1). Unverified: that a mounted folder shows `rsync --delete` changes at once.
 
-**Backend release (only when `backend/` changed).** A new schema step runs when the new backend starts and **cannot be undone**, so **run the backup first, before every backend update**:
+**Backend release (only when `backend/` changed).** A new schema step runs when the new backend starts and **cannot be undone**, so **run the backup first, before every backend update**. **Steps 9 to 12 run together on the first start** of a backend that hasn't seen them (as in 7.2): dated backup first, `up -d backend` **before** the new web builds go live (step 4 below) and before anyone reloads, and staff sign in again (every restart ends all staff sessions). Test the upgrade once first on a copy of the real `orders.db` with the **new** version's `backend/` (as in 9.4: copy a backup to your laptop and start that source against it with `ORDERS_DB=`). No new environment variable is required; `STATIC_QR_IMAGE` (11a.11) is optional:
 
 ```bash
 # 1. On the VM: backup first (11a.8)
@@ -704,13 +730,18 @@ sudo ls -l /var/lib/food-orders/backups
 ```
 
 ```bash
-# 2. On your laptop: send the new source (the three rsync lines of 11a.5). Web builds too, from the SAME revision.
+# 2. On your laptop: send the new source (the three rsync lines of 11a.5).
+#    NOT the web builds yet: Caddy serves them at once, and new apps against the
+#    old backend break (no staff login, "Chuyển khoản" refused). They go in step 4.
 # 3. On the VM: build (the running backend keeps running), then replace it
 cd /opt/food-orders-src
 sudo docker compose -f deploy/docker/compose.yaml build backend
 sudo docker compose -f deploy/docker/compose.yaml up -d backend
 sudo docker compose -f deploy/docker/compose.yaml logs --tail 30 backend
 sudo docker compose -f deploy/docker/compose.yaml ps
+# 4. Only when the log shows the backend started: on your laptop, send the web
+#    builds from the SAME revision (the two guarded rsync lines of 7.1), then
+#    tell staff to hard-reload and sign in again.
 ```
 
 **Rollback = rebuild the previous revision.** Check out the previous tag or commit on your laptop, send that source (the rsync lines of 11a.5), then `build backend` and `up -d backend` again. **This restores the program only, not the database** (as in 7.2): if the new version already ran a schema step, restore the backup from step 1 (11a.8).
@@ -730,6 +761,11 @@ All **unverified until you do them**:
 5. Orders survive `sudo docker compose -f deploy/docker/compose.yaml restart backend` and a full `sudo reboot` (both services have `restart: unless-stopped`, and Docker itself starts at boot: check `systemctl is-enabled docker`).
 6. A photo copied as in 11a.9 shows on the menu over HTTPS.
 7. A backup is created and a restore rehearsed (11a.8).
+8. **After the release with schema steps 9 to 12:** section 8 items 9 to 13, with the Docker paths and commands:
+   - version: `(cd / && sudo -u '#10001' sqlite3 -readonly /var/lib/food-orders/data/orders.db "PRAGMA user_version")` prints `12` (lower: the new backend isn't the one running, check `sudo docker compose -f deploy/docker/compose.yaml ps` and `logs backend`);
+   - startup line: `sudo docker compose -f deploy/docker/compose.yaml logs backend 2>&1 | grep -F 'static QR transfer'` shows `static QR transfer: enabled` (the last line counts; if `STATIC_QR_IMAGE` is set, 11a.11); a `--tail 30` can miss it, the health check logs a request every 30 seconds;
+   - the "Chuyển khoản" order (cancel it afterwards, so it stays out of the report), the signed-in status and menu changes, and the export password prompt: as items 11 and 12;
+   - restart: after `sudo docker compose -f deploy/docker/compose.yaml restart backend`, staff must sign in again (item 13).
 
 ### 11a.8 Backups and restore (DOCKER9, DOCKER10)
 
@@ -806,10 +842,37 @@ Other edits are the same: prefix the `sqlite3` command with `sudo -u '#10001'` a
 
 - **Port 3000 is never published; Docker bypasses `ufw`.** Said above, repeated because it is the one mistake that removes the protection.
 - **`backend.env` ownership differs:** root-owned for Docker, `food-orders`-owned for systemd. Do not point the systemd unit and Compose at the same file without checking the owner.
+- **Staff login header:** `deploy/docker/Caddyfile` also drops `Authorization` (`header_up -Authorization`) and passes `X-Staff-Session`, as in 5.7; that is why the session token is its own header (`docs/staff-session-header-decision.md`).
 - **The cross-site guard has the same limits as in section 11**, including that a hostile page on a sibling subdomain calls the other host as `same-site` and is not refused.
 - **`docker` group is root-equivalent**, and `env_file` values show in `docker inspect`.
 - **Logs:** Docker keeps 3 files of 10 MB per container for the backend and Caddy (`compose.yaml`); the backend log holds order ids. The backup job writes to `/var/log/food-orders-backup.log` (cron redirect).
 - **Not verified, all of it:** every command above; that `dart:3.14.0` exists and its Debian release matches `bookworm-slim` for the bundle; the hardening options (`read_only`, `cap_drop`, `tmpfs`, `mem_limit`) against the Dart bundle, SQLite and Caddy 2.6.2; `$` in the bcrypt hash through `env_file`; `sqlite3 .backup` across the bind mount; Docker's firewall rules together with `ufw` and Oracle's `iptables`; the ARM versus x86 image build; browser behaviour behind the gate.
+
+### 11a.11 The payment QR image (`STATIC_QR_IMAGE`)
+
+The cart's "Chuyển khoản" shows the payment service's QR picture (the shop's own code, with no amount in it). Turn it on once, and again whenever the QR changes:
+
+1. Pick a **neutral** file name that follows the picture-name rule: lowercase letters, digits and `-`, starting with a letter or digit, at most 64 characters before the extension, ending `.png`, `.jpg`, `.jpeg` or `.webp`, at most 1 MiB, for example `qr-thanh-toan.png`. Never a name with an account number, a person's name or a bank detail: every visitor sees it.
+2. Copy it into the images folder, owned by the container user and readable:
+
+   ```bash
+   # On your laptop:
+   rsync -av -e "ssh -i ~/.ssh/food_orders_vm" ./qr-thanh-toan.png SSH_USER@SERVER_IP:~/photos/
+   # On the VM:
+   sudo cp ~/photos/qr-thanh-toan.png /var/lib/food-orders/data/images/
+   sudo chown 10001:10001 /var/lib/food-orders/data/images/qr-thanh-toan.png
+   sudo chmod 644 /var/lib/food-orders/data/images/qr-thanh-toan.png
+   ```
+
+3. Add `STATIC_QR_IMAGE=qr-thanh-toan.png` (your file name) to `/etc/food-orders/backend.env` with `sudoedit`.
+4. Recreate the backend so it reads the file again: `sudo docker compose -f deploy/docker/compose.yaml up -d --force-recreate backend`.
+5. `sudo docker compose -f deploy/docker/compose.yaml logs --tail 30 backend` must show `static QR transfer: enabled`. `disabled (missing or invalid: STATIC_QR_IMAGE)` means the name breaks the rule or the file isn't in the folder.
+6. Open the customer site: the cart offers "Chuyển khoản". Scan the page's QR, and the downloaded file ("Tải mã QR"), with your own banking app. **Unverified by agents** (they can't scan).
+
+- **Backups:** the picture sits in the images folder, which the existing backup already archives with `orders.db` (11a.8).
+- **The images folder is public:** it holds only pictures. Never point `IMAGES_DIR` at the data folder itself, and never put database backups or other files in it: the route serves any file with a picture name and doesn't look inside it.
+- **Who can swap the QR:** whoever can write `/var/lib/food-orders/data/images` or change `STATIC_QR_IMAGE` can make customers pay someone else. The backend never writes that folder, but in this compose layout it is inside the `/data` mount, which the backend must be able to write (for `orders.db`), so a separate read-only mount for the pictures is **not** set up. The folder sits inside `/var/lib/food-orders/data` (mode 700, uid 10001, 11a.3), so on the host only root and the container user (uid 10001) can write it; the backend container itself runs as that user and could write it. Keep the `docker` group empty or very short. A separate read-only images mount would need a `compose.yaml` change (a follow-up, not done).
+- **Changing the QR:** save the new picture under a **new** file name, change `STATIC_QR_IMAGE` and recreate the backend (step 4). Under the same name, browsers may show or download the old picture for up to 5 minutes.
 
 ---
 
@@ -867,13 +930,13 @@ Why the frontend is not in Docker: building Flutter inside Docker would need a F
    # On your laptop, first login as root once:
    ssh -i ~/.ssh/food_orders_vm root@SERVER_IP
    # On the Droplet, as root (SSH_USER is a name you choose; no password is set, you log in with the key):
-   adduser --disabled-password --gecos "" SSH_USER
-   usermod -aG sudo SSH_USER
-   install -d -m 700 -o SSH_USER -g SSH_USER /home/SSH_USER/.ssh
-   install -m 600 -o SSH_USER -g SSH_USER /root/.ssh/authorized_keys /home/SSH_USER/.ssh/authorized_keys
-   echo 'SSH_USER ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/90-SSH_USER
-   chmod 440 /etc/sudoers.d/90-SSH_USER
-   visudo -c -f /etc/sudoers.d/90-SSH_USER     # must say "parsed OK"; if not, rm the file before closing this session
+   adduser --disabled-password --gecos "" quan38
+   usermod -aG sudo quan38
+   install -d -m 700 -o quan38 -g quan38 /home/quan38/.ssh
+   install -m 600 -o quan38 -g quan38 /root/.ssh/authorized_keys /home/quan38/.ssh/authorized_keys
+   echo 'quan38 ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/90-quan38
+   chmod 440 /etc/sudoers.d/90-quan38
+   visudo -c -f /etc/sudoers.d/90-quan38     # must say "parsed OK"; if not, rm the file before closing this session
    ```
 
    Trade-off: anyone who holds that SSH key is root-equivalent on the Droplet (no password stands in the way), so protect the private key (a passphrase, a file only you can read) and never copy it to a shared machine.
@@ -912,10 +975,10 @@ Copy commands from the rendered page or from the code blocks, not from raw table
 | 4 | A | The staff password and the gate password are different, and the gate password is long and random | gate: 20 or more characters (`openssl rand -base64 18`); staff: a different value | the gate hash is costly to guess against; mixing them up locks the wrong people out |
 | 5 | A | `CUSTOMER_HOST` and `RESTAURANT_HOST` in `caddy.env` are the real names | `sudo grep -e '^CUSTOMER_HOST=' -e '^RESTAURANT_HOST=' /etc/food-orders/caddy.env` (host names are not secret) | an unset name falls back to `localhost` names (no certificate); a typo asks the certificate authority for the wrong name |
 | 6 | A | DNS already points both names at `SERVER_IP` **before** `up -d` | laptop: `dig +short customer.example.com`, `dig +short restaurant.example.com` (or `nslookup`) must print `SERVER_IP` | Caddy asks for certificates on first start; failed attempts count against rate limits (11b.3) |
-| 7 | A | The shop and bank settings are the real ones | `SHOP_*` (all five) for the summary report, `BANK_*` (all four) for bank transfer, in `backend.env` (11a.3, `CLAUDE.md` "Shop and bank settings"); the log shows `bank transfer: enabled` | unset: reports answer 503 and the cart offers cash only; fake values would put a wrong account on the QR |
+| 7 | A | The shop and payment settings are the real ones | `SHOP_*` (all five) for the summary report and `STATIC_QR_IMAGE` with its picture in the images folder (11a.11) for "Chuyển khoản", in `backend.env` (11a.3, `CLAUDE.md` "Shop and bank settings"); the log shows `static QR transfer: enabled`. `BANK_*` only serve orders already stored with the suspended QR-with-amount transfer | unset: the summary report answers 503 and the cart offers cash only; a wrong picture sends customers' money to the wrong payee |
 | 8 | B | The Compose file is valid | `cd /opt/food-orders-src && sudo docker compose -f deploy/docker/compose.yaml config --quiet` prints nothing | catches a missing env file or a typo before containers start |
-| 9 | A laptop, B Droplet | The web builds are there and from the intended revision | laptop: `deploy/build.sh` (if not built yet), then `test -f build/customer/index.html && test -f build/restaurant/index.html`; build web and backend from the **same** commit (`git status` clean, `git log -1`). Droplet: `ls /var/www/food-orders/customer/index.html /var/www/food-orders/restaurant/index.html` | an empty or missing folder with `rsync --delete` wipes the live site; mixed revisions can break the API contract |
-| 10 | A | **Backend update only:** a dated backup was made first | `sudo docker compose -f deploy/docker/compose.yaml run --rm backup`, then `sudo ls -l /var/lib/food-orders/backups` shows a new pair | a schema step (step 8) cannot be undone |
+| 9 | A laptop, B Droplet | The web builds are there and from the intended revision | laptop: `deploy/build.sh` (if not built yet), then `test -f build/customer/index.html && test -f build/restaurant/index.html`; build web and backend from the **same** commit (`git status` clean, `git log -1`). On a **backend update** (11a.6) the new builds go up only after `up -d backend`, so at checklist time the Droplet still shows the previous revision: check its part again after step 4 of 11a.6. Droplet: `ls /var/www/food-orders/customer/index.html /var/www/food-orders/restaurant/index.html` | an empty or missing folder with `rsync --delete` wipes the live site; mixed revisions can break the API contract |
+| 10 | A | **Backend update only:** a dated backup was made first | `sudo docker compose -f deploy/docker/compose.yaml run --rm backup`, then `sudo ls -l /var/lib/food-orders/backups` shows a new pair | schema steps cannot be undone (steps 9 to 12 run on the first start of this version) |
 | 11 | A | At least one backup copy is **off** the Droplet (not on a first install, when no backup exists yet) | laptop: the `rsync` pull of 11a.8, then check `~/food-orders-backups/` | a destroyed Droplet takes its disk and the on-disk backups with it |
 | 12 | A | The data and backups folders exist and belong to uid 10001 | `sudo ls -ldn /var/lib/food-orders/data /var/lib/food-orders/backups` shows `10001 10001` and mode `drwx------` | a missing folder stops the container (on purpose); the wrong owner makes the database read-only or fail |
 | 13 | C | Only 80 and 443 are published; 3000 is not | `sudo docker ps --format '{{.Names}}  {{.Ports}}'`: `backend` shows `3000/tcp` with **no** `->`; `sudo ss -ltn 'sport = :3000'` prints only its header line; from another machine `curl -m 5 http://SERVER_IP:3000/menu` fails or times out (11a.7 item 3) | a published 3000 skips the password, the 64 KB limit and the cross-site guard; `ufw status` is no proof because Docker bypasses it |

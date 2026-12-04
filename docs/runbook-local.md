@@ -27,8 +27,8 @@ read -r STAFF_ID && read -rs STAFF_PASSWORD && export STAFF_ID STAFF_PASSWORD &&
 
 - It waits for two lines: type the staff ID and press Enter, then the staff password and press Enter. The ID is shown as you type; the password isn't (see section 4).
 - To start without staff editing, just run `dart run bin/server.dart`.
-- It prints where the database and pictures are, whether staff routes are `enabled` or `disabled`, and whether the shop details for reports and bank transfer are `enabled` or `disabled`.
-- For bank transfer and the summary report it also needs the shop and bank settings: see section 4a. Without them the app still works with cash only.
+- It prints where the database and pictures are, whether staff routes are `enabled` or `disabled`, and whether the shop details for reports, the old bank transfer and the QR-image transfer (`static QR transfer`) are `enabled` or `disabled`.
+- For "Chuyển khoản" and the summary report it also needs the shop and payment settings: see sections 4a and 4e. Without them the app still works with cash only.
 
 **2. Customer app** (port 8080):
 
@@ -132,15 +132,15 @@ sqlite3 backend/data/orders.db ".backup backend/data/orders.$(date +%F-%H%M).db"
 
 **When the order store is full:**
 - The backend keeps at most **10,000 orders**. After that, new orders get "Order storage is full" (503); old orders are never deleted automatically.
-- To make room: stop the backend, back up, then delete old finished orders. In this example, **change the date**: it removes delivered and cancelled orders placed before it.
+- To make room: stop the backend, back up, then delete old finished orders. In this example, **change the date**: it removes finished ("Đã phục vụ") and cancelled orders placed before it.
 
   ```bash
-  sqlite3 backend/data/orders.db "DELETE FROM orders WHERE status IN ('delivered', 'cancelled') AND placed_at < '2026-01-01'"
+  sqlite3 backend/data/orders.db "DELETE FROM orders WHERE status IN ('finished', 'cancelled') AND placed_at < '2026-01-01'"
   ```
 
 - The restaurant screen shows only the newest 500 orders.
 
-**Mock orders for testing the Excel reports** (dev only; adds `delivered` and `cancelled` orders with ids starting `mock-`, built from your current menu):
+**Mock orders for testing the Excel reports** (dev only; adds `finished` and `cancelled` orders with ids starting `mock-`, built from your current menu):
 1. Stop the backend and make a dated backup (see **Backup** above).
 2. Run it from the project root. It prints the database path and asks you to type `yes`:
 
@@ -183,11 +183,11 @@ sqlite3 backend/data/orders.db ".backup backend/data/orders.$(date +%F-%H%M).db"
 
 ## 3a. Add a menu item from the restaurant app
 
-Staff can add a dish or drink without `sqlite3`. It needs the staff ID and password (section 4); without them the backend answers 403 and the app says "Chức năng sửa thực đơn đang tắt trên máy chủ".
+Staff can add a dish or drink without `sqlite3`. It needs the staff login (section 4d); if the backend was started without a staff ID and password (section 4) it answers 403 and the app says "Chức năng sửa thực đơn đang tắt trên máy chủ".
 
 1. **If the item has a picture,** first copy the file into `backend/data/images/` (see "To add a picture" in section 3). Name rule: lowercase letters, digits and `-`, then `.webp`, `.jpg`, `.jpeg` or `.png`; for example `xoi-ga.webp`. Skip this for an item without a picture.
 2. Open `http://restaurant.local`, press the menu-edit button in the top bar ("Chỉnh sửa thực đơn"), then the add button at the top right ("Thêm món"). The add button appears once the menu has loaded.
-3. Type the staff ID and password when asked. The app keeps them only until the page is reloaded.
+3. Be signed in (section 4d). The app sends the request with your staff session; it doesn't ask for the password again.
 4. Fill in the form ("Thêm món mới"):
    - **Tên món** (name): required, up to 100 characters;
    - **Mô tả** (description): optional, up to 500 characters;
@@ -199,10 +199,10 @@ Staff can add a dish or drink without `sqlite3`. It needs the staff ID and passw
 
 **The item's id.** The server makes it from the name: lower case, accents removed, `đ` becomes `d`, other characters become `-`, at most 48 characters. "Xôi gà" becomes `xoi-ga`. If that id is taken, it becomes `xoi-ga-2`, then `xoi-ga-3`. The id **never changes** afterwards, even if the name is edited with `sqlite3`; keep it stable (see "Keep ids stable" in `CLAUDE.md` → "Editing the menu").
 
-**If it fails** (except a wrong password, below, the form reopens with what you typed and an error at the top):
+**If it fails** (except an ended session, below, the form reopens with what you typed and an error at the top):
 - **"Đã có món trùng tên trong mục này":** an item with the same name is already in that category (capitals and accents don't matter). Use another name or category.
 - **"Thực đơn đã đầy, không thêm được món nữa":** the menu holds 300 items, the maximum. Remove an item with `sqlite3` first.
-- **Wrong staff ID or password (401):** the staff login box opens again with an error (the form is not reopened); retype them. **After 5 wrong tries within 60 seconds** every staff request is refused for 60 seconds (section 4).
+- **Session ended (401):** the session expired or was ended (for example by a backend restart): the app shows the login screen. Sign in again and add the item again; the earlier tap is not repeated.
 - **Editing disabled (403):** the backend was started without a valid `STAFF_ID` and `STAFF_PASSWORD` (section 4).
 - **Name, description or picture-name errors:** the message under the field says the limit.
 
@@ -214,11 +214,46 @@ Staff can add a dish or drink without `sqlite3`. It needs the staff ID and passw
 
 ---
 
+## 3b. Trạng thái "Đã phục vụ" và đổi trạng thái
+
+The restaurant app moves orders through these statuses: "Chờ thanh toán" (`awaiting_payment`), "Đang chuẩn bị" (`preparing`), "Đã thanh toán" (`paid`), "Đã phục vụ" (`finished`) and "Đã hủy" (`cancelled`). The old "ready" and "delivered" are gone. Full rules: `CLAUDE.md` → "Order rules".
+
+**The usual flow, per payment type:**
+- **Cash:** the order arrives "Đang chuẩn bị". When it is served, tap "Đánh dấu đã phục vụ".
+- **Chuyển khoản (the QR image, section 4e):** the order arrives "Chờ thanh toán". When the money is in your bank app, tap "Đã nhận chuyển khoản": it becomes "Đã thanh toán" (in the kitchen queue). When it is served, tap "Đánh dấu đã phục vụ".
+- **Old transfer with an amount in the QR** (suspended for new orders, section 4a): "Đã nhận chuyển khoản" makes it "Đang chuẩn bị".
+- **Old orders:** when the new backend first started, every old `delivered` order became "Đã phục vụ" and every old `ready` order became "Đang chuẩn bị" (schema step 9). An old `ready` order (now "Đang chuẩn bị") may already have been served: check it and tap "Đánh dấu đã phục vụ" once.
+
+**Changing a status needs a staff login.** Every status button sends the request as the signed-in staff session (section 4d). Signed out, the restaurant app shows the login screen first.
+
+**The buttons on a card:**
+- **"Đổi trạng thái"** lists every status the order may move to. A cancelled order has no picker.
+- **Asks first:** a move to "Đã thanh toán" or "Đã phục vụ" (also through the main button, also for a cash order, and "Đã nhận chuyển khoản" on a QR-image order) first asks "Vui lòng kiểm tra nếu đơn hàng đã được thanh toán". A move to "Đã phục vụ" also says it changes the month's report.
+- **"Hủy đơn"** (and "Đã hủy" in the picker) asks "Hủy đơn này?" and says that a cancelled order can't be changed back.
+- **Every other move is sent at once, without asking.**
+- **A cash order can be moved to "Chờ thanh toán"** (for example, a customer who will pay later). It stays a cash order: only staff, and the customer's own banner, see it as waiting; no payment page opens for the customer, and it never expires. A cash order can **not** be moved to "Đã thanh toán"; for cash, "Đang chuẩn bị" or "Đã phục vụ" already means paid.
+
+**"Đã hủy" is final.** The app can never move a cancelled order back, whoever cancelled it. If staff cancel by mistake, handle that order by hand. The one exception is a transfer order cancelled **by the payment deadline** (the old 5-minute QR): the customer can still renew it or switch it to cash within 15 minutes, and staff can switch it to cash at any time ("Chuyển sang tiền mặt").
+
+**"Đã phục vụ" changes the books.** Both Excel reports count only "Đã phục vụ" orders, and every download is computed again. Moving an order **into or out of** "Đã phục vụ" changes the report of the month in its order date, **also for a month you already downloaded**: download that month again (section 4b).
+
+**Who changed a status** is recorded since schema step 12 (see **Ai đã đổi trạng thái đơn?** in section 3): which login session and device label, not which person (there is one shared staff login). Changes made before step 12 have no record.
+
+**Upgrading to this version** (the order matters):
+1. Stop the backend (Ctrl+C).
+2. Make a dated backup (section 3). Steps 9 to 12 run on the first start and can't be undone.
+3. Start the new backend (section 1) and wait for its startup lines.
+4. **Then** reload both apps (hard refresh). A tab left open from before doesn't know "Đã phục vụ" and hides those orders; its status changes get 400 or 401 until it is reloaded and signed in.
+
+**Unverified (owner acceptance):** these steps on your machine and in your browser; agents have not clicked through them.
+
+---
+
 ## 4. Staff ID and password
 
-Staff-only routes need one shared staff ID and password, set when the backend starts. Today they are the month export (the restaurant app's download button, "Xuất đơn hàng theo tháng", `GET /api/orders/export`), changing a price or sold-out (`PATCH /api/menu/<id>`), adding a menu item (`POST /api/menu`, section 3a), and the two staff payment buttons in the restaurant app ("Đã nhận chuyển khoản" and "Chuyển sang tiền mặt").
+Staff-only routes need one shared staff ID and password, set when the backend starts. Today they are the month export (the restaurant app's download button, "Xuất đơn hàng theo tháng", `GET /api/orders/export`), changing a price or sold-out (`PATCH /api/menu/<id>`), adding a menu item (`POST /api/menu`, section 3a), changing an order's status (`PATCH /api/orders/<id>`, section 3b), and the two staff payment buttons in the restaurant app ("Đã nhận chuyển khoản" and "Chuyển sang tiền mặt"). In the restaurant app, staff sign in once with this pair and then work with a session (section 4d); only the export asks for the password every time.
 
-**What changed for you:** the old `STAFF_TOKEN` is no longer used. Start the backend with `STAFF_ID` and `STAFF_PASSWORD`, otherwise the export, menu edits and the staff payment buttons stay off (403).
+**What changed for you:** the old `STAFF_TOKEN` is no longer used. Start the backend with `STAFF_ID` and `STAFF_PASSWORD`, otherwise the staff login, status changes, the export, menu edits and the staff payment buttons stay off (403).
 
 - **Choose them once and keep them safe** (password manager).
   - The ID is 1–64 characters, e.g. `staff`.
@@ -234,19 +269,19 @@ Staff-only routes need one shared staff ID and password, set when the backend st
   - Typing `export STAFF_PASSWORD=...` on the command line *would* save it in history, so don't.
   - The values exist only in that terminal; a second terminal doesn't have them.
 - **What the answers mean:**
-  - **401:** the ID or password is missing or wrong. The server never says which half was wrong.
+  - **401:** the ID or password is missing or wrong, or the staff session has ended (section 4d). The server never says which half was wrong.
   - **403:** staff routes are off: the backend was started without valid values.
   - **429:** locked; see the next point.
 - **The one-minute lock:**
-  - After **5 wrong tries within 60 seconds**, every staff request, even a correct one, is refused for 60 seconds.
+  - After **5 wrong tries within 60 seconds** (a wrong login, or wrong password headers), every request that uses the password (the login, the export, curl with the password headers), even a correct one, is refused for 60 seconds. Staff already signed in keep working: a request with a valid session is never locked out.
   - The lock is for everyone, not per person: behind the proxy every request looks the same.
-  - It stops someone on the wifi from guessing the password. The catch is that they can lock staff out for a minute at a time.
+  - It stops someone on the wifi from guessing the password. The catch is that they can lock out the login, the export and password-header requests for a minute at a time (signed-in devices keep working).
 - **Changing them:**
   1. Stop the backend (Ctrl+C).
   2. Start it again with new values, using the `read` line above.
   3. Check them (below), then tell staff the new pair.
 
-  There's nowhere else they're stored, so there's nothing to clean up in the database. The old pair stops working at once. An open restaurant tab says "Sai mã nhân viên hoặc mật khẩu" until the new pair is typed.
+  There's nowhere else they're stored, so there's nothing to clean up in the database. The old pair stops working at once, and the restart signs every device out (section 4d): staff sign in again with the new pair.
 - **Never** write them into a file inside the project, and never commit them.
 - **They cross your wifi in plain text.** `http://restaurant.local` has no HTTPS, so anyone on the same network who captures traffic could read them, and with them download customer names. Use them only on a wifi you trust until HTTPS is set up (for hosting, see the deploy cards).
 - **Example edit** (this marks Trà đá sold out):
@@ -306,20 +341,20 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 | **400** | The pair was accepted, but the month isn't `YYYY-MM`. |
 | **000** or **502** | Nothing answered: the backend (or the proxy) isn't running. Start it (section 1). |
 
-**Test the right pair once.** Don't test wrong passwords over and over: 5 wrong tries lock every staff member out for a minute.
+**Test the right pair once.** Don't test wrong passwords over and over: 5 wrong tries lock the login and the export for everyone for a minute.
 
 **4. Does the backend that's already running have them?**
 - Look for the `staff routes:` line in that backend's terminal, or run step 3 against it: 200 means yes.
 - `ps` doesn't show environment variables. Don't look in `/proc/<pid>/environ`: it prints the password in clear text. Never paste its output anywhere.
 - If unsure, stop the backend and start it again from a terminal where steps 1–3 pass.
 
-**5. In the restaurant app:** open the download button ("Xuất đơn hàng theo tháng") and type the ID and password.
-- **"Sai mã nhân viên hoặc mật khẩu":** 401, a wrong pair. Both fields are cleared.
+**5. In the restaurant app:** sign in (section 4d), or open the download button ("Xuất đơn hàng theo tháng") and type the ID and password.
+- **"Sai mã nhân viên hoặc mật khẩu":** 401, a wrong pair. The password field is cleared.
 - **"Thử sai quá nhiều lần. Thử lại sau N giây."** (or "…Vui lòng thử lại sau."): 429, locked.
-- **"Chức năng xuất dữ liệu đang tắt trên máy chủ":** 403, the backend was started without valid values.
+- **"Chức năng xuất dữ liệu đang tắt trên máy chủ"** (export) or **"Máy chủ chưa bật đăng nhập nhân viên"** (login screen, section 4d): 403, the backend was started without valid values.
 - **"Chỉ dùng chữ không dấu, số và ký hiệu thông thường":** the typed value has characters a browser can't send.
 
-The app remembers the pair only until the page is reloaded. The browser's password manager doesn't save it, on purpose: the tablet may be shared.
+The app never stores the pair: the login keeps only a session (section 4d), and the export asks for the password every time. The browser's password manager doesn't save it, on purpose: the tablet may be shared.
 
 The variables themselves are listed in section 9.
 
@@ -327,7 +362,7 @@ The variables themselves are listed in section 9.
 
 ## 4a. Shop and bank settings
 
-Nine settings tell the backend your shop details (for the summary report) and your bank account (for bank transfer). They are read **once, when the backend starts**, so after any change you restart it. Details and rules: `CLAUDE.md` → "Shop and bank settings".
+Ten settings tell the backend your shop details (for the summary report), your payment QR picture (for "Chuyển khoản", section 4e) and your bank account (for the old QR-with-amount transfer, now suspended for new orders). They are read **once, when the backend starts**, so after any change you restart it. Details and rules: `CLAUDE.md` → "Shop and bank settings".
 
 | Variable | What it is | Rule |
 |---|---|---|
@@ -340,8 +375,9 @@ Nine settings tell the backend your shop details (for the summary report) and yo
 | `BANK_ACCOUNT` | account number | digits only, up to 19 |
 | `BANK_ACCOUNT_NAME` | account holder name shown to the customer | up to 100 characters |
 | `BANK_NAME` | bank name shown to the customer | up to 100 characters |
+| `STATIC_QR_IMAGE` | the file name of your payment QR picture in `backend/data/images/` (section 4e) | a picture name: lowercase letters, digits and `-`, starting with a letter or digit, at most 64 characters before the extension, ending `.png`, `.jpg`, `.jpeg` or `.webp` |
 
-- **What switches on:** all five `SHOP_*` = the summary report; all four `BANK_*` = bank transfer. If one value is missing or wrong, only that feature stays off and the backend still starts.
+- **What switches on:** all five `SHOP_*` = the summary report; `STATIC_QR_IMAGE` with its file in the images folder = "Chuyển khoản" in the cart (section 4e); all four `BANK_*` = the account details for orders already stored with the old QR-with-amount transfer. If one value is missing or wrong, only that feature stays off and the backend still starts.
 - **Where to put them:** nowhere in the project. Type them at the start command (below) so they stay out of your shell history and out of every file. **Never commit them.** (On a hosted server they go in the service's environment file instead: see `docs/deploy.md`.)
 - **Start with them** (stop the backend first if it runs, Ctrl+C):
 
@@ -349,17 +385,17 @@ Nine settings tell the backend your shop details (for the summary report) and yo
   cd backend
   read -r STAFF_ID && read -rs STAFF_PASSWORD && export STAFF_ID STAFF_PASSWORD
   for v in SHOP_NAME SHOP_TAX_CODE SHOP_ADDRESS SHOP_LOCATION SHOP_REPRESENTATIVE \
-           BANK_BIN BANK_ACCOUNT BANK_ACCOUNT_NAME BANK_NAME; do
+           BANK_BIN BANK_ACCOUNT BANK_ACCOUNT_NAME BANK_NAME STATIC_QR_IMAGE; do
     read -r -p "$v: " "$v" && export "$v"
   done
   dart run bin/server.dart
   ```
 
   It asks for the staff ID and password first, then each setting by name; type the value and press Enter. Accents are fine in the shop and bank texts. A value with only spaces or empty counts as not set.
-- **Check:** read the two startup lines. Good: `shop details for reports: enabled` and `bank transfer: enabled`. Otherwise `disabled (missing or invalid: ...)` lists the variable **names** to fix; values are never printed. Stop the backend, start it again and re-type.
-- **Try it:** with `bank transfer: enabled`, place a bank-transfer order in the customer app. The page should show a QR, the bank name, account number, account name, the amount and a transfer content like `DH` + 6 digits. In the restaurant app the same order shows "Chưa thanh toán" and the buttons "Đã nhận chuyển khoản" and "Chuyển sang tiền mặt".
-- **Unverified (owner acceptance):** scanning the QR with a real banking app and seeing the right account and amount. Agents can't scan. Try a small amount yourself.
-- **How payment works for staff:**
+- **Check:** read the three startup lines. Good: `shop details for reports: enabled` and `static QR transfer: enabled`. `bank transfer: disabled` is fine unless orders made with the old QR-with-amount transfer are still open (it is suspended for new orders, below). Otherwise `disabled (missing or invalid: ...)` lists the variable **names** to fix; values are never printed. Stop the backend, start it again and re-type.
+- **The old transfer (QR with the amount, 5-minute countdown) is suspended for new orders** (your decision, 2026-11-26): the cart no longer offers it and the backend refuses a new one (503 "Bank transfer is suspended"). Orders already stored that way keep working, and the notes below are for them. To switch it back on, change **both** switches and restart the backend and the customer app: `bankTransferSuspendedForNewOrders` in `backend/lib/orders_api.dart` (to `false`) and `offerAmountQrTransfer` in `lib/customer/pages/cart_page.dart` (to `true`; give that tile its own label first, both are called "Chuyển khoản"). That is a code change: ask for it as a task.
+- **Unverified (owner acceptance):** scanning the old QR with a real banking app and seeing the right account and amount. Agents can't scan.
+- **How the old transfer works for staff:**
   - Look in your bank app for the transfer content shown on the card; when the money is there, tap "Đã nhận chuyển khoản".
   - After 5 minutes without payment the order is cancelled by the server. The customer can switch to cash or get a new QR within 15 minutes of that; you can switch an expired order to cash at any time ("Chuyển sang tiền mặt").
   - A transfer that arrives late (or twice) is sorted out by hand in your bank app; the app never moves money and can't confirm a cancelled order.
@@ -376,7 +412,8 @@ In the restaurant app, press the download button in the top bar ("Xuất đơn h
 | "Chi tiết từng đơn trong tháng (Excel)" | `chi-tiet-YYYY-MM.xlsx` | nothing extra |
 | "Danh sách dòng món (CSV)" | `orders-YYYY-MM.csv` | nothing extra |
 
-- Both Excel reports count only **`delivered`** orders, and put each order on the day written in its `placedAt` (the customer's phone clock). They show no customer names. The summary lists every day of the month (0 on days without orders); the detail report skips days without orders.
+- Both Excel reports count only **`finished`** orders ("Đã phục vụ"), and put each order on the day written in its `placedAt` (the customer's phone clock). They show no customer names. The summary lists every day of the month (0 on days without orders); the detail report skips days without orders.
+- **Moving an order into or out of "Đã phục vụ" changes the report of its month**, also for a month you already downloaded: nothing is stored, so download that month again (section 3b).
 - The CSV lists every order line with all statuses and customer names. Keep it private.
 - **From a terminal** instead (put a real month; the staff ID and password must be set in that terminal, see section 4):
 
@@ -440,6 +477,125 @@ State as of 2026-11-23. "Not reviewed" means the text is a machine-translated dr
 | Deutsch | `de` | not reviewed (machine-translated) | | |
 | 한국어 | `ko` | not reviewed (machine-translated) | | |
 | 日本語 | `ja` | not reviewed (machine-translated) | | |
+
+**Strings added after 2026-11-23** (keys listed in `lib/shared/l10n/README.md`), none reviewed yet:
+
+| Group | Keys | `vi` | other 9 languages |
+|---|---|---|---|
+| Status "Đã phục vụ" and status changes (section 3b) | `statusFinished`, `orderMarkFinished`, `orderCheckPaidNote`, `orderCancel*`, `orderChangeStatus*`; removed: `statusReady`, `statusDelivered`, `orderMarkReady`, `orderMarkDelivered` | "Đã phục vụ", "Đánh dấu đã phục vụ" and "Vui lòng kiểm tra nếu đơn hàng đã được thanh toán" are your words; the other 8 are drafts awaiting your acceptance | machine drafts, unverified (`en` drafted) |
+| Staff login (section 4d) | `staffLoginButton`, `staffLoginBusy`, `staffDeviceLabel*`, `staffLoginDisabled`, `staffLoginFailed`, `staffLogout`, `staffSessionEnded`, `exportPasswordNote` | drafts awaiting your acceptance | machine drafts, unverified (`en` drafted) |
+| Payment QR picture (section 4e) | `paymentBankTransferStatic`, `statusPaid`, `paymentStatic*` | `paymentStaticMessage` is your sentence; "Chuyển khoản" copies the existing label; "Đã thanh toán", "Tải mã QR", the helper line and the transfer-note texts are drafts awaiting your acceptance | machine drafts, unverified (`en` drafted) |
+
+---
+
+## 4d. Đăng nhập nhân viên (staff login)
+
+The restaurant app opens on a login screen ("Đăng nhập nhân viên"). Staff sign in once; every staff button then works without typing the password again. Rules: `CLAUDE.md` → "Staff session".
+
+**Sign in:**
+1. Open `http://restaurant.local`.
+2. Type the staff ID and password: the same values the backend was started with (section 4).
+3. Optional: "Tên thiết bị" (device name, up to 40 characters, for example "Tablet bếp"). It is stored with the session and shows in the status-change record (section 3), so you can tell devices apart. It is not a secret and proves nothing.
+4. Press "Đăng nhập".
+
+**How long it lasts:**
+- **16 hours** from sign-in, or until someone presses "Đăng xuất" (the logout button in the top bar of the orders screen) on that device.
+- **Reloading the page keeps you signed in** (the session is kept in that browser, for the restaurant site only).
+- Other tablets and phones can be signed in at the same time, up to **20** at once. A 21st sign-in ends the oldest session.
+- "Đăng xuất" ends only that device's session; the others stay signed in.
+- **Every backend restart signs everyone out** (all sessions are deleted at each start). After a restart, a deploy, or a change of `STAFF_ID` or `STAFF_PASSWORD`, staff sign in again. Changing the password and restarting is the way to sign out every device at once (for example after losing a tablet).
+
+**What uses the session and what asks for the password:**
+- With the session, no password: price and sold-out changes, adding an item (section 3a), "Đã nhận chuyển khoản", "Chuyển sang tiền mặt", the cancel button and every status change (section 3b).
+- **The month export (CSV and both Excel reports) always asks for the ID and password again** ("Nhập lại mật khẩu để xuất file"). A wrong password there doesn't sign you out.
+
+**When the session has ended** (16 hours passed, the backend restarted, or a 21st device signed in): the next staff tap shows the login screen with "Phiên đăng nhập đã hết, vui lòng đăng nhập lại". If the page is opened after the 16 hours (by this device's clock), that screen shows at once. **The tap you just made is not repeated:** sign in, then tap again.
+
+**Other messages on the login screen:**
+- "Sai mã nhân viên hoặc mật khẩu": a wrong pair (it counts toward the one-minute lock, section 4).
+- "Thử sai quá nhiều lần…": the lock; wait up to 60 seconds.
+- "Máy chủ chưa bật đăng nhập nhân viên": the backend was started without a valid staff ID and password (section 4, 403).
+
+**From a terminal (curl):**
+- The old headers `X-Staff-Id` and `X-Staff-Password` (section 4) still work on every staff route that took them before (not on logout, which needs the session).
+- To get a session token instead, in a terminal where `STAFF_ID` and `STAFF_PASSWORD` are already set (the `read … && export STAFF_ID STAFF_PASSWORD` step of section 4, so nothing lands in your shell history). The token file goes in your home folder, **never in the project**:
+
+  ```bash
+  (
+    umask 077
+    printf '{"id":"%s","password":"%s","deviceLabel":"curl"}' "$STAFF_ID" "$STAFF_PASSWORD" \
+      | curl -s -H 'Content-Type: application/json' --data-binary @- \
+          http://customer.local/api/staff/login \
+      | sed -n 's/.*"token":"\([^"]*\)".*/X-Staff-Session: \1/p' > "$HOME/.staff-session-header"
+  )
+  [ -s "$HOME/.staff-session-header" ] && echo "signed in" || echo "login failed (wrong pair, locked, or backend down)"
+  ```
+
+  (`printf` is built into the shell, so the password doesn't show in `ps`; the body goes to curl on its standard input; the token goes straight into the header file, readable by you only. A password containing `"` or `\` breaks this simple line.) Then use the header file, for example to mark Trà đá sold out:
+
+  ```bash
+  curl -X PATCH -H @"$HOME/.staff-session-header" -H 'Content-Type: application/json' \
+    -d '{"available": false}' http://customer.local/api/menu/tra-da
+  ```
+
+  Sign out and delete the file when done:
+
+  ```bash
+  curl -s -o /dev/null -w '%{http_code}\n' -X POST -H @"$HOME/.staff-session-header" http://customer.local/api/staff/logout
+  rm "$HOME/.staff-session-header"
+  ```
+
+  `204` means ended; `401` means it had already ended. The export never accepts a session: use the password headers (section 4b).
+
+**Limits, plainly:**
+- **One shared login for everyone.** There are no per-person accounts. The status-change record (section 3) says which session and device label made a change, not which person.
+- **A lost tablet stays signed in** for up to 16 hours, unless someone presses "Đăng xuất" on it, or you change the staff password and restart the backend (which signs every device out).
+- **The login screen hides nothing from the network.** The orders list (`/api/orders`) and the live stream stay open to anyone who can reach the apps, as before; the login only gates the staff actions.
+- **Plain HTTP on your wifi:** the password and the session token can be captured by someone on the same network. Use a wifi you trust; use HTTPS when hosted.
+- **Anyone on the wifi can keep the login and the export locked** by sending wrong passwords. Signed-in devices keep working; restart the backend (it clears the lock, and also signs everyone out) or wait for it to stop.
+
+**First start of this version:** the `staff_sessions` table is schema step 11. Steps 9 to 12 run together on the first start: stop the backend, make one dated backup (section 3), then start it, then reload the apps (section 3b, "Upgrading to this version").
+
+**Unverified (owner acceptance):** signing in, staying signed in after a reload, the 16-hour expiry and signing in on two devices at once, on your machine and your tablets; agents have not clicked through them.
+
+---
+
+## 4e. Chuyển khoản bằng mã QR của dịch vụ thanh toán
+
+"Chuyển khoản" in the cart now shows **your payment service's own QR picture** (the code you print for the counter). It carries no amount: the page tells the customer the amount to type. Rules: `CLAUDE.md` → "Payment by bank transfer" (no-amount transfer).
+
+**Turn it on:**
+1. Get the QR picture from your payment service. Rename it to the picture-name rule: lowercase letters, digits and `-`, starting with a letter or digit, at most 64 characters before the extension, ending `.png`, `.jpg`, `.jpeg` or `.webp`, at most 1 MiB. Use a **neutral** name such as `qr-thanh-toan.png`: every visitor sees the name, so never put an account number, a person's name or a bank detail in it. Never put the picture in the repo.
+2. Copy it into the images folder: `cp ~/Pictures/qr-thanh-toan.png backend/data/images/` (use your file's path).
+3. Start the backend with `STATIC_QR_IMAGE` set to the file name: it is the last setting the start command of section 4a asks for (type `qr-thanh-toan.png` at its prompt). It is not a secret, but all settings are typed in one place. Stop the backend first if it runs.
+4. Check the startup line says `static QR transfer: enabled`. If it says `disabled (missing or invalid: STATIC_QR_IMAGE)`, the name breaks the rule or the file is not in `backend/data/images/`.
+5. Open `http://customer.local/api/images/qr-thanh-toan.png` (your name): the picture shows.
+6. Open the customer app and add an item to the cart: "Chuyển khoản" can now be chosen. If it is greyed out with "Chuyển khoản chưa được bật", go back to step 4.
+7. Scan the QR on the payment page, and the file "Tải mã QR" saves, with your own banking app. **Unverified by agents** (they can't scan). Whether "Tải mã QR" saves the picture on an iPhone (Safari) is unverified too.
+
+**What the customer sees:** your sentence with the amount ("Vui lòng chuyển khoản {amount} …"), the QR picture, the "Tải mã QR" button (web only), the transfer content to type ("Nội dung chuyển khoản: …") with "Sao chép nội dung", the line "Sau khi chuyển khoản, hãy báo với chủ quán để xác nhận." and a button to switch to cash. **No bank name, account number or account holder** is shown.
+
+**The transfer content** is the order's items, built by the app: `quantity name`, toppings in brackets, joined by `, `, **without accents**, at most **50 characters** (cut at a whole item and ending `...`), e.g. `2 Xoi thit (Them cha), 1 Tra da`. It is a help for matching, not a proof: the QR is the same for every order, so match a payment in your bank app by items, amount and time.
+
+**How it differs from the old transfer:** no deadline, no countdown, **it never expires**, nothing to renew; the picture is yours, not built by the app; no account text on the page.
+
+**What staff do** (signed in, section 4d; no password prompt):
+1. The order arrives "Chưa thanh toán" (chime and "Đơn mới từ … — chờ chuyển khoản"), with its items and amount.
+2. When the customer says they paid, check your bank app, then tap **"Đã nhận chuyển khoản"**. It asks "Vui lòng kiểm tra nếu đơn hàng đã được thanh toán"; on Yes the order becomes **"Đã thanh toán"** (`paid`, in the kitchen queue).
+3. When it is served, tap "Đánh dấu đã phục vụ" ("Đã phục vụ").
+- Or "Chuyển sang tiền mặt" (the customer pays cash; the order becomes "Đang chuẩn bị"), or "Hủy đơn". "Đổi trạng thái" works as on any order (section 3b), including "Đang chuẩn bị" or "Đã phục vụ" directly.
+- An unpaid QR-image order stays in the badge until you act on it. A cancelled one can never come back.
+- The app never moves money and the bank doesn't tell it anything: a wrong amount, a late or double transfer, and any refund are handled by hand in your bank app.
+
+**Try it:** with the backend started as in steps 1-4, open `http://customer.local` and `http://restaurant.local` side by side: order with "Chuyển khoản" on the first, confirm on the second (signed in). The split-screen demo (section 1) runs on `localhost:8082`, where the local proxy gives it no `/api`, so it can't reach the backend (unverified).
+
+**Change the picture:** save the new one under a **new** file name in `backend/data/images/`, type that name for `STATIC_QR_IMAGE`, restart the backend. Under the same name, browsers may show or save the old picture for up to 5 minutes.
+
+**Keep the images folder safe:** it is public (every file with a picture name in it can be fetched), so it holds only pictures, never backups or other files. Whoever can write it, or change `STATIC_QR_IMAGE`, can swap your QR so customers pay someone else.
+
+**Backups:** the images folder now holds the QR picture: back it up together with `orders.db` (section 3, the `cp -r backend/data/images …` line).
+
+**First start of this version:** steps 9 to 12 run on the first start (9: "Đã phục vụ"; 10: this payment method; 11: staff sessions; 12: the status record) and can't be undone. Stop the backend, make a dated backup, try the upgrade once on a copy of your real `orders.db` (start a backend with `ORDERS_DB=/path/to/copy.db`), then start the real one, **then** reload both apps (a tab left open from before doesn't know "Đã thanh toán" and skips those orders).
 
 ---
 
@@ -542,7 +698,8 @@ Status (2026-11-23): the first five cards are done (in `docs/tasks/done/`); only
 | `STAFF_PASSWORD` | unset (staff routes off) | The shared staff password: at least 12 printable ASCII characters (section 4). Both must be set for staff routes to work. |
 | `STAFF_TOKEN` | — | No longer used; ignored. If it's set, the backend prints a note at start. |
 | `SHOP_NAME`, `SHOP_TAX_CODE`, `SHOP_ADDRESS`, `SHOP_LOCATION`, `SHOP_REPRESENTATIVE` | unset (summary report off) | The shop details on the summary report; all five needed (section 4a). |
-| `BANK_BIN`, `BANK_ACCOUNT`, `BANK_ACCOUNT_NAME`, `BANK_NAME` | unset (bank transfer off) | The bank account for bank transfer; all four needed (section 4a). |
+| `BANK_BIN`, `BANK_ACCOUNT`, `BANK_ACCOUNT_NAME`, `BANK_NAME` | unset (old bank transfer off) | The bank account for the old QR-with-amount transfer (suspended for new orders); all four needed (section 4a). |
+| `STATIC_QR_IMAGE` | unset ("Chuyển khoản" off, cash only) | The file name of your payment QR picture in the images folder (section 4e). |
 | `BIND_ADDRESS` | `127.0.0.1` | Where the backend listens. Keep the default unless you're behind a firewall. |
 
 **Files and folders:**
@@ -551,7 +708,7 @@ Status (2026-11-23): the first five cards are done (in `docs/tasks/done/`); only
 |---|---|
 | `backend/data/orders.db` | Orders and the menu (git-ignored). |
 | `backend/data/orders.YYYY-MM-DD-HHMM.db` | Your dated backups. |
-| `backend/data/images/` | Menu pictures (git-ignored). |
+| `backend/data/images/` | Menu pictures and the payment QR picture (git-ignored, public: pictures only). |
 | `dev/Caddyfile` → `/etc/caddy/Caddyfile` | Proxy config: edit the first, copy it to the second, reload. |
 | `dev/nginx.conf` | The nginx alternative. |
 | `dev/mdns-publish.sh`, `dev/food-orders-mdns@.service` | The phone names (mDNS). |
@@ -577,6 +734,9 @@ Status (2026-11-23): the first five cards are done (in `docs/tasks/done/`); only
 - **Phones:** anything on the iPhone.
 - **Order store:** the "storage full" clean-up on real data.
 - **Bank transfer QR:** scanning it with a real banking app (right account and amount), and the 5-minute expiry and renew flow on real phones (section 4a).
+- **Payment QR picture:** scanning it, and the file "Tải mã QR" saves, with your own banking app; whether that download works on an iPhone (section 4e).
+- **Staff login:** signing in, the 16-hour session and several devices at once on your tablets (section 4d).
+- **Statuses:** the status picker, the confirmations and re-downloading a report after a status change (section 3b).
 - **Excel reports:** how Excel shows them compared with your sample files (section 4b).
 - **Languages:** the wording of 9 of the 10 languages (section 4c), that the globe picker works on real phones, and that Lao, Chinese, Japanese, Korean and Russian text draws without missing characters in a browser.
 - **Generated language files on CI:** `app_localizations*.dart` were generated with Flutter 3.50.1 locally; CI pins 3.47.7. Whether the checks give the same result there is unverified until CI runs.

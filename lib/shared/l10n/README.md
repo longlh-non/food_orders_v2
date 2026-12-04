@@ -55,7 +55,8 @@ confirm button) were added to all 10 files. The category names reuse the
 `orderCheckPaidNote`, `orderCancel`, `orderCancelConfirm`,
 `orderCancelPaidNote`, `orderCancelFinalNote`, `orderChangeStatus`,
 `orderChangeStatusFinishedNote`, `orderChangeStatusNotAllowed`,
-`orderChangeStatusCancelled`. No screen uses them yet.
+`orderChangeStatusCancelled`. The restaurant orders page uses them
+(status-finished-restaurant).
 
 - `vi`: `statusFinished` ("Đã phục vụ"), `orderMarkFinished` ("Đánh dấu đã phục vụ")
   and `orderCheckPaidNote` ("Vui lòng kiểm tra nếu đơn hàng đã được thanh toán")
@@ -70,7 +71,8 @@ confirm button) were added to all 10 files. The category names reuse the
 9 keys were added to all 10 files: `staffLoginButton`, `staffLoginBusy`,
 `staffDeviceLabelLabel`, `staffDeviceLabelHint`, `staffLoginDisabled`,
 `staffLoginFailed`, `staffLogout`, `staffSessionEnded`, `exportPasswordNote`.
-No screen uses them yet (the restaurant login screen is a later card). The
+The restaurant login screen, the logout button and the export dialog use them
+(staff-login-restaurant). The
 screen's title and the login form's ID/password fields reuse the existing
 `staffLoginTitle`, `staffIdLabel` and `staffPasswordLabel` keys; wrong
 credentials and the 429 lockout reuse `staffWrongCredentials`,
@@ -89,7 +91,9 @@ credentials and the 429 lockout reuse `staffWrongCredentials`,
 `paymentStaticDownload`, `paymentStaticDownloadFailed`,
 `paymentStaticAwaitingStaff`, `paymentStaticQrSemantics`,
 `paymentStaticReference` (`{items}`), `paymentStaticReferenceCopy`,
-`paymentStaticReferenceCopied`. No screen uses them yet.
+`paymentStaticReferenceCopied`. The cart, the no-amount payment page
+(`static_qr_payment_page.dart`) and the restaurant orders page use them
+(qr-static-customer-*, qr-static-restaurant-orders).
 
 Reused instead of new keys (same meaning): `customerQrLoadFailed` and
 `commonRetry` (the QR image is missing or failed to load),
@@ -112,3 +116,13 @@ bank, account or account-holder labels for this option.
 were deleted from all 10 files: the two statuses no longer exist (schema step
 9 turned them into `preparing` and `finished`; the app skips them if a stale
 server still sends one).
+
+## Where to record a review
+
+The per-language sign-off table is the "Language review log" in
+`docs/runbook-local.md` (section 4c). As of 2026-12-03 none of the keys in the
+sections "Status "served" and staff status keys", "Staff login screen, logout
+and the export password note" and "No-amount QR transfer" has been reviewed in
+any language: the `vi` agent drafts await owner acceptance (except the owner's
+own sentences named in those sections), `en` is agent-drafted, and the other 8
+are machine drafts; all **unverified**.
