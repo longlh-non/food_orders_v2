@@ -683,10 +683,13 @@ class _OrderCard extends StatelessWidget {
             // width and a large text scale, the button no longer fits next
             // to the total — it drops to its own line instead of
             // overflowing.
+            // The gaps keep the button clear of the total, side by side
+            // (spacing) or on its own line (runSpacing).
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
-              runSpacing: 8,
+              spacing: 24,
+              runSpacing: 12,
               children: [
                 Text(
                   l10n.orderTotal(formatVnd(order.total)),
