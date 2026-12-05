@@ -19,13 +19,23 @@ void useServer(http.Response Function(http.Request) handler) => OrderRepository
     .instance
     .setApiForTest(OrderApiClient(client: MockClient((r) async => handler(r))));
 
+/// The staff header of the running feed in these tests.
+const staff = {'X-Staff-Session': 'test-session'};
+
 void main() {
   final repo = OrderRepository.instance;
-  setUp(() => repo.setOrdersForTest(const []));
+  // refresh reads `GET /orders` with the running feed's headers, so these
+  // tests mark a feed as running (no stream).
+  setUp(() {
+    repo
+      ..setOrdersForTest(const [])
+      ..setFeedForTest(staff);
+  });
   tearDown(() {
     repo
       ..setApiForTest(OrderApiClient())
-      ..setOrdersForTest(const []);
+      ..setOrdersForTest(const [])
+      ..setFeedForTest(null);
   });
 
   test('refresh merges the server list: replaces and adds', () async {

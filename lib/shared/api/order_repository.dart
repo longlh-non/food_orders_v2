@@ -15,6 +15,9 @@ import 'order_api_client.dart';
 ///   `addListener` rebuilds when the list mutates.
 /// - Backed by HTTP for CRUD and a long-lived SSE stream for live updates.
 ///   The in-memory `_orders` list is a cache of the backend's state.
+/// - It never starts itself: the full order list and stream are staff
+///   session only, so the restaurant calls [start] with its session headers
+///   and [stop] when signed out.
 ///
 /// Swap target: if the backend ever moves (Firebase, Supabase, websocket),
 /// only [OrderApiClient] needs to change — UI code is untouched.
@@ -25,7 +28,22 @@ class OrderRepository extends ChangeNotifier {
   OrderApiClient _api = OrderApiClient();
   final List<Order> _orders = [];
   StreamSubscription<Order>? _subscription;
-  bool _initialized = false;
+
+  /// The staff headers of the running feed, or null when no feed runs.
+  Map<String, String>? _staffHeaders;
+
+  /// Called on the first 401 of the running feed.
+  void Function()? _onUnauthorized;
+
+  /// Bumped by every [start] and [stop], so a fetch that answers after the
+  /// feed changed is ignored.
+  int _generation = 0;
+
+  /// Customer keys of the orders placed through [placeOrder] in this
+  /// process, by order id. Memory only (gone on reload), never logged. A
+  /// stopgap so [switchToCash] and [renewPayment] keep working until the
+  /// customer app moves to its own store (`order-privacy-customer-pages`).
+  final Map<String, String> _customerKeys = {};
 
   List<Order> get orders => List.unmodifiable(_orders);
 
@@ -39,36 +57,126 @@ class OrderRepository extends ChangeNotifier {
       )
       .toList();
 
-  /// Hydrates the cache and subscribes to the live stream. Idempotent.
+  /// Whether a staff feed is running (started and not stopped or ended by
+  /// a 401).
+  bool get running => _staffHeaders != null;
+
+  /// Starts the staff feed: fetches `GET /orders` with [staffHeaders] (the
+  /// `X-Staff-Session` header), then follows the live stream with the same
+  /// headers. The headers are kept only to make these calls and [refresh];
+  /// they are never logged.
   ///
-  /// Called fire-and-forget from each entry point's `main()`. If the backend
-  /// isn't up yet the fetch fails silently; the SSE stream will reconnect
-  /// and start populating when the backend comes online.
-  Future<void> init() async {
-    if (_initialized) return;
-    _initialized = true;
+  /// Idempotent for the same headers. With other headers the old stream
+  /// subscription is cancelled first, then the feed restarts.
+  ///
+  /// A 401 (from the fetch, the stream or [refresh]) calls
+  /// [onUnauthorized] once and ends the feed; the cache is kept until
+  /// [stop]. A 403 ends the live stream (staff routes are off). Other
+  /// failures are quiet: a failed fetch still opens the stream, which
+  /// reconnects by itself.
+  Future<void> start({
+    required Map<String, String> staffHeaders,
+    required void Function() onUnauthorized,
+  }) async {
+    final current = _staffHeaders;
+    if (current != null && mapEquals(current, staffHeaders)) return;
+    final generation = ++_generation;
+    // Every request below uses this stored copy, never the caller's map, so
+    // a later change to that map can't make the feed send other headers.
+    final headers = Map<String, String>.unmodifiable(staffHeaders);
+    _staffHeaders = headers;
+    _onUnauthorized = onUnauthorized;
+    await _cancelSubscription();
+    if (generation != _generation) return;
     try {
-      final initial = await _api.fetchOrders();
+      final initial = await _api.fetchOrders(staffHeaders: headers);
+      if (generation != _generation) return;
       _orders
         ..clear()
         ..addAll(initial);
       notifyListeners();
+    } on OrderRequestException catch (e) {
+      if (generation != _generation) return;
+      if (e.statusCode == 401) {
+        _unauthorized();
+        return;
+      }
     } catch (_) {
-      // backend not reachable; SSE loop will retry.
+      // Backend not reachable or a bad reply; the stream will retry.
+      if (generation != _generation) return;
     }
-    _subscription = _api.streamUpdates().listen(_merge);
+    _subscription = _api
+        .streamUpdates(staffHeaders: headers)
+        .listen(
+          _merge,
+          onError: (Object error) {
+            if (generation != _generation) return;
+            if (error is StreamRefusedException && error.statusCode == 401) {
+              _unauthorized();
+            }
+          },
+        );
+  }
+
+  /// Stops the feed: cancels the live stream and clears the cache, with one
+  /// notification. Safe to call when nothing runs.
+  Future<void> stop() async {
+    _generation++;
+    _staffHeaders = null;
+    _onUnauthorized = null;
+    final cancelling = _cancelSubscription();
+    _orders.clear();
+    notifyListeners();
+    await cancelling;
+  }
+
+  /// Ends the running feed after a 401 and tells the caller, once.
+  void _unauthorized() {
+    final callback = _onUnauthorized;
+    _generation++;
+    _staffHeaders = null;
+    _onUnauthorized = null;
+    unawaited(_cancelSubscription());
+    callback?.call();
+  }
+
+  Future<void> _cancelSubscription() async {
+    final subscription = _subscription;
+    _subscription = null;
+    await subscription?.cancel();
   }
 
   /// Re-reads the order list once and merges every order into the cache
   /// (one notification). For a screen that suspects its copy is stale, e.g.
-  /// the live stream is down. Errors are swallowed: the cache stays as it was.
+  /// the live stream is down.
+  ///
+  /// With a running feed it reads `GET /orders` with the feed's headers; a
+  /// 401 then calls the feed's `onUnauthorized`. With no feed it reads the
+  /// customer's own orders (`GET /my-orders`) with the keys kept by
+  /// [placeOrder] (the newest 20, the server's limit), the stopgap until
+  /// `order-privacy-customer-pages`; with no keys either it does nothing.
+  /// Other errors are swallowed: the cache stays as it was.
   Future<void> refresh() async {
+    final headers = _staffHeaders;
+    final keys = _customerKeys.values.toList();
+    if (headers == null && keys.isEmpty) return;
+    final generation = _generation;
     final List<Order> fresh;
     try {
-      fresh = await _api.fetchOrders();
+      fresh = headers != null
+          ? await _api.fetchOrders(staffHeaders: headers)
+          : await _api.fetchMyOrders(
+              keys.sublist(keys.length > 20 ? keys.length - 20 : 0),
+            );
+    } on OrderRequestException catch (e) {
+      if (headers != null && e.statusCode == 401 && generation == _generation) {
+        _unauthorized();
+      }
+      return;
     } catch (_) {
       return;
     }
+    if (generation != _generation) return;
     if (fresh.isEmpty) return;
     // Oldest first, so unseen orders end up newest-first like the server's.
     for (final order in fresh.reversed) {
@@ -89,8 +197,9 @@ class OrderRepository extends ChangeNotifier {
   /// Throws [OrderRequestException] when the backend didn't accept the
   /// order; the cache is then left unchanged. Callers must await this.
   Future<void> placeOrder(Order order) async {
-    final result = await _api.placeOrder(order);
-    _merge(result);
+    final placed = await _api.placeOrder(order);
+    _customerKeys[placed.order.id] = placed.key;
+    _merge(placed.order);
   }
 
   /// Changes an order's status on the backend, then merges the result.
@@ -110,15 +219,25 @@ class OrderRepository extends ChangeNotifier {
     _merge(result);
   }
 
-  /// Customer: switches an order to cash, then merges the server's copy.
-  /// Throws [OrderRequestException] on failure, leaving the cache unchanged.
+  /// Customer: switches an order to cash with the key [placeOrder] kept for
+  /// it, then merges the server's copy. Throws [OrderRequestException] on
+  /// failure, leaving the cache unchanged; with no kept key for [id] it
+  /// throws a 404, like the server does for a missing key.
   Future<void> switchToCash(String id) async =>
-      _merge(await _api.switchToCash(id));
+      _merge(await _api.switchToCash(id, key: _keyFor(id)));
 
   /// Customer: renews an expired transfer order, then merges the result.
-  /// Same failure behaviour as [switchToCash].
+  /// Same key and failure behaviour as [switchToCash].
   Future<void> renewPayment(String id) async =>
-      _merge(await _api.renewPayment(id));
+      _merge(await _api.renewPayment(id, key: _keyFor(id)));
+
+  /// The kept customer key for [id], or a 404 [OrderRequestException].
+  String _keyFor(String id) =>
+      _customerKeys[id] ??
+      (throw const OrderRequestException(
+        'No customer key for this order',
+        statusCode: 404,
+      ));
 
   /// Staff: switches an order to cash, then merges the result. The headers
   /// are passed straight to the client and not kept.
@@ -139,6 +258,28 @@ class OrderRepository extends ChangeNotifier {
   /// Not for app code.
   @visibleForTesting
   void setApiForTest(OrderApiClient api) => _api = api;
+
+  /// Tests only: marks a staff feed as running with [staffHeaders] (or none,
+  /// with null) without any network call or stream, so [refresh] reads
+  /// `GET /orders` like in the signed-in restaurant app. Not for app code.
+  @visibleForTesting
+  void setFeedForTest(
+    Map<String, String>? staffHeaders, {
+    void Function()? onUnauthorized,
+  }) {
+    _generation++;
+    _staffHeaders = staffHeaders;
+    _onUnauthorized = onUnauthorized;
+  }
+
+  /// Tests only: keeps [key] for order [id], as [placeOrder] would. Not for
+  /// app code.
+  @visibleForTesting
+  void setCustomerKeyForTest(String id, String key) => _customerKeys[id] = key;
+
+  /// Tests only: forgets every kept customer key. Not for app code.
+  @visibleForTesting
+  void clearCustomerKeysForTest() => _customerKeys.clear();
 
   /// Tests only: replaces the cached orders without any network call, so
   /// widgets that read [orders] can be tested. Not for app code.

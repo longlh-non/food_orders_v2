@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 
@@ -13,17 +15,32 @@ import 'widgets/staff_login_gate.dart';
 /// Run with: `flutter run -t lib/restaurant/main.dart -d chrome --web-port=8081`
 /// or press F5 in VS Code and pick "Restaurant app (Chrome)".
 ///
-/// Mirrors `customer/main.dart`: fire-and-forget `init()` while the UI
-/// comes up, then runApp. The restaurant view reads the same singleton
-/// [OrderRepository] but only the OrdersPage uses the data.
+/// Fire-and-forget setup while the UI comes up, then runApp. The order feed
+/// is staff session only, so it starts only with a restored session (see
+/// [_startOrderFeed]); only the OrdersPage uses the data.
 void main() {
   // Restore the saved language first, so the first frame is already in it.
   LocaleController.instance.init();
   // Restore a saved staff session (if not expired), so the first frame is
   // already the right screen: the orders, or the login screen.
   StaffSessionController.instance.init();
-  OrderRepository.instance.init();
+  _startOrderFeed();
   runApp(const RestaurantApp());
+}
+
+/// Starts the staff order feed when a session was restored at startup.
+/// Temporary: a sign-in after startup doesn't start it, and a sign-out
+/// doesn't stop it, until `order-privacy-restaurant-feed` wires that.
+void _startOrderFeed() {
+  final controller = StaffSessionController.instance;
+  final session = controller.session;
+  if (session == null) return;
+  unawaited(
+    OrderRepository.instance.start(
+      staffHeaders: session.headers,
+      onUnauthorized: () => controller.endLocally(token: session.token),
+    ),
+  );
 }
 
 /// Root widget of the restaurant app: a [MaterialApp] with the restaurant

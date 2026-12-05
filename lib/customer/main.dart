@@ -1,7 +1,6 @@
 // ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 
-import '../shared/api/order_repository.dart';
 import '../shared/l10n.dart';
 import '../shared/theme.dart';
 import 'pages/menu_page.dart';
@@ -12,14 +11,14 @@ import 'state/menu_state.dart';
 /// Run with: `flutter run -t lib/customer/main.dart -d chrome --web-port=8080`
 /// or press F5 in VS Code and pick "Customer app (Chrome)".
 ///
-/// The call to `init()` is fire-and-forget: `runApp` must happen immediately
-/// so the UI shows while the first HTTP fetch and SSE subscription are set
-/// up in the background.
+/// `runApp` happens immediately so the UI shows while the menu loads in the
+/// background. The customer app no longer starts the full order feed (it is
+/// staff only); until `order-privacy-customer-pages` it sees only the orders
+/// it placed in this tab.
 void main() {
   // Restore the saved language first, so the first frame is already in it.
   LocaleController.instance.init();
-  OrderRepository.instance.init();
-  // Fire-and-forget like init(): the menu page shows a spinner until it
+  // Fire-and-forget: the menu page shows a spinner until it
   // arrives, or an error with Retry if the backend is down.
   MenuState.instance.load();
   runApp(const CustomerApp());

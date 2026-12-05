@@ -41,3 +41,12 @@ Backend, customer code, changes to the login screen, the export (keeps the passw
 | Gates | `make analyze`, `make format-check`, `make boundaries` exit 0 |
 | No token leak; no subscription leak; no request without a session | `security-reviewer`, `code-reviewer` (reviews) |
 | A real tablet: login shows orders live, the chime rings for new orders only, logout empties the screen, a 16 h expiry returns to the login | owner acceptance, "unverified" until done |
+
+## Follow-ups from the `order-privacy-shared-client` review (2026-12-05)
+
+Do these in this card:
+
+- **Sign-out:** any sign-out, explicit or 401, must call `OrderRepository.instance.stop()`. That closes the stream and clears the cached list, so a signed-out tablet keeps no customer names in memory (security P2-1). Add a test for both cases.
+- **A stream 403:** it currently leaves `running` true, so `start` with the same headers can't restart the feed (code P2-1). End the feed on a 403 without calling `onUnauthorized`, and test that a second `start` reconnects.
+- **Generation races (code P2-2):** add tests for `stop()` and for `start(other headers)` while the first `GET /orders` is still pending, and for a late 401 from an old generation.
+- **Shared start code (code P2-5):** remove the duplicated temporary `_startOrderFeed` in `lib/restaurant/main.dart` and `lib/dev/demo.dart`. `lib/dev` may reuse the restaurant's code.

@@ -61,6 +61,9 @@ http.Response json(Object? body, [int status = 200]) => http.Response.bytes(
   headers: {'content-type': 'application/json; charset=utf-8'},
 );
 
+/// A well-formed customer key (43 base64url characters).
+const testOrderKey = 'k0123456789abcdefghijklmnopqrstuvwxyzABCD_-';
+
 void main() {
   late List<String> imageUrls;
   late List<(String, String)> saves;
@@ -95,12 +98,15 @@ void main() {
           }),
         ),
       )
-      ..setOrdersForTest([order()]);
+      ..setOrdersForTest([order()])
+      // As if this tab had placed o1: its customer key is kept.
+      ..setCustomerKeyForTest('o1', testOrderKey);
   });
   tearDown(() {
     OrderRepository.instance
       ..setApiForTest(OrderApiClient())
-      ..setOrdersForTest(const []);
+      ..setOrdersForTest(const [])
+      ..clearCustomerKeysForTest();
   });
 
   /// Puts the test PNG into the image cache, so the page shows it at once.

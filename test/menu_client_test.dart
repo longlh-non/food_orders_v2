@@ -192,7 +192,7 @@ void main() {
         }),
       );
 
-      final orders = await api.fetchOrders();
+      final orders = await api.fetchOrders(staffHeaders: staff);
       final updated = await api.updateStatus(
         '1',
         OrderStatus.finished,

@@ -27,9 +27,15 @@ const xoiThit = MenuItem(
   price: 25000,
 );
 
-/// Echoes the posted order back, like the real backend's 200.
+/// Echoes the posted order back with a customer key, like the real
+/// backend's 200.
 http.Response echo(http.Request request) => http.Response.bytes(
-  utf8.encode(request.body),
+  utf8.encode(
+    jsonEncode({
+      ...jsonDecode(request.body) as Map<String, dynamic>,
+      'customerKey': 'k0123456789abcdefghijklmnopqrstuvwxyzABCD_-',
+    }),
+  ),
   200,
   headers: {'content-type': 'application/json; charset=utf-8'},
 );
@@ -67,7 +73,8 @@ void main() {
     MyOrders.instance.clearForTest();
     OrderRepository.instance
       ..setApiForTest(OrderApiClient())
-      ..setOrdersForTest(const []);
+      ..setOrdersForTest(const [])
+      ..clearCustomerKeysForTest();
   }
 
   setUp(reset);
@@ -250,7 +257,8 @@ void main() {
           ..['paymentDueAt'] = DateTime.now()
               .toUtc()
               .add(const Duration(minutes: 5))
-              .toIso8601String();
+              .toIso8601String()
+          ..['customerKey'] = 'k0123456789abcdefghijklmnopqrstuvwxyzABCD_-';
         return http.Response.bytes(
           utf8.encode(jsonEncode(stored)),
           200,

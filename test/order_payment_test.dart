@@ -38,6 +38,9 @@ http.Response reply(Object body, [int status = 200]) => http.Response.bytes(
   headers: {'content-type': 'application/json; charset=utf-8'},
 );
 
+/// A well-formed customer key (43 base64url characters).
+const orderKey = 'k0123456789abcdefghijklmnopqrstuvwxyzABCD_-';
+
 Future<void> expectFailure(Future<Object?> call, int? statusCode) =>
     expectLater(
       call,
@@ -206,7 +209,10 @@ void main() {
 
     test('placeOrder sends paymentMethod and never paymentDueAt', () async {
       final sent = <http.Request>[];
-      final api = answering((_) => reply(baseJson()), sent);
+      final api = answering(
+        (_) => reply({...baseJson(), 'customerKey': orderKey}),
+        sent,
+      );
       await api.placeOrder(
         build(method: PaymentMethod.bank_transfer, due: due),
       );
@@ -223,8 +229,8 @@ void main() {
           (_) => reply({...baseJson(), 'paymentMethod': 'cash'}),
           sent,
         );
-        final a = await api.switchToCash('abc');
-        final b = await api.renewPayment('abc');
+        final a = await api.switchToCash('abc', key: orderKey);
+        final b = await api.renewPayment('abc', key: orderKey);
         expect(sent.map((r) => '${r.method} ${r.url.path}'), [
           'POST /api/orders/abc/switch-to-cash',
           'POST /api/orders/abc/renew-payment',
@@ -237,15 +243,18 @@ void main() {
 
     test('409 and 503 become OrderRequestException with the status', () async {
       await expectFailure(
-        answering((_) => http.Response('nope', 409)).switchToCash('abc'),
+        answering((_) => http.Response('nope', 409))
+            .switchToCash('abc', key: orderKey),
         409,
       );
       await expectFailure(
-        answering((_) => http.Response('nope', 409)).renewPayment('abc'),
+        answering((_) => http.Response('nope', 409))
+            .renewPayment('abc', key: orderKey),
         409,
       );
       await expectFailure(
-        answering((_) => http.Response('nope', 503)).renewPayment('abc'),
+        answering((_) => http.Response('nope', 503))
+            .renewPayment('abc', key: orderKey),
         503,
       );
     });
@@ -254,7 +263,7 @@ void main() {
       final api = OrderApiClient(
         client: MockClient((_) async => throw http.ClientException('down')),
       );
-      await expectFailure(api.switchToCash('abc'), null);
+      await expectFailure(api.switchToCash('abc', key: orderKey), null);
     });
 
     test('staff calls send exactly the given headers to their paths', () async {
@@ -275,7 +284,10 @@ void main() {
 
     test('customer calls send no staff headers', () async {
       final sent = <http.Request>[];
-      await answering((_) => reply(baseJson()), sent).switchToCash('abc');
+      await answering(
+        (_) => reply(baseJson()),
+        sent,
+      ).switchToCash('abc', key: orderKey);
       expect(
         sent.single.headers.keys.map((k) => k.toLowerCase()),
         isNot(contains('x-staff-id')),
@@ -286,8 +298,8 @@ void main() {
       final sent = <http.Request>[];
       final api = answering((_) => reply(baseJson()), sent);
       const id = '../menu?x=1%zz';
-      await api.switchToCash(id);
-      await api.renewPayment(id);
+      await api.switchToCash(id, key: orderKey);
+      await api.renewPayment(id, key: orderKey);
       await api.staffSwitchToCash(id, staffHeaders: staff);
       await api.confirmPayment(id, staffHeaders: staff);
       for (final r in sent) {
@@ -301,7 +313,7 @@ void main() {
     test('a reply with an unknown status is the invalid-order error', () async {
       final api = answering((_) => reply(baseJson(status: 'accepted')));
       await expectLater(
-        api.switchToCash('abc'),
+        api.switchToCash('abc', key: orderKey),
         throwsA(
           isA<OrderRequestException>().having(
             (e) => e.message,
@@ -343,8 +355,15 @@ void main() {
       repo.setOrdersForTest(const []);
     }
 
-    setUp(reset);
-    tearDown(reset);
+    setUp(() {
+      reset();
+      // As if this tab had placed order abc.
+      repo.setCustomerKeyForTest('abc', orderKey);
+    });
+    tearDown(() {
+      reset();
+      repo.clearCustomerKeysForTest();
+    });
 
     const staff = {'X-Staff-Id': 'a', 'X-Staff-Password': 'b'};
     final expired = build(

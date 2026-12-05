@@ -56,3 +56,7 @@ Switching the pages over (`order-privacy-customer-pages`), cart error messages (
 | Keys only in `localStorage` and the request headers; no leak in logs or UI | `security-reviewer` (review) |
 | No leaked stream subscription or poll timer | `code-reviewer` (review) |
 | A reload on a real phone keeps "Đơn của bạn" | owner acceptance (after the pages card), "unverified" until done |
+
+## Follow-ups from the `order-privacy-shared-client` review (2026-12-05)
+
+- **Re-check stored keys:** every key read from `localStorage` must be re-checked with `^[A-Za-z0-9_-]{43}$` before it is sent. Drop any that fail. A script on the origin can write `localStorage`, and one corrupt entry would otherwise cause a permanent 400 and polling.

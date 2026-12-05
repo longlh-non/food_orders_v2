@@ -17,6 +17,9 @@ Map<String, Object?> orderJson(String id, {Object? quantity = 1}) => {
   'placedAt': '2026-11-12T12:00:00.000',
 };
 
+/// A fake staff session header; these tests only parse.
+const staff = {'X-Staff-Session': 'test-session'};
+
 void main() {
   group('fetchOrders tolerates one malformed order', () {
     test('skips the bad order and keeps the good ones', () async {
@@ -37,7 +40,7 @@ void main() {
         ),
       );
 
-      final orders = await api.fetchOrders();
+      final orders = await api.fetchOrders(staffHeaders: staff);
 
       expect(orders.map((o) => o.id), ['1', '3']);
     });
@@ -60,9 +63,10 @@ void main() {
         }),
       );
 
-      final first = await api.streamUpdates().first.timeout(
-        const Duration(seconds: 5),
-      );
+      final first = await api
+          .streamUpdates(staffHeaders: staff)
+          .first
+          .timeout(const Duration(seconds: 5));
 
       expect(first.id, 'good');
     });
@@ -90,7 +94,7 @@ void main() {
           ),
         ),
       );
-      final orders = await api.fetchOrders();
+      final orders = await api.fetchOrders(staffHeaders: staff);
       expect(orders.map((o) => o.id), ['2', '4']);
     });
 
@@ -109,9 +113,10 @@ void main() {
           );
         }),
       );
-      final first = await api.streamUpdates().first.timeout(
-        const Duration(seconds: 5),
-      );
+      final first = await api
+          .streamUpdates(staffHeaders: staff)
+          .first
+          .timeout(const Duration(seconds: 5));
       expect(first.id, 'c');
       expect(first.status, OrderStatus.finished);
     });

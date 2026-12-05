@@ -29,6 +29,15 @@ http.Response json(Object body, [int status = 200]) => http.Response.bytes(
   headers: {'content-type': 'application/json; charset=utf-8'},
 );
 
+/// A well-formed customer key (43 base64url characters).
+const orderKey = 'k0123456789abcdefghijklmnopqrstuvwxyzABCD_-';
+
+/// The `POST /orders` reply: the stored order plus its customer key.
+Map<String, Object?> placedJson() => {
+  ...order.toJson(),
+  'customerKey': orderKey,
+};
+
 OrderApiClient clientAnswering(Future<http.Response> Function() respond) =>
     OrderApiClient(client: MockClient((_) => respond()));
 
@@ -51,10 +60,11 @@ const staff = {'X-Staff-Id': 'boss-id', 'X-Staff-Password': 'hunter2-secret'};
 void main() {
   group('placeOrder', () {
     test('200 with a valid order returns it', () async {
-      final api = clientAnswering(() async => json(order.toJson()));
+      final api = clientAnswering(() async => json(placedJson()));
       final placed = await api.placeOrder(order);
-      expect(placed.id, order.id);
-      expect(placed.items.single.toppings.single.name, 'Thêm chả');
+      expect(placed.order.id, order.id);
+      expect(placed.order.items.single.toppings.single.name, 'Thêm chả');
+      expect(placed.key, orderKey);
     });
 
     test('sends POST /api/orders with the order as JSON', () async {
@@ -62,7 +72,7 @@ void main() {
       final api = OrderApiClient(
         client: MockClient((request) async {
           sent = request;
-          return json(order.toJson());
+          return json(placedJson());
         }),
       );
       await api.placeOrder(order);
@@ -105,7 +115,7 @@ void main() {
       '200 with a status this app does not know throws, status 200',
       () async {
         final api = clientAnswering(
-          () async => json({...order.toJson(), 'status': 'bogus'}),
+          () async => json({...placedJson(), 'status': 'bogus'}),
         );
         await expectFailure(api.placeOrder(order), 200);
       },
@@ -211,7 +221,7 @@ void main() {
     });
 
     test('a successful placeOrder merges the server copy', () async {
-      repo.setApiForTest(clientAnswering(() async => json(order.toJson())));
+      repo.setApiForTest(clientAnswering(() async => json(placedJson())));
       var notified = 0;
       void listener() => notified++;
       repo.addListener(listener);

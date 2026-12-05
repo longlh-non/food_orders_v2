@@ -1,5 +1,6 @@
 import 'package:food_orders/restaurant/api/staff_session_client.dart';
 import 'package:food_orders/restaurant/state/staff_session_controller.dart';
+import 'package:food_orders/shared/api/order_repository.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -26,7 +27,10 @@ class FakeStaffStorage {
 /// Replaces [StaffSessionController.instance] with one that uses [storage]
 /// and answers `/api/staff/*` with [respond] (default: logout 204). Signed
 /// in with [fakeStaffSession] unless [signedIn] is false. Pair with
-/// [resetStaffSession] in `tearDown`.
+/// [resetStaffSession] in `tearDown`. Signed in, the order repository is
+/// also marked as running the staff feed with [fakeStaffHeaders] (no
+/// network), as the signed-in app would be, so its `refresh` reads
+/// `GET /orders`.
 StaffSessionController useFakeStaffSession({
   bool signedIn = true,
   FakeStaffStorage? storage,
@@ -48,8 +52,13 @@ StaffSessionController useFakeStaffSession({
   );
   if (signedIn) controller.signIn(fakeStaffSession());
   StaffSessionController.setInstanceForTest(controller);
+  OrderRepository.instance.setFeedForTest(signedIn ? fakeStaffHeaders : null);
   return controller;
 }
 
-/// Puts back a fresh default controller (signed out, stub storage).
-void resetStaffSession() => StaffSessionController.setInstanceForTest(null);
+/// Puts back a fresh default controller (signed out, stub storage) and
+/// marks the repository's feed as stopped.
+void resetStaffSession() {
+  StaffSessionController.setInstanceForTest(null);
+  OrderRepository.instance.setFeedForTest(null);
+}

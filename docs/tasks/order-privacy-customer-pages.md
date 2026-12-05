@@ -42,3 +42,9 @@ New cart error texts, restaurant code, backend, moving `OrderRepository` out of 
 | Gates | `make analyze`, `make format-check`, `make boundaries` exit 0 |
 | The customer app never calls `GET /orders` or `/orders/stream` | `code-reviewer`, `security-reviewer` (reviews) |
 | Live status updates and the banner after a reload on a real phone; the payment pages over Caddy | owner acceptance, "unverified" until done |
+
+## Follow-ups from the `order-privacy-shared-client` review (2026-12-05)
+
+- **Remove the temporary stopgap** in `OrderRepository`: `_customerKeys`, the key-based `refresh` path, and the repository's `switchToCash` / `renewPayment`. Use the stored keys of `order-privacy-customer-state` instead.
+- **`PaymentClient.paymentQr`** must send `X-Order-Key`. Without it, the old `bank_transfer` QR page gets 404.
+- **`CLAUDE.md` line 340** names only `streamUpdates`; the customer now uses `streamMyOrders`. Fixing it needs owner approval for `CLAUDE.md`. Without that approval, record it for `public-site-docs`.

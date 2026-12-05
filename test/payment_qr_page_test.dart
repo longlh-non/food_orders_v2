@@ -64,6 +64,9 @@ http.Response json(Object body, [int status = 200]) => http.Response(
   headers: {'content-type': 'application/json'},
 );
 
+/// A well-formed customer key (43 base64url characters).
+const testOrderKey = 'k0123456789abcdefghijklmnopqrstuvwxyzABCD_-';
+
 void main() {
   late DateTime clock;
   late int qrCalls;
@@ -106,9 +109,15 @@ void main() {
           }),
         ),
       )
-      ..setOrdersForTest(const []);
+      ..setOrdersForTest(const [])
+      // As if this tab had placed o1: its customer key is kept.
+      ..setCustomerKeyForTest('o1', testOrderKey);
   });
-  tearDown(() => OrderRepository.instance.setOrdersForTest(const []));
+  tearDown(
+    () => OrderRepository.instance
+      ..setOrdersForTest(const [])
+      ..clearCustomerKeysForTest(),
+  );
 
   /// Opens the page from a home page, so "back" has somewhere to go.
   Future<void> open(

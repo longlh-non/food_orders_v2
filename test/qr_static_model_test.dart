@@ -31,6 +31,9 @@ Map<String, Object?> orderJson({
   'paymentDueAt': due,
 };
 
+/// A fake staff session header; these tests only parse.
+const staff = {'X-Staff-Session': 'test-session'};
+
 void main() {
   group('bank_transfer_static', () {
     test('parses and serialises', () {
@@ -98,7 +101,7 @@ void main() {
           ),
         ),
       );
-      final orders = await api.fetchOrders();
+      final orders = await api.fetchOrders(staffHeaders: staff);
       expect(orders.map((o) => o.id), ['1', '3']);
       expect(orders.first.status, OrderStatus.paid);
     });
@@ -118,9 +121,10 @@ void main() {
           );
         }),
       );
-      final first = await api.streamUpdates().first.timeout(
-        const Duration(seconds: 5),
-      );
+      final first = await api
+          .streamUpdates(staffHeaders: staff)
+          .first
+          .timeout(const Duration(seconds: 5));
       expect(first.id, 'y');
       expect(first.status, OrderStatus.paid);
       expect(first.paymentMethod, PaymentMethod.bank_transfer_static);
@@ -202,7 +206,8 @@ void main() {
         }),
       ),
     );
-    await repo.init();
+    await repo.start(staffHeaders: staff, onUnauthorized: () {});
+    addTearDown(repo.stop);
     expect(repo.orders.single.status, OrderStatus.awaiting_payment);
 
     var notified = 0;
