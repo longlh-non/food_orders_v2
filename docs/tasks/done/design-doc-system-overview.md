@@ -125,3 +125,14 @@ None (docs). Check each statement against the files listed in its "Checked again
 ## Environment limits
 
 Agents can't open a browser, a PDF viewer or GitHub's renderer, and can't reach a server. How the diagrams render is owner acceptance.
+
+## Owner answers (2026-12-05)
+
+The owner said "run design-doc-system-overview with defaults" (2026-12-05, relayed by the orchestrating agent), so DD-1 to DD-4 take the planner defaults:
+
+| Id | Answer (2026-12-05) |
+|---|---|
+| DD-1 | Default: a new folder `docs/design/` with `README.md` and `01-system-overview.md` (this card); cards 2 to 4 add `02-app-architecture.md`, `03-backend-architecture.md`, `04-tradeoffs.md` |
+| DD-2 | Default: plain ASCII diagrams in ```` ```text ```` blocks, at most 100 columns, no tabs |
+| DD-3 | Default: English, quoting the Vietnamese UI wording as it appears |
+| DD-4 | Default: each file starts "Describes the code as of <date>, commit <short sha>"; written as 2026-12-05, commit `f6d5c9a` (`git rev-parse --short HEAD` at execution) |
