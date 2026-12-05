@@ -68,3 +68,7 @@ New P2-A: in 11a.7, the version command's `cd /` leaves the shell in `/`, so the
 Gates after the fixes: `make format-check` 0, `make boundaries` 0. No code changed since `make check` 2 (environment only), `make test` 0, `make backend-analyze` 0 and `make backend-test` 0.
 
 **Not archived:** "`make check` green" is unmet locally (Flutter 3.50.1 deprecation infos; CI pins 3.47.7). The card stays in `docs/tasks/` until CI is green or the owner accepts otherwise.
+
+## Archived (2026-12-04)
+
+`make check` now exits 0 on the final tree: local Flutter 3.50.1 (`scratchpad/green-check-350.log`) and CI's pinned 3.47.7 (`scratchpad/green-check-3477-ci.log`), after `gates-green-material-deprecation`. The card moved to `docs/tasks/done/`.

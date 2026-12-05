@@ -70,3 +70,7 @@ Final candidate, after the P2 fixes:
 - That copying works on `http://customer.local` in desktop Chrome, Android Chrome and iPhone Safari, and that the pasted text equals the shown line. This includes whether the tap still counts as a user gesture when the fallback runs. The engine source shows no timer or network wait before the fallback, but only a real browser can confirm it.
 - That copying works on the HTTPS deployment.
 - The wording of the 8 machine-translated languages. Lao has not been checked at all.
+
+## Archived (2026-12-04)
+
+`make check` now exits 0 on the final tree: local Flutter 3.50.1 (`scratchpad/green-check-350.log`) and CI's pinned 3.47.7 (`scratchpad/green-check-3477-ci.log`), after `gates-green-material-deprecation`. The card moved to `docs/tasks/done/`.
