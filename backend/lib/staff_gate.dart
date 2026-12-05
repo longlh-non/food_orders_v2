@@ -29,7 +29,8 @@ const lockoutWindow = Duration(seconds: 60);
 final _printableAscii = RegExp(r'^[\x20-\x7E]+$');
 
 /// The check in front of staff-only routes (the month export, menu writes,
-/// staff switch to cash and confirm payment).
+/// staff switch to cash and confirm payment, order status changes, and the
+/// session-only order feed, see [StaffGate.checkSessionOnly]).
 ///
 /// The backend reads `STAFF_ID` and `STAFF_PASSWORD` from its environment and
 /// passes them here; both are trimmed. It fails closed: unless the ID is 1 to
@@ -137,6 +138,28 @@ class StaffGate {
     }
     return (denied: null, sessionId: session.id, label: session.label);
   }
+
+  /// The check for the two **session-only** routes, the order feed (`GET
+  /// /orders` and `GET /orders/stream`, decision PS-10). Null when [req] may
+  /// go on; otherwise 403 (staff routes disabled) or the fixed 401 (the
+  /// `X-Staff-Session` header is missing, unknown, expired or ended).
+  ///
+  /// **The password headers are ignored here**: they never let a request
+  /// through, a wrong pair is never counted toward the lock, and this check
+  /// never answers 429, so the kitchen's feed keeps working during a lock.
+  Response? checkSessionOnly(Request req) {
+    if (!enabled) return _disabled();
+    if (!isLiveSession(req.headers[staffSessionHeader])) {
+      return staffError(401, 'Missing, unknown or expired staff session');
+    }
+    return null;
+  }
+
+  /// Whether [token] is a live staff session right now (not unknown, ended
+  /// or expired) and staff routes are enabled. Never counted, never locked.
+  /// The staff order stream calls it again at each event and ping (PS-11).
+  bool isLiveSession(String? token) =>
+      enabled && token != null && _sessions?.validate(token) != null;
 
   /// The password-header check, for routes that never take a session (the
   /// month export). **Ignores `X-Staff-Session` completely**: a session alone

@@ -9,6 +9,7 @@ import 'package:shelf/shelf.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
+import 'staff_feed_helper.dart';
 import 'xlsx_test_reader.dart';
 
 const _xlsxType =
@@ -635,13 +636,21 @@ void main() {
   });
 
   test('the other /orders routes still work', () async {
+    // The order feed needs a staff session (staff-orders-feed-backend), so
+    // this test uses a gate that also takes sessions; the export still needs
+    // the password headers (checked at the end).
+    final feed = feedSession(db, id: testStaffId, password: token);
+    final withFeed = OrdersApi(db, staffGate: feed.gate);
+    addTearDown(withFeed.close);
     Future<Response> call(String method, String path, [Object? body]) =>
         Future.sync(
-          () => api.handler(
+          () => withFeed.handler(
             Request(
               method,
               Uri.parse('http://localhost$path'),
-              headers: method == 'PATCH' ? staffCreds(token) : null,
+              headers: method == 'PATCH'
+                  ? staffCreds(token)
+                  : feed.withFeedSession(method, path, null),
               body: body == null ? null : jsonEncode(body),
             ),
           ),

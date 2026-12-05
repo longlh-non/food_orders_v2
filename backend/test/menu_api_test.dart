@@ -9,6 +9,8 @@ import 'package:shelf/shelf.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
+import 'staff_feed_helper.dart';
+
 Future<Response> call(Handler handler, String method, String path) {
   return Future.sync(
     () => handler(Request(method, Uri.parse('http://localhost$path'))),
@@ -110,15 +112,12 @@ void main() {
   group('combined with OrdersApi like the server', () {
     late OrdersApi orders;
     late Handler combined;
+    // The order feed needs a staff session (staff-orders-feed-backend).
+    late FeedSession feed;
 
     setUp(() {
-      orders = OrdersApi(
-        db,
-        staffGate: StaffGate(
-          id: 'test-staff',
-          password: 'staff-password-for-tests-1234',
-        ),
-      );
+      feed = feedSession(db);
+      orders = OrdersApi(db, staffGate: feed.gate);
       combined = Cascade().add(handler).add(orders.handler).handler;
     });
 
@@ -127,7 +126,16 @@ void main() {
     test('serves /menu, /toppings and /orders', () async {
       expect((await call(combined, 'GET', '/menu')).statusCode, 200);
       expect((await call(combined, 'GET', '/toppings')).statusCode, 200);
-      expect((await call(combined, 'GET', '/orders')).statusCode, 200);
+      final list = await Future.sync(
+        () => combined(
+          Request(
+            'GET',
+            Uri.parse('http://localhost/orders'),
+            headers: feed.headers,
+          ),
+        ),
+      );
+      expect(list.statusCode, 200);
     });
 
     test('a staff PATCH for an unknown id is 404 through the cascade, and '

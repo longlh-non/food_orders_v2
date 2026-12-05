@@ -14,6 +14,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 import 'customer_keys_helper.dart';
+import 'staff_feed_helper.dart';
 
 /// `order-key-backend`: schema step 13, the customer order key on
 /// `POST /orders`, the key check on the three customer routes, and
@@ -122,18 +123,21 @@ void main() {
   late Database db;
   late OrdersApi api;
   late CustomerStreamSlots slots;
+  // The order feed needs a staff session (staff-orders-feed-backend).
+  late FeedSession feed;
   var clock = DateTime.utc(2026, 12, 4, 8, 0);
 
   void open({CustomerStreamSlots? streamSlots}) {
     clock = DateTime.utc(2026, 12, 4, 8, 0);
     db = openDatabase(':memory:');
     slots = streamSlots ?? CustomerStreamSlots();
+    feed = feedSession(db, id: _staffId, password: _staffPassword);
     api = OrdersApi(
       db,
       shopSettings: ShopSettings(_bankEnv),
       now: () => clock,
       bankTransferSuspended: false,
-      staffGate: StaffGate(id: _staffId, password: _staffPassword),
+      staffGate: feed.gate,
       customerStreamSlots: slots,
     );
   }
@@ -154,7 +158,11 @@ void main() {
       Request(
         method,
         Uri.parse('http://localhost$path'),
-        headers: headers,
+        // The order feed gets the staff session; any other route only what
+        // the test passed.
+        headers: method == 'GET' && isFeedPath(path)
+            ? {staffSessionHeader: feed.token, ...?headers}
+            : headers,
         body: body is String || body == null ? body : jsonEncode(body),
       ),
     ),
@@ -339,6 +347,7 @@ void main() {
       final client = HttpClient();
       addTearDown(() => client.close(force: true));
       final streamRequest = await client.getUrl(base.resolve('/orders/stream'));
+      streamRequest.headers.set(staffSessionHeader, feed.token);
       final streamResponse = await streamRequest.close();
       final frames = StreamIterator(
         streamResponse

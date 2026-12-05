@@ -34,13 +34,17 @@ import 'vietqr.dart';
 class OrdersApi {
   /// [maxStoredOrders] is for tests; the server uses the default. Without a
   /// [staffGate] the staff-only routes (month export, staff switch to cash,
-  /// confirm payment) answer 403 (fail closed).
+  /// confirm payment, and the session-only order feed `GET /orders` and
+  /// `GET /orders/stream`) answer 403 (fail closed).
   /// Without [shopSettings] bank transfer counts as not set up (fail closed).
   /// [now] is the server clock used for `paymentDueAt`; tests inject one.
   /// [orderStatusLogCap] is for tests (the ring buffer, AL5); the server
   /// uses the default, [maxOrderStatusLogRows].
   /// [customerStreamSlots] holds the caps on open customer streams; tests
   /// pass small ones, the server uses the defaults (PS-16).
+  /// [ssePingInterval] is how often both streams send `: ping` (and the staff
+  /// stream re-checks its session, PS-11); tests pass a short one, the server
+  /// uses the default, [defaultSsePingInterval].
   OrdersApi(
     this._db, {
     this.maxStoredOrders = defaultMaxStoredOrders,
@@ -51,6 +55,7 @@ class OrdersApi {
     this._bankTransferSuspended = bankTransferSuspendedForNewOrders,
     int? orderStatusLogCap,
     CustomerStreamSlots? customerStreamSlots,
+    this._ssePingInterval = defaultSsePingInterval,
   }) : _gate = staffGate ?? StaffGate(),
        _streamSlots = customerStreamSlots ?? CustomerStreamSlots(),
        _settings = shopSettings ?? ShopSettings({}),
@@ -97,6 +102,9 @@ class OrdersApi {
 
   /// The caps on open `GET /my-orders/stream` connections (PS-16).
   final CustomerStreamSlots _streamSlots;
+
+  /// How often an open stream gets a `: ping` line.
+  final Duration _ssePingInterval;
 
   /// Where customer order keys come from (never a seeded generator).
   final Random _random = Random.secure();
@@ -591,11 +599,15 @@ class OrdersApi {
       );
     });
 
-    // GET /orders: 200 with the newest orders first. Newest first = most
+    // GET /orders (staff session only, PS-10): 401 / 403 from
+    // [StaffGate.checkSessionOnly] first, never 429; the password headers are
+    // ignored. Then 200 with the newest orders first. Newest first = most
     // recently inserted first. `rowid` grows with every insert; `placed_at` is client-supplied, so it isn't used for ordering.
     // Only the newest [maxOrdersReturned]: the response stays small however
     // many orders pile up.
     router.get('/orders', (Request req) {
+      final denied = _gate.checkSessionOnly(req);
+      if (denied != null) return denied;
       final rows = _db.select(
         'SELECT * FROM orders ORDER BY rowid DESC LIMIT ?',
         [maxOrdersReturned],
@@ -1003,15 +1015,26 @@ class OrdersApi {
       });
     });
 
-    // GET /orders/stream: 200 `text/event-stream`, one `data:` line with an
-    // Order JSON per change (never a customer key), first a `: connected`
-    // line, then a ping line every 30 seconds. See [_serveSse] for why the
-    // socket is hijacked. There is no GET `/orders/<id>` route, so `stream`
-    // can never be read as an order id.
-    router.get(
-      '/orders/stream',
-      (Request req) => _serveSse(req, _events.stream),
-    );
+    // GET /orders/stream (staff session only, PS-10): the session is checked
+    // before the hijack, so a refusal is a normal 401 / 403 (never 429; the
+    // password headers are ignored). Then 200 `text/event-stream`, one
+    // `data:` line with an Order JSON per change (never a customer key),
+    // first a `: connected` line, then a ping line every 30 seconds. The
+    // session is checked again at each event and each ping; once it is no
+    // longer live (logged out, expired) the server closes the connection
+    // (PS-11). The token stays in this closure; it is never written out.
+    // See [_serveSse] for why the socket is hijacked. There is no GET
+    // `/orders/<id>` route, so `stream` can never be read as an order id.
+    router.get('/orders/stream', (Request req) {
+      final denied = _gate.checkSessionOnly(req);
+      if (denied != null) return denied;
+      final token = req.headers[staffSessionHeader];
+      return _serveSse(
+        req,
+        _events.stream,
+        stillAllowed: () => _gate.isLiveSession(token),
+      );
+    });
 
     // GET /my-orders (customer, `X-Order-Keys`): the orders whose customer
     // key is listed, newest first, never cached. Unknown keys are skipped; no
@@ -1074,8 +1097,14 @@ class OrdersApi {
 
   /// Serves [events] as Server-Sent Events on [req]'s hijacked socket: the
   /// response head, a `: connected` line, one `data:` line per event and a
-  /// `: ping` line every 30 seconds. [onClose] runs once when the socket
-  /// closes from either side.
+  /// `: ping` line every [_ssePingInterval] (30 seconds in the server).
+  /// [onClose] runs once when the stream ends: the socket closes from either
+  /// side, or [stillAllowed] says no.
+  ///
+  /// [stillAllowed] (the staff stream's session check, PS-11) is asked
+  /// before each event and each ping is written; when it returns false (or
+  /// throws: fail closed) nothing more is written and the server closes the
+  /// connection. Without it the stream runs until the client leaves.
   ///
   /// SSE via request.hijack:
   ///
@@ -1092,6 +1121,7 @@ class OrdersApi {
     Request req,
     Stream<Map<String, dynamic>> events, {
     void Function()? onClose,
+    bool Function()? stillAllowed,
   }) {
     req.hijack((channel) {
       final sink = channel.sink;
@@ -1111,24 +1141,50 @@ class OrdersApi {
       // when no orders exist yet.
       sink.add(utf8.encode(': connected\n\n'));
 
-      final sub = events.listen((event) {
+      StreamSubscription<Map<String, dynamic>>? sub;
+      Timer? pingTimer;
+      var ended = false;
+
+      // Ends the stream once, whoever ends it: cancels the listener and the
+      // ping, closes the socket and runs [onClose].
+      void end() {
+        if (ended) return;
+        ended = true;
+        sub?.cancel();
+        pingTimer?.cancel();
+        sink.close();
+        onClose?.call();
+      }
+
+      // Whether the stream may still write; ends it when not.
+      bool allowed() {
+        if (ended) return false;
+        if (stillAllowed == null) return true;
+        bool ok;
+        try {
+          ok = stillAllowed();
+        } on Object {
+          ok = false;
+        }
+        if (!ok) end();
+        return ok;
+      }
+
+      sub = events.listen((event) {
+        if (!allowed()) return;
         sink.add(utf8.encode('data: ${jsonEncode(event)}\n\n'));
       });
 
       // Keep intermediaries (Caddy, nginx, corporate proxies) from closing
       // idle connections — a SSE "comment" line every 30s is enough.
-      final pingTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      pingTimer = Timer.periodic(_ssePingInterval, (_) {
+        if (!allowed()) return;
         sink.add(utf8.encode(': ping\n\n'));
       });
 
       // Cleanup when the client disconnects. channel.stream completes when
       // the socket closes from either side.
-      channel.stream.drain<void>().whenComplete(() {
-        sub.cancel();
-        pingTimer.cancel();
-        sink.close();
-        onClose?.call();
-      });
+      channel.stream.drain<void>().whenComplete(end);
     });
   }
 
@@ -1255,6 +1311,10 @@ const renewWindow = Duration(minutes: 15);
 
 /// How often the server cancels overdue transfer orders.
 const expirySweepInterval = Duration(seconds: 15);
+
+/// How often an open order stream (staff or customer) gets a `: ping` line;
+/// the staff stream also re-checks its session then (PS-11).
+const defaultSsePingInterval = Duration(seconds: 30);
 
 // The exact keys allowed in a POSTed order, order line and topping. Any other
 // key is refused by [_hasKeys], so a client can never send `paymentDueAt`.

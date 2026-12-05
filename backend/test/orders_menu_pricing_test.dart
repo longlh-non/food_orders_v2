@@ -16,6 +16,8 @@ import 'package:shelf/shelf_io.dart' as io;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
+import 'staff_feed_helper.dart';
+
 const _staffId = 'test-staff';
 const _staffPassword = 'staff-password-for-tests-1234';
 const _staff = {'x-staff-id': _staffId, 'x-staff-password': _staffPassword};
@@ -70,14 +72,17 @@ void main() {
   late Database db;
   late OrdersApi api;
   late Directory images;
+  // The order feed needs a staff session (staff-orders-feed-backend).
+  late FeedSession feed;
 
   void open({bool suspended = bankTransferSuspendedForNewOrders}) {
     db = openDatabase(':memory:');
+    feed = feedSession(db, id: _staffId, password: _staffPassword);
     api = OrdersApi(
       db,
       shopSettings: ShopSettings(_env),
       now: () => DateTime.utc(2026, 12, 4, 8, 0),
-      staffGate: StaffGate(id: _staffId, password: _staffPassword),
+      staffGate: feed.gate,
       imagesDir: images,
       bankTransferSuspended: suspended,
     );
@@ -101,7 +106,7 @@ void main() {
           Request(
             method,
             Uri.parse('http://localhost$path'),
-            headers: _staff,
+            headers: feed.withFeedSession(method, path, _staff),
             body: body == null ? null : jsonEncode(body),
           ),
         ),
@@ -556,6 +561,7 @@ void main() {
       final request = await client.getUrl(
         Uri.parse('http://localhost:${server.port}/orders/stream'),
       );
+      request.headers.set(staffSessionHeader, feed.token);
       final response = await request.close();
       final frames = StreamController<String>();
       response

@@ -13,6 +13,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 import 'customer_keys_helper.dart';
+import 'staff_feed_helper.dart';
 
 // Obviously fake bank details.
 const _bankEnv = <String, String?>{
@@ -45,18 +46,21 @@ Map<String, dynamic> _transfer(String id) => _order(
 void main() {
   late Database db;
   late OrdersApi api;
+  // The order feed needs a staff session (staff-orders-feed-backend).
+  late FeedSession feed;
   var customerKeys = CustomerKeys();
   final clock = DateTime.utc(2026, 11, 19, 8, 0);
 
   void open({Map<String, String?> env = _bankEnv}) {
     db = openDatabase(':memory:');
+    feed = feedSession(db, id: _staffId, password: _staffPassword);
     api = OrdersApi(
       db,
       shopSettings: ShopSettings(env),
       now: () => clock,
       // These tests exercise the old transfer flow, so the suspension is off.
       bankTransferSuspended: false,
-      staffGate: StaffGate(id: _staffId, password: _staffPassword),
+      staffGate: feed.gate,
     );
   }
 
@@ -82,9 +86,13 @@ void main() {
         Uri.parse('http://localhost$path'),
         // PATCH is a staff route: send the staff proof with it. The customer
         // routes get the order's key (order-key-backend).
-        headers: customerKeys.headersFor(
+        headers: feed.withFeedSession(
+          method,
           path,
-          method == 'PATCH' ? {..._staff, ...?headers} : headers,
+          customerKeys.headersFor(
+            path,
+            method == 'PATCH' ? {..._staff, ...?headers} : headers,
+          ),
         ),
         body: body is String || body == null ? body : jsonEncode(body),
       ),
@@ -347,6 +355,7 @@ void main() {
       final request = await client.getUrl(
         Uri.parse('http://localhost:${server.port}/orders/stream'),
       );
+      request.headers.set(staffSessionHeader, feed.token);
       final response = await request.close();
       final frames = StreamController<String>();
       response

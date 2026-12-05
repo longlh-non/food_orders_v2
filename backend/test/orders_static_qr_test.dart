@@ -4,10 +4,11 @@ import 'dart:io';
 import 'package:food_orders_backend/database.dart';
 import 'package:food_orders_backend/orders_api.dart';
 import 'package:food_orders_backend/shop_settings.dart';
-import 'package:food_orders_backend/staff_gate.dart';
 import 'package:shelf/shelf.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
+
+import 'staff_feed_helper.dart';
 
 const _bankEnv = <String, String?>{
   'BANK_BIN': '000000',
@@ -51,6 +52,8 @@ void main() {
   late Database db;
   late OrdersApi api;
   late Directory images;
+  // The order feed needs a staff session (staff-orders-feed-backend).
+  late FeedSession feed;
 
   void open({
     Map<String, String?> env = const {'STATIC_QR_IMAGE': _qr},
@@ -58,14 +61,12 @@ void main() {
     bool withImagesDir = true,
   }) {
     db = openDatabase(':memory:');
+    feed = feedSession(db);
     api = OrdersApi(
       db,
       shopSettings: ShopSettings(env),
       now: () => DateTime.utc(2026, 11, 19, 8, 0),
-      staffGate: StaffGate(
-        id: 'test-staff',
-        password: 'staff-password-for-tests-1234',
-      ),
+      staffGate: feed.gate,
       imagesDir: withImagesDir ? images : null,
       bankTransferSuspended: suspended,
     );
@@ -96,7 +97,7 @@ void main() {
       Request(
         method,
         Uri.parse('http://localhost$path'),
-        headers: headers,
+        headers: feed.withFeedSession(method, path, headers),
         body: body is String || body == null ? body : jsonEncode(body),
       ),
     ),

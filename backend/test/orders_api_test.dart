@@ -12,6 +12,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 import 'customer_keys_helper.dart';
+import 'staff_feed_helper.dart';
 
 const staffHeaders = {
   'x-staff-id': 'test-staff',
@@ -54,10 +55,13 @@ void main() {
   late Database db;
   late OrdersApi api;
   late Handler handler;
+  // The order feed needs a staff session (staff-orders-feed-backend).
+  late FeedSession feed;
 
   setUp(() {
     db = openDatabase(':memory:');
-    api = OrdersApi(db, staffGate: testGate());
+    feed = feedSession(db);
+    api = OrdersApi(db, staffGate: feed.gate);
     handler = api.handler;
   });
 
@@ -72,7 +76,7 @@ void main() {
         Request(
           method,
           Uri.parse('http://localhost$path'),
-          headers: staffHeaders,
+          headers: feed.withFeedSession(method, path, staffHeaders),
           body: body is String
               ? body
               : (body == null ? null : jsonEncode(body)),
@@ -254,7 +258,7 @@ void main() {
               Request(
                 method,
                 Uri.parse('http://localhost$path'),
-                headers: staffHeaders,
+                headers: feed.withFeedSession(method, path, staffHeaders),
                 body: body == null ? null : jsonEncode(body),
               ),
             ),
@@ -761,10 +765,15 @@ void main() {
 
     final otherDb = openDatabase(':memory:');
     addTearDown(otherDb.close);
-    final other = OrdersApi(otherDb);
+    final otherFeed = feedSession(otherDb);
+    final other = OrdersApi(otherDb, staffGate: otherFeed.gate);
     addTearDown(other.close);
     final response = await other.handler(
-      Request('GET', Uri.parse('http://localhost/orders')),
+      Request(
+        'GET',
+        Uri.parse('http://localhost/orders'),
+        headers: otherFeed.headers,
+      ),
     );
     expect(jsonDecode(await response.readAsString()), isEmpty);
   });
@@ -809,9 +818,19 @@ void main() {
 
       final reopenedDb = openDatabase(dbPath);
       addTearDown(reopenedDb.close);
-      final reopened = OrdersApi(reopenedDb, staffGate: testGate());
+      // Every session is deleted at a (re)start; sign in on the new one.
+      final reopenedFeed = feedSession(reopenedDb);
+      final reopened = OrdersApi(reopenedDb, staffGate: reopenedFeed.gate);
       addTearDown(reopened.close);
-      final response = await sendTo(reopened, 'GET', '/orders');
+      final response = await Future.sync(
+        () => reopened.handler(
+          Request(
+            'GET',
+            Uri.parse('http://localhost/orders'),
+            headers: reopenedFeed.headers,
+          ),
+        ),
+      );
 
       expect(jsonDecode(await response.readAsString()), [
         stored(sampleOrder('2')),
@@ -889,6 +908,7 @@ void main() {
 
     test('opens with a comment, then pushes each new order', () async {
       final request = await client.getUrl(base.resolve('/orders/stream'));
+      request.headers.set(staffSessionHeader, feed.token);
       final response = await request.close();
 
       expect(response.statusCode, 200);

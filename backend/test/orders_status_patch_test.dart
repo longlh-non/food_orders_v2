@@ -13,6 +13,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 import 'customer_keys_helper.dart';
+import 'staff_feed_helper.dart';
 
 const _bankEnv = <String, String?>{
   'BANK_BIN': '000000',
@@ -46,21 +47,29 @@ void main() {
   setUp(() => customerKeys = CustomerKeys());
   late Database db;
   late OrdersApi api;
+  // The order feed needs a staff session (staff-orders-feed-backend). The
+  // sessions keep the real clock, so moving [clock] never ends it.
+  late FeedSession feed;
   var clock = DateTime.utc(2026, 11, 19, 8, 0);
   final due = DateTime.utc(2026, 11, 19, 8, 5);
 
   void open({StaffGate? gate}) {
     clock = DateTime.utc(2026, 11, 19, 8, 0);
     db = openDatabase(':memory:');
+    feed = feedSession(
+      db,
+      id: _staffId,
+      password: _staffPassword,
+      now: () => clock,
+      sessionNow: DateTime.now,
+    );
     api = OrdersApi(
       db,
       shopSettings: ShopSettings(_bankEnv),
       now: () => clock,
       // These tests exercise the old transfer flow, so the suspension is off.
       bankTransferSuspended: false,
-      staffGate:
-          gate ??
-          StaffGate(id: _staffId, password: _staffPassword, now: () => clock),
+      staffGate: gate ?? feed.gate,
     );
   }
 
@@ -83,7 +92,11 @@ void main() {
         method,
         Uri.parse('http://localhost$path'),
         // The customer routes get the order's key (order-key-backend).
-        headers: customerKeys.headersFor(path, headers),
+        headers: feed.withFeedSession(
+          method,
+          path,
+          customerKeys.headersFor(path, headers),
+        ),
         body: body is String || body == null ? body : jsonEncode(body),
       ),
     ),
@@ -520,6 +533,7 @@ void main() {
       final request = await client.getUrl(
         Uri.parse('http://localhost:${server.port}/orders/stream'),
       );
+      request.headers.set(staffSessionHeader, feed.token);
       final response = await request.close();
       final frames = StreamController<String>();
       response
