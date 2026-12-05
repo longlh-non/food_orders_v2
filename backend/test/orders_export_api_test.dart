@@ -208,7 +208,7 @@ void main() {
   test('unreadable items JSON -> 500 too', () async {
     db.execute(
       "INSERT INTO orders VALUES ('broken', 'X', 'preparing', "
-      "'2026-11-16T10:00:00.000', '{not json', NULL, NULL)",
+      "'2026-11-16T10:00:00.000', '{not json', NULL, NULL, NULL)",
     );
     expect((await export('?month=2026-11')).statusCode, 500);
   });
@@ -587,7 +587,7 @@ void main() {
       test('$report: unreadable items JSON -> 500', () async {
         db.execute(
           "INSERT INTO orders VALUES ('broken', 'X', 'finished', "
-          "'2026-11-16T10:00:00.000', '{not json', NULL, NULL)",
+          "'2026-11-16T10:00:00.000', '{not json', NULL, NULL, NULL)",
         );
         expect((await call('?month=2026-11&report=$report')).statusCode, 500);
       });
@@ -651,6 +651,10 @@ void main() {
     final placed = await call('POST', '/orders', {
       ...order('new', '2026-11-19T10:00:00.000'),
       'status': 'preparing',
+      // A POSTed line needs a menu id (MENU-DB3).
+      'items': [
+        {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
+      ],
     });
     expect(placed.statusCode, 200);
     expect(

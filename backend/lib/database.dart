@@ -37,7 +37,13 @@ Database openDatabase(String path) {
 /// 10 `orders` is rebuilt so `payment_method` also accepts
 /// `bank_transfer_static`;
 /// 11 the `staff_sessions` table (token hashes only);
-/// 12 the `order_status_log` table (who changed which order's status).
+/// 12 the `order_status_log` table (who changed which order's status);
+/// 13 `orders.customer_key_hash` (SHA-256 of the customer order key) with a
+/// unique index.
+///
+/// Before starting a backend whose code adds a step, stop the backend and
+/// make a dated backup of the database file (`CLAUDE.md`, "Storage"): a
+/// step can't be undone without it.
 void migrate(Database db) {
   // Step 1: the `orders` table (id, customer name, status, placement time, and
   // the items as one JSON string).
@@ -410,6 +416,28 @@ void migrate(Database db) {
         'ON order_status_log(order_id)',
       );
       db.userVersion = 12;
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  // Step 13: the customer order key (decisions PS-4 to PS-9). Only the
+  // SHA-256 of each order's key is stored, as hex, never the key itself
+  // (see `order_keys.dart`). Every existing order gets NULL: it has no key,
+  // so only staff can act on it (PS-7). The unique index allows many NULLs.
+  // Nothing else changes. Make the dated backup first: this step can't be
+  // undone without it.
+  if (db.userVersion < 13) {
+    db.execute('BEGIN');
+    try {
+      db.execute('ALTER TABLE orders ADD COLUMN customer_key_hash TEXT');
+      db.execute(
+        'CREATE UNIQUE INDEX orders_customer_key_hash '
+        'ON orders(customer_key_hash)',
+      );
+      db.userVersion = 13;
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');

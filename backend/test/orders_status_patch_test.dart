@@ -12,6 +12,8 @@ import 'package:shelf/shelf_io.dart' as io;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
+import 'customer_keys_helper.dart';
+
 const _bankEnv = <String, String?>{
   'BANK_BIN': '000000',
   'BANK_ACCOUNT': '1234567890',
@@ -26,7 +28,7 @@ Map<String, dynamic> _order(String id, {Map<String, dynamic>? extra}) => {
   'id': id,
   'customerName': 'Alice',
   'items': [
-    {'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
+    {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
   ],
   'status': 'preparing',
   'placedAt': '2026-11-19T12:00:00.000',
@@ -39,6 +41,9 @@ Map<String, dynamic> _transfer(String id) => _order(
 );
 
 void main() {
+  // Fresh per test (see the setUp below); shared by every send helper.
+  var customerKeys = CustomerKeys();
+  setUp(() => customerKeys = CustomerKeys());
   late Database db;
   late OrdersApi api;
   var clock = DateTime.utc(2026, 11, 19, 8, 0);
@@ -70,12 +75,15 @@ void main() {
     String path, {
     Object? body,
     Map<String, String>? headers,
-  }) => Future.sync(
-    () => api.handler(
+  }) async => customerKeys.capture(
+    method,
+    path,
+    await api.handler(
       Request(
         method,
         Uri.parse('http://localhost$path'),
-        headers: headers,
+        // The customer routes get the order's key (order-key-backend).
+        headers: customerKeys.headersFor(path, headers),
         body: body is String || body == null ? body : jsonEncode(body),
       ),
     ),

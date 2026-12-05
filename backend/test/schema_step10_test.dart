@@ -70,7 +70,7 @@ void main() {
 
       migrate(db);
 
-      expect(db.userVersion, 12);
+      expect(db.userVersion, 13);
       final after = db.select('SELECT rowid, * FROM orders ORDER BY rowid');
       expect(after.length, _rows.length);
       expect(after.map((r) => r['id']), _rows.reversed.map((r) => r.$1));
@@ -88,7 +88,8 @@ void main() {
           expect(after[i][col], before[i][col], reason: 'row $i column $col');
         }
       }
-      // Same column names and order as before.
+      // Same column names and order as before, plus step 13's
+      // `customer_key_hash` at the end (NULL for every old row).
       expect(db.select('SELECT * FROM orders').columnNames, [
         'id',
         'customer_name',
@@ -97,7 +98,14 @@ void main() {
         'items_json',
         'payment_method',
         'payment_due_at',
+        'customer_key_hash',
       ]);
+      expect(
+        db
+            .select('SELECT customer_key_hash FROM orders')
+            .map((r) => r['customer_key_hash']),
+        everyElement(isNull),
+      );
     });
 
     test('the new method can be stored; a bad value is still refused', () {
@@ -132,7 +140,7 @@ void main() {
       );
       final before = db.select('SELECT rowid, * FROM orders ORDER BY rowid');
       migrate(db);
-      expect(db.userVersion, 12);
+      expect(db.userVersion, 13);
       final after = db.select('SELECT rowid, * FROM orders ORDER BY rowid');
       expect(after.length, before.length);
       expect(after.last['payment_method'], 'bank_transfer_static');
@@ -182,7 +190,7 @@ void main() {
 
       migrate(db);
 
-      expect(db.userVersion, 12);
+      expect(db.userVersion, 13);
       final rows = db.select('SELECT * FROM orders ORDER BY rowid');
       expect(rows.map((r) => r['status']), ['finished', 'preparing']);
       expect(rows.map((r) => r['payment_method']), ['cash', 'bank_transfer']);

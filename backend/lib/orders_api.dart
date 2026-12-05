@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:shelf/shelf.dart';
 import 'package:shelf_cors_headers/shelf_cors_headers.dart';
 import 'package:shelf_router/shelf_router.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'order_keys.dart';
 import 'order_status_log.dart';
 import 'orders_export.dart';
 import 'orders_report.dart';
@@ -25,7 +27,9 @@ import 'vietqr.dart';
 /// Serves the order routes (list, create, change status), the payment routes
 /// (switch to cash, renew, confirm, QR, bank info), the staff month export
 /// and the live `/orders/stream`. Every change to an order is also sent to
-/// all stream clients. Lifecycle: [startExpirySweep] opens a timer and
+/// all stream clients. The customer's own view (`/my-orders`, its stream and
+/// the per-order customer routes) is opened by the order's customer key
+/// (`order_keys.dart`), of which only a hash is stored. Lifecycle: [startExpirySweep] opens a timer and
 /// [close] stops it and closes the stream.
 class OrdersApi {
   /// [maxStoredOrders] is for tests; the server uses the default. Without a
@@ -35,6 +39,8 @@ class OrdersApi {
   /// [now] is the server clock used for `paymentDueAt`; tests inject one.
   /// [orderStatusLogCap] is for tests (the ring buffer, AL5); the server
   /// uses the default, [maxOrderStatusLogRows].
+  /// [customerStreamSlots] holds the caps on open customer streams; tests
+  /// pass small ones, the server uses the defaults (PS-16).
   OrdersApi(
     this._db, {
     this.maxStoredOrders = defaultMaxStoredOrders,
@@ -44,7 +50,9 @@ class OrdersApi {
     this._imagesDir,
     this._bankTransferSuspended = bankTransferSuspendedForNewOrders,
     int? orderStatusLogCap,
+    CustomerStreamSlots? customerStreamSlots,
   }) : _gate = staffGate ?? StaffGate(),
+       _streamSlots = customerStreamSlots ?? CustomerStreamSlots(),
        _settings = shopSettings ?? ShopSettings({}),
        _now = now ?? DateTime.now,
        _statusLog = OrderStatusLog(_db, now: now, cap: orderStatusLogCap);
@@ -86,6 +94,12 @@ class OrdersApi {
 
   /// Shared with `MenuApi`. Whoever opened it closes it — not this class.
   final Database _db;
+
+  /// The caps on open `GET /my-orders/stream` connections (PS-16).
+  final CustomerStreamSlots _streamSlots;
+
+  /// Where customer order keys come from (never a seeded generator).
+  final Random _random = Random.secure();
 
   /// Fan-out channel for live order updates. Every connected SSE client
   /// subscribes to this stream and gets a copy of each mutation.
@@ -289,6 +303,75 @@ class OrdersApi {
     return updated;
   }
 
+  /// Prices a validated `items` list from the menu (MENU-DB3, decisions
+  /// PS-1 to PS-3): each line is looked up by `id` in `menu_items` and each
+  /// topping by `id` in `toppings`. Returns the lines to store, with the
+  /// menu's `name` and `price` in place of the client's (replaced silently)
+  /// and `quantity`, line order and topping order as sent; or a 409 text for
+  /// the first mismatch. The texts are fixed and never echo an id.
+  ///
+  /// Synchronous on purpose: the caller inserts right after, with no `await`
+  /// in between, so one order never mixes two versions of the menu.
+  ({List<Map<String, Object?>>? items, String? conflict}) _priceFromMenu(
+    List items,
+  ) {
+    final menuRows = <String, Row?>{};
+    final toppingRows = <String, Row?>{};
+    final priced = <Map<String, Object?>>[];
+    for (final item in items.cast<Map<String, dynamic>>()) {
+      final id = item['id'] as String;
+      final row = menuRows.putIfAbsent(
+        id,
+        () => _db.select(
+          'SELECT name, price, category, allow_toppings, available '
+          'FROM menu_items WHERE id = ?',
+          [id],
+        ).firstOrNull,
+      );
+      if (row == null) return (items: null, conflict: menuConflictUnknownItem);
+      if (row['available'] != 1) {
+        return (items: null, conflict: menuConflictSoldOut);
+      }
+      final sentToppings = item['toppings'] as List?;
+      // The same rule as `allowToppings` in `GET /menu`: only a food whose
+      // switch is on takes toppings.
+      final takesToppings =
+          row['category'] == 'food' && row['allow_toppings'] == 1;
+      if (sentToppings != null && sentToppings.isNotEmpty && !takesToppings) {
+        return (items: null, conflict: menuConflictNoToppings);
+      }
+      final line = <String, Object?>{
+        'id': id,
+        'name': row['name'],
+        'quantity': item['quantity'],
+        'price': _wholeIfPossible(row['price'] as num),
+      };
+      if (sentToppings != null) {
+        final toppings = <Map<String, Object?>>[];
+        for (final topping in sentToppings.cast<Map<String, dynamic>>()) {
+          final toppingId = topping['id'] as String;
+          final toppingRow = toppingRows.putIfAbsent(
+            toppingId,
+            () => _db.select('SELECT name, price FROM toppings WHERE id = ?', [
+              toppingId,
+            ]).firstOrNull,
+          );
+          if (toppingRow == null) {
+            return (items: null, conflict: menuConflictUnknownTopping);
+          }
+          toppings.add({
+            'id': toppingId,
+            'name': toppingRow['name'],
+            'price': _wholeIfPossible(toppingRow['price'] as num),
+          });
+        }
+        line['toppings'] = toppings;
+      }
+      priced.add(line);
+    }
+    return (items: priced, conflict: null);
+  }
+
   /// Runs [body] (an order's own `UPDATE`/`INSERT` and, on a match, its
   /// audit-log row) inside one transaction (AL4): either both happen or
   /// neither does. If [body] throws, the transaction is rolled back and the
@@ -319,6 +402,29 @@ class OrdersApi {
   ) => gated.sessionId != null
       ? Actor.staffSession(gated.sessionId!, gated.label)
       : Actor.staffPassword;
+
+  /// Whether [req]'s `X-Order-Key` opens the order [id]: the SHA-256 of the
+  /// sent key equals the stored hash, compared with [constantTimeEquals].
+  /// False for a missing, repeated or malformed header, a wrong key, an
+  /// unknown id, or an order stored without a key (before schema step 13).
+  /// Reads only the hash column, so it can run before anything else about
+  /// the order is looked at; the callers answer the same 404 as an unknown
+  /// id (PS-7, PS-8).
+  bool _keyOpens(Request req, String id) {
+    final key = orderKeyOf(req);
+    if (key == null) return false;
+    final rows = _db.select(
+      'SELECT customer_key_hash FROM orders WHERE id = ?',
+      [id],
+    );
+    if (rows.isEmpty) return false;
+    final stored = rows.first['customer_key_hash'];
+    if (stored is! String) return false;
+    return constantTimeEquals(hashOrderKey(key), stored);
+  }
+
+  /// The 404 of an unknown id, also used for a missing or wrong order key.
+  Response _orderNotFound() => Response.notFound('Order not found');
 
   /// The shared 409 reply of the payment routes (fixed text, no request data).
   Response _conflict() =>
@@ -498,10 +604,13 @@ class OrdersApi {
     });
 
     // POST /orders: place a new order. Answers 200 with the stored order
-    // (including `paymentMethod` and `paymentDueAt`), 400 for a body that is
-    // not a JSON object or breaks the rules in [_orderProblem], 503 for a
-    // bank transfer while bank details aren't set up, 409 for a duplicate id,
-    // 503 when [maxStoredOrders] are stored. The order is sent to the stream.
+    // (menu names and prices, `paymentMethod` and `paymentDueAt`) plus its
+    // `customerKey`, `Cache-Control: no-store`, 400 for a
+    // body that is not a JSON object or breaks the rules in [_orderProblem],
+    // 409 for a menu mismatch (see [_priceFromMenu]), 400 for a transfer
+    // order whose menu total is 0, 503 for a bank transfer that is suspended
+    // or not set up, 409 for a duplicate id, 503 when [maxStoredOrders] are
+    // stored. The stored order is sent to the stream.
     // The client still assigns the id (a millisecond timestamp). We only
     // refuse duplicates; generating ids server-side is a later contract change.
     router.post('/orders', (Request req) async {
@@ -510,8 +619,24 @@ class OrdersApi {
       final problem = _orderProblem(body);
       if (problem != null) return Response.badRequest(body: problem);
       final method = body['paymentMethod'] ?? paymentCash;
-      // After the 400 checks: first the suspension (old transfer only), then
-      // the "not set up" answers. Fixed texts; nothing from the request.
+      // MENU-DB3: names and prices come from the menu, never the client.
+      // Everything from here to the insert is synchronous (no `await`), so
+      // a racing menu edit can't split one order between two prices: the
+      // lookup and the insert see the same menu.
+      final priced = _priceFromMenu(body['items'] as List);
+      if (priced.conflict != null) return Response(409, body: priced.conflict);
+      final items = priced.items!;
+      // The total above 0 for a transfer order, from the menu prices.
+      if ((method == paymentBankTransfer ||
+              method == paymentBankTransferStatic) &&
+          _orderTotal(items) <= 0) {
+        return Response.badRequest(
+          body: 'a transfer order must have a total above 0',
+        );
+      }
+      // After the shape 400, the menu 409 and the total 400: first the
+      // suspension (old transfer only), then the "not set up" answers. Fixed
+      // texts; nothing from the request.
       if (method == paymentBankTransfer) {
         if (_bankTransferSuspended) {
           return Response(503, body: 'Bank transfer is suspended');
@@ -536,20 +661,24 @@ class OrdersApi {
       final dueAt = method == paymentBankTransfer ? _deadline() : null;
       final id = body['id'] as String;
       final status = body['status'] as String;
+      // The customer order key: returned once, in this reply; only its hash
+      // is stored (PS-4, PS-5).
+      final key = newOrderKey(_random);
       try {
         _atomically(() {
           _db.execute(
             'INSERT INTO orders (id, customer_name, status, placed_at, '
-            'items_json, payment_method, payment_due_at) '
-            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+            'items_json, payment_method, payment_due_at, customer_key_hash) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             [
               id,
               body['customerName'],
               status,
               body['placedAt'],
-              jsonEncode(body['items']),
+              jsonEncode(items),
               method,
               dueAt,
+              hashOrderKey(key),
             ],
           );
           _statusLog.record(
@@ -572,7 +701,9 @@ class OrdersApi {
             ? Response(409, body: 'An order with this id already exists')
             : _logFailed();
       }
-      return _json(_publish(id));
+      // The reply is a copy of the published order plus the key: the map
+      // sent to the streams never holds it. Never cached (it holds a secret).
+      return _noStoreJson({..._publish(id), 'customerKey': key});
     });
 
     // PATCH /orders/{id} (staff only): change the status. The staff check
@@ -672,10 +803,13 @@ class OrdersApi {
       return _json(_publish(id));
     });
 
-    // POST /orders/{id}/switch-to-cash (customer, no staff ID): switch an
-    // unpaid, or expired within 15 minutes of its deadline, transfer order to
-    // cash. 200 the order, 404 unknown id, 409 any other state.
+    // POST /orders/{id}/switch-to-cash (customer, the order's key in
+    // `X-Order-Key`): switch an unpaid, or expired within 15 minutes of its
+    // deadline, transfer order to cash. 200 the order, 404 unknown id or a
+    // missing or wrong key (checked first, before the lazy expiry check),
+    // 409 any other state.
     router.post('/orders/<id>/switch-to-cash', (Request req, String id) {
+      if (!_keyOpens(req, id)) return _orderNotFound();
       return _switchRoute(id, staff: false, actor: Actor.customer);
     });
 
@@ -688,15 +822,17 @@ class OrdersApi {
       return _switchRoute(id, staff: true, actor: _staffActor(gated));
     });
 
-    // POST /orders/{id}/renew-payment (customer, no staff ID): a fresh
+    // POST /orders/{id}/renew-payment (customer, the order's key in
+    // `X-Order-Key`, checked first): a fresh
     // 5-minute deadline for an order that expired within the last 15 minutes;
     // it goes back to `awaiting_payment` and stays a transfer order. 200 the
-    // order, 404, 409 not renewable (or someone else changed it first; a
+    // order, 404 (unknown id, missing or wrong key), 409 not renewable (or someone else changed it first; a
     // `bank_transfer_static` order is always "not renewable" since it has no
     // deadline to renew and `_isExpired` never matches it), 503 bank
     // transfer not set up, 500 if the audit-log write fails (AL4; the order
     // keeps its old state).
     router.post('/orders/<id>/renew-payment', (Request req, String id) {
+      if (!_keyOpens(req, id)) return _orderNotFound();
       _expireIfOverdue(id);
       final order = _findOrder(id);
       if (order == null) return Response.notFound('Order not found');
@@ -805,17 +941,20 @@ class OrdersApi {
       });
     });
 
-    // GET /orders/{id}/payment-qr (public): the QR text for a live old-style
+    // GET /orders/{id}/payment-qr (customer, the order's key in
+    // `X-Order-Key`, checked first): the QR text for a live old-style
     // `bank_transfer` order. 200 `{payload, amount, reference, dueAt, bank
-    // details}` (never cached), 404 unknown id, 409 not payable (not a live
+    // details}` (never cached), 404 unknown id or a missing or wrong key,
+    // 409 not payable (not a live
     // `awaiting_payment` transfer order, past its deadline, or a total that
     // isn't whole VND above 0 — this also covers every `bank_transfer_static`
     // order, which has no `paymentDueAt` so `due == null` always, and whose
     // QR is the picture named by `staticQrImage` instead), 503 bank transfer
     // not set up, 500 a stored order is malformed. The amount is computed
     // from the stored items only, so it equals what the restaurant sees (also
-    // after a renewal); the request carries nothing but the id.
+    // after a renewal); the request carries nothing else but the key.
     router.get('/orders/<id>/payment-qr', (Request req, String id) {
+      if (!_keyOpens(req, id)) return _orderNotFound();
       // This GET can write: the lazy expiry cancels an already-overdue order,
       // the same as the sweep does.
       _expireIfOverdue(id);
@@ -865,62 +1004,132 @@ class OrdersApi {
     });
 
     // GET /orders/stream: 200 `text/event-stream`, one `data:` line with an
-    // Order JSON per change, first a `: connected` line, then a ping line
-    // every 30 seconds.
-    //
-    // SSE via request.hijack:
-    //
-    // The obvious approach — `Response.ok(controller.stream, headers: ...)` —
-    // flushed headers but silently swallowed the body in our shelf setup. No
-    // bytes ever reached the client, with or without Caddy in front.
-    //
-    // Hijacking gives us the raw socket. We write the HTTP response ourselves
-    // and push `data: ...\n\n` chunks straight to the sink. Downside: hijacked
-    // responses skip shelf middleware (CORS, logging), so we embed the CORS
-    // header inline. Logging just records the GET and a trivial duration;
-    // open-connection time is not tracked.
-    router.get('/orders/stream', (Request req) {
-      req.hijack((channel) {
-        final sink = channel.sink;
+    // Order JSON per change (never a customer key), first a `: connected`
+    // line, then a ping line every 30 seconds. See [_serveSse] for why the
+    // socket is hijacked. There is no GET `/orders/<id>` route, so `stream`
+    // can never be read as an order id.
+    router.get(
+      '/orders/stream',
+      (Request req) => _serveSse(req, _events.stream),
+    );
 
-        sink.add(
-          utf8.encode(
-            'HTTP/1.1 200 OK\r\n'
-            'Content-Type: text/event-stream\r\n'
-            'Cache-Control: no-cache\r\n'
-            'Connection: keep-alive\r\n'
-            'X-Accel-Buffering: no\r\n'
-            'Access-Control-Allow-Origin: *\r\n'
-            '\r\n',
-          ),
+    // GET /my-orders (customer, `X-Order-Keys`): the orders whose customer
+    // key is listed, newest first, never cached. Unknown keys are skipped; no
+    // match at all is a 200 with an empty list (the app needs it to drop dead
+    // keys). 400 for a bad header (fixed text). The replies never carry a key
+    // or its hash ([_orderFromRow] doesn't read the column). Writes nothing.
+    router.get('/my-orders', (Request req) {
+      final keys = orderKeysOf(req);
+      if (keys == null) return Response.badRequest(body: badOrderKeysMessage);
+      final rows = _rowsForKeys(keys);
+      return _noStoreJson(rows.map(_orderFromRow).toList());
+    });
+
+    // GET /my-orders/stream (customer, `X-Order-Keys`): SSE like
+    // `/orders/stream`, but only the events of the matched orders (resolved
+    // once, at connect). Checked before the hijack, each refusal a normal
+    // response: the header (400), then whether any key matches a stored
+    // order (404, the same text as the per-order routes), then the caps
+    // (503, see [CustomerStreamSlots]). The slot is given back exactly once
+    // when the stream closes, however it closes.
+    router.get('/my-orders/stream', (Request req) {
+      final keys = orderKeysOf(req);
+      if (keys == null) return Response.badRequest(body: badOrderKeysMessage);
+      final ids = {
+        for (final row in _rowsForKeys(keys, idsOnly: true))
+          row['id'] as String,
+      };
+      if (ids.isEmpty) return _orderNotFound();
+      final slot = _streamSlots.tryOpen(ids);
+      if (slot == null) return Response(503, body: 'Too many open streams');
+      try {
+        return _serveSse(
+          req,
+          _events.stream.where((event) => ids.contains(event['id'])),
+          onClose: slot.release,
         );
-        // Initial comment line so the client knows the stream is open even
-        // when no orders exist yet.
-        sink.add(utf8.encode(': connected\n\n'));
-
-        final sub = _events.stream.listen((event) {
-          sink.add(utf8.encode('data: ${jsonEncode(event)}\n\n'));
-        });
-
-        // Keep intermediaries (Caddy, nginx, corporate proxies) from closing
-        // idle connections — a SSE "comment" line every 30s is enough.
-        final pingTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-          sink.add(utf8.encode(': ping\n\n'));
-        });
-
-        // Cleanup when the client disconnects. channel.stream completes when
-        // the socket closes from either side.
-        channel.stream.drain<void>().whenComplete(() {
-          sub.cancel();
-          pingTimer.cancel();
-          sink.close();
-        });
-      });
+      } on HijackException {
+        rethrow;
+      } catch (_) {
+        // The request could not be hijacked: no stream, so no slot.
+        slot.release();
+        rethrow;
+      }
     });
 
     return const Pipeline()
         .addMiddleware(corsHeaders())
         .addHandler(router.call);
+  }
+
+  /// The stored orders whose `customer_key_hash` is the hash of one of
+  /// [keys], newest first (`rowid` DESC). Always `?` placeholders. With
+  /// [idsOnly] only the `id` column is read.
+  ResultSet _rowsForKeys(List<String> keys, {bool idsOnly = false}) =>
+      _db.select(
+        'SELECT ${idsOnly ? 'id' : '*'} FROM orders WHERE customer_key_hash '
+        'IN (${List.filled(keys.length, '?').join(', ')}) ORDER BY rowid DESC',
+        [for (final key in keys) hashOrderKey(key)],
+      );
+
+  /// Serves [events] as Server-Sent Events on [req]'s hijacked socket: the
+  /// response head, a `: connected` line, one `data:` line per event and a
+  /// `: ping` line every 30 seconds. [onClose] runs once when the socket
+  /// closes from either side.
+  ///
+  /// SSE via request.hijack:
+  ///
+  /// The obvious approach — `Response.ok(controller.stream, headers: ...)` —
+  /// flushed headers but silently swallowed the body in our shelf setup. No
+  /// bytes ever reached the client, with or without Caddy in front.
+  ///
+  /// Hijacking gives us the raw socket. We write the HTTP response ourselves
+  /// and push `data: ...\n\n` chunks straight to the sink. Downside: hijacked
+  /// responses skip shelf middleware (CORS, logging), so we embed the CORS
+  /// header inline. Logging just records the GET and a trivial duration;
+  /// open-connection time is not tracked.
+  Never _serveSse(
+    Request req,
+    Stream<Map<String, dynamic>> events, {
+    void Function()? onClose,
+  }) {
+    req.hijack((channel) {
+      final sink = channel.sink;
+
+      sink.add(
+        utf8.encode(
+          'HTTP/1.1 200 OK\r\n'
+          'Content-Type: text/event-stream\r\n'
+          'Cache-Control: no-cache\r\n'
+          'Connection: keep-alive\r\n'
+          'X-Accel-Buffering: no\r\n'
+          'Access-Control-Allow-Origin: *\r\n'
+          '\r\n',
+        ),
+      );
+      // Initial comment line so the client knows the stream is open even
+      // when no orders exist yet.
+      sink.add(utf8.encode(': connected\n\n'));
+
+      final sub = events.listen((event) {
+        sink.add(utf8.encode('data: ${jsonEncode(event)}\n\n'));
+      });
+
+      // Keep intermediaries (Caddy, nginx, corporate proxies) from closing
+      // idle connections — a SSE "comment" line every 30s is enough.
+      final pingTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+        sink.add(utf8.encode(': ping\n\n'));
+      });
+
+      // Cleanup when the client disconnects. channel.stream completes when
+      // the socket closes from either side.
+      channel.stream.drain<void>().whenComplete(() {
+        sub.cancel();
+        pingTimer.cancel();
+        sink.close();
+        onClose?.call();
+      });
+    });
   }
 
   /// Server clock + [paymentWindow], cut to whole milliseconds so the text
@@ -1014,6 +1223,13 @@ const statusAwaitingPayment = 'awaiting_payment';
 /// The status staff cancel to, and the expiry sweep sets.
 const statusCancelled = 'cancelled';
 
+/// The fixed 409 texts of `POST /orders` for a menu mismatch (MENU-DB3,
+/// decision PS-3). They never echo an id or any other request data.
+const menuConflictUnknownItem = 'Unknown menu item';
+const menuConflictSoldOut = 'Menu item is sold out';
+const menuConflictUnknownTopping = 'Unknown topping';
+const menuConflictNoToppings = 'This item takes no toppings';
+
 /// Valid `paymentMethod` values.
 const paymentCash = 'cash';
 const paymentBankTransfer = 'bank_transfer';
@@ -1042,6 +1258,8 @@ const expirySweepInterval = Duration(seconds: 15);
 
 // The exact keys allowed in a POSTed order, order line and topping. Any other
 // key is refused by [_hasKeys], so a client can never send `paymentDueAt`.
+// The line and topping `id` are listed as optional only so a missing one gets
+// its own 400 text in [_orderProblem]; they are required (MENU-DB3).
 const _orderRequired = {'id', 'customerName', 'items', 'status', 'placedAt'};
 const _orderOptional = {'paymentMethod'};
 const _itemRequired = {'name', 'quantity', 'price'};
@@ -1079,9 +1297,12 @@ const maxPrice = 1000000;
 
 /// Checks that [order] has exactly the shape of `Order.toJson()` (plus the
 /// optional `paymentMethod`) and obeys the limits above: id, name, status,
-/// payment method, `placedAt`, line count, quantity and prices. Also that the
-/// method and status agree (`cash` needs `preparing`; `bank_transfer` and
-/// `bank_transfer_static` need `awaiting_payment` and a total above 0).
+/// payment method, `placedAt`, line count, quantity and prices, and an `id`
+/// on every line and topping. Also that the method and status agree (`cash`
+/// needs `preparing`; `bank_transfer` and `bank_transfer_static` need
+/// `awaiting_payment`). The client's names and prices are only shape-checked
+/// here; [_priceFromMenu] replaces them, and the transfer total above 0 is
+/// checked on the menu prices after that.
 /// Returns a short message naming the first problem, or null if valid.
 /// Messages are fixed strings — request data is never echoed back.
 String? _orderProblem(Map<String, dynamic> order) {
@@ -1125,15 +1346,16 @@ String? _orderProblem(Map<String, dynamic> order) {
     if (item is! Map<String, dynamic> ||
         !_hasKeys(item, _itemRequired, _itemOptional) ||
         item['name'] is! String) {
-      return 'each item must be {name: string, quantity: int, price: number} '
-          'with optional id and toppings';
+      return 'each item must be {id: string, name: string, quantity: int, '
+          'price: number} with optional toppings';
     }
     if ((item['name'] as String).length > maxNameLength) {
       return 'item name must be at most $maxNameLength characters';
     }
-    // The menu item's id (TOP3). Optional until MENU-DB3 makes it required
-    // and checks it against the menu.
-    if (item.containsKey('id') && !_isNonEmptyString(item['id'])) {
+    // The menu item's id: required (MENU-DB3); it is looked up in the menu
+    // after the shape checks.
+    if (!item.containsKey('id')) return 'each item must have an id';
+    if (!_isNonEmptyString(item['id'])) {
       return 'item id must be a non-empty string of at most $maxIdLength characters';
     }
     final quantity = item['quantity'];
@@ -1149,31 +1371,23 @@ String? _orderProblem(Map<String, dynamic> order) {
       if (problem != null) return problem;
     }
   }
-  // Method and status must agree (the client still sends the status).
+  // Method and status must agree (the client still sends the status). The
+  // total above 0 for a transfer order is checked later, from the menu
+  // prices (MENU-DB3), after the menu checks.
   if (method == paymentCash && status != 'preparing') {
     return 'a cash order must have status preparing';
   }
-  if (method == paymentBankTransfer) {
-    if (status != statusAwaitingPayment) {
-      return 'a bank_transfer order must have status awaiting_payment';
-    }
-    if (_orderTotal(items) <= 0) {
-      return 'a bank_transfer order must have a total above 0';
-    }
+  if (method == paymentBankTransfer && status != statusAwaitingPayment) {
+    return 'a bank_transfer order must have status awaiting_payment';
   }
-  if (method == paymentBankTransferStatic) {
-    if (status != statusAwaitingPayment) {
-      return 'a bank_transfer_static order must have status awaiting_payment';
-    }
-    if (_orderTotal(items) <= 0) {
-      return 'a bank_transfer_static order must have a total above 0';
-    }
+  if (method == paymentBankTransferStatic && status != statusAwaitingPayment) {
+    return 'a bank_transfer_static order must have status awaiting_payment';
   }
   return null;
 }
 
 /// Checks an item's `toppings`: a list of at most [maxToppingsPerItem]
-/// objects, each `{name: string, price: number}` with an optional `id`.
+/// objects, each `{id: string, name: string, price: number}`.
 /// `price` here is the topping's own price; the item's `price` stays the
 /// base price of the dish.
 String? _toppingsProblem(Object? toppings) {
@@ -1185,13 +1399,13 @@ String? _toppingsProblem(Object? toppings) {
     if (topping is! Map<String, dynamic> ||
         !_hasKeys(topping, _toppingRequired, _toppingOptional) ||
         topping['name'] is! String) {
-      return 'each topping must be {name: string, price: number} '
-          'with an optional id';
+      return 'each topping must be {id: string, name: string, price: number}';
     }
     if ((topping['name'] as String).length > maxNameLength) {
       return 'topping name must be at most $maxNameLength characters';
     }
-    if (topping.containsKey('id') && !_isNonEmptyString(topping['id'])) {
+    if (!topping.containsKey('id')) return 'each topping must have an id';
+    if (!_isNonEmptyString(topping['id'])) {
       return 'topping id must be a non-empty string of at most $maxIdLength characters';
     }
     if (!_isValidPrice(topping['price'])) {
@@ -1214,6 +1428,15 @@ num _orderTotal(List items) {
   }
   return total;
 }
+
+/// A menu price as stored in an order. The menu's `price` column is REAL,
+/// so SQLite hands back `25000.0`; a whole price is stored as `25000`, like
+/// the prices clients always sent, so `items_json` and the replies keep
+/// whole numbers.
+num _wholeIfPossible(num price) =>
+    price is double && price.isFinite && price == price.truncateToDouble()
+    ? price.toInt()
+    : price;
 
 /// Finite, not negative and at most [maxPrice]. `1e999` in JSON decodes to
 /// infinity, which is still a `num` but can't be encoded back to JSON.

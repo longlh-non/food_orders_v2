@@ -13,6 +13,8 @@ import 'package:shelf/shelf.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
+import 'customer_keys_helper.dart';
+
 /// `order-status-audit-log`: schema step 12 (`order_status_log`) and the
 /// `OrderStatusLog` hook into every door that changes `orders.status`.
 
@@ -30,7 +32,7 @@ Map<String, dynamic> _order(
   'id': id,
   'customerName': customer,
   'items': [
-    {'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
+    {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
   ],
   'status': 'preparing',
   'placedAt': '2026-11-19T12:00:00.000',
@@ -69,11 +71,17 @@ int _logCount(Database db) =>
     db.select('SELECT COUNT(*) AS n FROM order_status_log').first['n'] as int;
 
 void main() {
+  // Fresh per test (see the setUp below); shared by every send helper.
+  var customerKeys = CustomerKeys();
+  setUp(() => customerKeys = CustomerKeys());
   group('schema step 12', () {
     test('a version 11 database migrates to 12; older rows untouched', () {
       final db = openDatabase(':memory:');
       addTearDown(db.close);
       db.execute('DROP TABLE order_status_log');
+      // Step 13 runs again.
+      db.execute('DROP INDEX orders_customer_key_hash');
+      db.execute('ALTER TABLE orders DROP COLUMN customer_key_hash');
       db.userVersion = 11;
       db.execute(
         "INSERT INTO orders (id, customer_name, status, placed_at, "
@@ -83,7 +91,7 @@ void main() {
 
       migrate(db);
 
-      expect(db.userVersion, 12);
+      expect(db.userVersion, 13);
       expect(db.select('SELECT id FROM orders').map((r) => r['id']), ['keep']);
       expect(_logCount(db), 0);
       final columns = db
@@ -107,7 +115,7 @@ void main() {
       final db = openDatabase(':memory:');
       addTearDown(db.close);
       migrate(db); // openDatabase already ran it once
-      expect(db.userVersion, 12);
+      expect(db.userVersion, 13);
       expect(_logCount(db), 0);
     });
 
@@ -133,7 +141,7 @@ void main() {
 
       migrate(db);
 
-      expect(db.userVersion, 12);
+      expect(db.userVersion, 13);
       expect(_logCount(db), 0);
     });
   });
@@ -197,12 +205,15 @@ void main() {
       String path, {
       Object? body,
       Map<String, String>? headers,
-    }) => Future.sync(
-      () => handler(
+    }) async => customerKeys.capture(
+      method,
+      path,
+      await handler(
         Request(
           method,
           Uri.parse('http://localhost$path'),
-          headers: headers,
+          // The customer routes get the order's key (order-key-backend).
+          headers: customerKeys.headersFor(path, headers),
           body: body is String || body == null ? body : jsonEncode(body),
         ),
       ),
@@ -457,12 +468,15 @@ void main() {
       String path, {
       Object? body,
       Map<String, String>? headers,
-    }) => Future.sync(
-      () => api.handler(
+    }) async => customerKeys.capture(
+      method,
+      path,
+      await api.handler(
         Request(
           method,
           Uri.parse('http://localhost$path'),
-          headers: headers,
+          // The customer routes get the order's key (order-key-backend).
+          headers: customerKeys.headersFor(path, headers),
           body: body is String || body == null ? body : jsonEncode(body),
         ),
       ),
@@ -548,12 +562,15 @@ void main() {
       String path, {
       Object? body,
       Map<String, String>? headers,
-    }) => Future.sync(
-      () => api.handler(
+    }) async => customerKeys.capture(
+      method,
+      path,
+      await api.handler(
         Request(
           method,
           Uri.parse('http://localhost$path'),
-          headers: headers,
+          // The customer routes get the order's key (order-key-backend).
+          headers: customerKeys.headersFor(path, headers),
           body: body is String || body == null ? body : jsonEncode(body),
         ),
       ),
@@ -639,12 +656,15 @@ void main() {
       String path, {
       Object? body,
       Map<String, String>? headers,
-    }) => Future.sync(
-      () => api.handler(
+    }) async => customerKeys.capture(
+      method,
+      path,
+      await api.handler(
         Request(
           method,
           Uri.parse('http://localhost$path'),
-          headers: headers,
+          // The customer routes get the order's key (order-key-backend).
+          headers: customerKeys.headersFor(path, headers),
           body: body is String || body == null ? body : jsonEncode(body),
         ),
       ),
@@ -673,12 +693,15 @@ void main() {
       String path, {
       Object? body,
       Map<String, String>? headers,
-    }) => Future.sync(
-      () => api.handler(
+    }) async => customerKeys.capture(
+      method,
+      path,
+      await api.handler(
         Request(
           method,
           Uri.parse('http://localhost$path'),
-          headers: headers,
+          // The customer routes get the order's key (order-key-backend).
+          headers: customerKeys.headersFor(path, headers),
           body: body is String || body == null ? body : jsonEncode(body),
         ),
       ),

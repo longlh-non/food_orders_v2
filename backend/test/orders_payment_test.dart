@@ -12,6 +12,8 @@ import 'package:shelf/shelf_io.dart' as io;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
+import 'customer_keys_helper.dart';
+
 // Obviously fake bank details.
 const _bankEnv = <String, String?>{
   'BANK_BIN': '000000',
@@ -28,7 +30,7 @@ Map<String, dynamic> _order(String id, {Map<String, dynamic>? extra}) => {
   'id': id,
   'customerName': 'Alice',
   'items': [
-    {'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
+    {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
   ],
   'status': 'preparing',
   'placedAt': '2026-11-19T12:00:00.000',
@@ -43,6 +45,7 @@ Map<String, dynamic> _transfer(String id) => _order(
 void main() {
   late Database db;
   late OrdersApi api;
+  var customerKeys = CustomerKeys();
   final clock = DateTime.utc(2026, 11, 19, 8, 0);
 
   void open({Map<String, String?> env = _bankEnv}) {
@@ -58,6 +61,7 @@ void main() {
   }
 
   setUp(open);
+  setUp(() => customerKeys = CustomerKeys());
 
   tearDown(() async {
     await api.close();
@@ -69,13 +73,19 @@ void main() {
     String path, {
     Object? body,
     Map<String, String>? headers,
-  }) => Future.sync(
-    () => api.handler(
+  }) async => customerKeys.capture(
+    method,
+    path,
+    await api.handler(
       Request(
         method,
         Uri.parse('http://localhost$path'),
-        // PATCH is a staff route now: send the staff proof with it.
-        headers: method == 'PATCH' ? {..._staff, ...?headers} : headers,
+        // PATCH is a staff route: send the staff proof with it. The customer
+        // routes get the order's key (order-key-backend).
+        headers: customerKeys.headersFor(
+          path,
+          method == 'PATCH' ? {..._staff, ...?headers} : headers,
+        ),
         body: body is String || body == null ? body : jsonEncode(body),
       ),
     ),
@@ -111,7 +121,9 @@ void main() {
         expect(order['paymentMethod'], 'bank_transfer');
         expect(order['status'], 'awaiting_payment');
         expect(order['paymentDueAt'], '2026-11-19T08:05:00.000Z');
-        expect((await list()).single, order);
+        // The list carries the same order, without the customer key
+        // (order-key-backend: only the POST reply has it).
+        expect((await list()).single, withoutKey(order));
       },
     );
 
@@ -197,13 +209,15 @@ void main() {
     }
 
     test('bank_transfer with a total of 0 -> 400', () async {
+      // The total comes from the menu (MENU-DB3): a 0-priced menu item.
+      db.execute("UPDATE menu_items SET price = 0 WHERE id = 'tra-da'");
       final r = await send(
         'POST',
         '/orders',
         body: {
           ..._transfer('free'),
           'items': [
-            {'name': 'Free', 'quantity': 1, 'price': 0},
+            {'id': 'tra-da', 'name': 'Free', 'quantity': 1, 'price': 0},
           ],
         },
       );
@@ -212,6 +226,9 @@ void main() {
     });
 
     test('bank_transfer: a topping makes the total above 0', () async {
+      // A 0-priced food on the menu (MENU-DB3); the topping's menu price
+      // makes the total above 0.
+      db.execute("UPDATE menu_items SET price = 0 WHERE id = 'xoi-thit'");
       final r = await send(
         'POST',
         '/orders',
@@ -219,11 +236,12 @@ void main() {
           ..._transfer('tp'),
           'items': [
             {
+              'id': 'xoi-thit',
               'name': 'Free',
               'quantity': 1,
               'price': 0,
               'toppings': [
-                {'name': 'Thêm chả', 'price': 10000},
+                {'id': 'cha', 'name': 'Thêm chả', 'price': 10000},
               ],
             },
           ],
@@ -233,13 +251,15 @@ void main() {
     });
 
     test('cash with a total of 0 is still allowed', () async {
+      // A 0-priced menu item (MENU-DB3).
+      db.execute("UPDATE menu_items SET price = 0 WHERE id = 'tra-da'");
       final r = await send(
         'POST',
         '/orders',
         body: {
           ..._order('free'),
           'items': [
-            {'name': 'Free', 'quantity': 1, 'price': 0},
+            {'id': 'tra-da', 'name': 'Free', 'quantity': 1, 'price': 0},
           ],
         },
       );
@@ -476,7 +496,7 @@ void main() {
 
   group('migration', () {
     test('a fresh database reaches version 10', () {
-      expect(db.userVersion, 12);
+      expect(db.userVersion, 13);
     });
 
     test(
@@ -486,6 +506,9 @@ void main() {
         addTearDown(v6.close);
         v6.execute('DROP TABLE staff_sessions'); // step 11 runs again
         v6.execute('DROP TABLE order_status_log'); // step 12 runs again
+        // Step 13 runs again.
+        v6.execute('DROP INDEX orders_customer_key_hash');
+        v6.execute('ALTER TABLE orders DROP COLUMN customer_key_hash');
         v6.execute('ALTER TABLE orders DROP COLUMN payment_method');
         v6.execute('ALTER TABLE orders DROP COLUMN payment_due_at');
         v6.userVersion = 6;
@@ -508,7 +531,7 @@ void main() {
 
         migrate(v6);
 
-        expect(v6.userVersion, 12);
+        expect(v6.userVersion, 13);
         final rows = v6.select(
           'SELECT id, status, payment_method, payment_due_at FROM orders ORDER BY rowid',
         );

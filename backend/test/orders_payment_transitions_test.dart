@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:food_orders_backend/database.dart';
+import 'package:food_orders_backend/order_keys.dart';
 import 'package:food_orders_backend/orders_api.dart';
 import 'package:food_orders_backend/shop_settings.dart';
 import 'package:food_orders_backend/staff_gate.dart';
@@ -10,6 +11,8 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as io;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
+
+import 'customer_keys_helper.dart';
 
 const _bankEnv = <String, String?>{
   'BANK_BIN': '000000',
@@ -25,7 +28,7 @@ Map<String, dynamic> _order(String id, {Map<String, dynamic>? extra}) => {
   'id': id,
   'customerName': 'Alice',
   'items': [
-    {'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
+    {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
   ],
   'status': 'preparing',
   'placedAt': '2026-11-19T12:00:00.000',
@@ -40,6 +43,7 @@ Map<String, dynamic> _transfer(String id) => _order(
 void main() {
   late Database db;
   late OrdersApi api;
+  var customerKeys = CustomerKeys();
   var clock = DateTime.utc(2026, 11, 19, 8, 0);
   // The first transfer order placed at 08:00 is due at 08:05.
   final due = DateTime.utc(2026, 11, 19, 8, 5);
@@ -58,6 +62,7 @@ void main() {
   }
 
   setUp(open);
+  setUp(() => customerKeys = CustomerKeys());
   tearDown(() async {
     await api.close();
     db.close();
@@ -68,13 +73,19 @@ void main() {
     String path, {
     Object? body,
     Map<String, String>? headers,
-  }) => Future.sync(
-    () => api.handler(
+  }) async => customerKeys.capture(
+    method,
+    path,
+    await api.handler(
       Request(
         method,
         Uri.parse('http://localhost$path'),
-        // PATCH is a staff route now: send the staff proof with it.
-        headers: method == 'PATCH' ? {..._staff, ...?headers} : headers,
+        // PATCH is a staff route: send the staff proof with it. The customer
+        // routes get the order's key (order-key-backend).
+        headers: customerKeys.headersFor(
+          path,
+          method == 'PATCH' ? {..._staff, ...?headers} : headers,
+        ),
         body: body is String || body == null ? body : jsonEncode(body),
       ),
     ),
@@ -369,13 +380,16 @@ void main() {
       await expire('t');
       await api.close();
       db.close();
-      // Same data is needed: rebuild with disabled settings.
+      // Same data is needed: rebuild with disabled settings. The order keeps
+      // its customer key (order-key-backend), so the stored hash is copied.
+      final key = customerKeys.keys['t']!;
       open(env: {});
       db.execute(
         "INSERT INTO orders (id, customer_name, status, placed_at, items_json, "
-        "payment_method, payment_due_at) VALUES ('t', 'A', 'cancelled', "
-        "'2026-11-19T12:00:00.000', '[]', 'bank_transfer', "
-        "'2026-11-19T07:59:00.000Z')",
+        "payment_method, payment_due_at, customer_key_hash) VALUES ('t', 'A', "
+        "'cancelled', '2026-11-19T12:00:00.000', '[]', 'bank_transfer', "
+        "'2026-11-19T07:59:00.000Z', ?)",
+        [hashOrderKey(key)],
       );
       expect((await renew('t')).statusCode, 503);
       await place(_order('cash'));

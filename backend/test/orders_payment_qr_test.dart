@@ -9,6 +9,8 @@ import 'package:shelf/shelf.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
+import 'customer_keys_helper.dart';
+
 import 'vietqr_test.dart' show asMap, readTlv;
 
 // Obviously fake bank details.
@@ -23,20 +25,21 @@ const _staffPassword = 'staff-password-for-tests-1234';
 const _staff = {'x-staff-id': _staffId, 'x-staff-password': _staffPassword};
 const _id = '1763550482913';
 
-// 2 x (25000 + 10000) + 4000 = 74000
+// 2 x (25000 + 10000) + 4000 = 74000, the seeded menu prices (MENU-DB3).
 Map<String, dynamic> _order(String id, {Map<String, dynamic>? extra}) => {
   'id': id,
   'customerName': 'Alice',
   'items': [
     {
+      'id': 'xoi-thit',
       'name': 'Xoi thit',
       'quantity': 2,
       'price': 25000,
       'toppings': [
-        {'name': 'Them cha', 'price': 10000},
+        {'id': 'cha', 'name': 'Them cha', 'price': 10000},
       ],
     },
-    {'name': 'Tra da', 'quantity': 1, 'price': 4000},
+    {'id': 'tra-da', 'name': 'Tra da', 'quantity': 1, 'price': 4000},
   ],
   'status': 'preparing',
   'placedAt': '2026-11-19T12:00:00.000',
@@ -51,6 +54,7 @@ Map<String, dynamic> _transfer(String id) => _order(
 void main() {
   late Database db;
   late OrdersApi api;
+  var customerKeys = CustomerKeys();
   var clock = DateTime.utc(2026, 11, 19, 8, 0);
 
   void open({Map<String, String?> env = _bankEnv}) {
@@ -67,6 +71,7 @@ void main() {
   }
 
   setUp(open);
+  setUp(() => customerKeys = CustomerKeys());
   tearDown(() async {
     await api.close();
     db.close();
@@ -77,13 +82,19 @@ void main() {
     String path, {
     Object? body,
     Map<String, String>? headers,
-  }) => Future.sync(
-    () => api.handler(
+  }) async => customerKeys.capture(
+    method,
+    path,
+    await api.handler(
       Request(
         method,
         Uri.parse('http://localhost$path'),
-        // PATCH is a staff route now: send the staff proof with it.
-        headers: method == 'PATCH' ? {..._staff, ...?headers} : headers,
+        // PATCH is a staff route: send the staff proof with it. The customer
+        // routes get the order's key (order-key-backend).
+        headers: customerKeys.headersFor(
+          path,
+          method == 'PATCH' ? {..._staff, ...?headers} : headers,
+        ),
         body: body is String || body == null ? body : jsonEncode(body),
       ),
     ),
@@ -279,9 +290,12 @@ void main() {
     );
 
     test('409 when the stored total is not whole VND', () async {
+      // The stored price now comes from the menu (MENU-DB3), so the odd
+      // price is put on the menu row, not in the request.
+      db.execute("UPDATE menu_items SET price = 100.5 WHERE id = 'tra-da'");
       final o = _transfer(_id);
       o['items'] = [
-        {'name': 'Odd', 'quantity': 1, 'price': 100.5},
+        {'id': 'tra-da', 'name': 'Odd', 'quantity': 1, 'price': 100.5},
       ];
       await place(o);
       expect((await qr(_id)).statusCode, 409);

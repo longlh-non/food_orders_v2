@@ -136,7 +136,7 @@ Map<String, dynamic> _cashOrder(String id) => {
   'id': id,
   'customerName': 'Alice',
   'items': [
-    {'name': 'Xôi thịt', 'quantity': 1, 'price': 25000},
+    {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 1, 'price': 25000},
   ],
   'status': 'preparing',
   'placedAt': '2026-11-28T12:00:00.000',
@@ -153,13 +153,16 @@ void main() {
       addTearDown(db.close);
       db.execute('DROP TABLE staff_sessions');
       db.execute('DROP TABLE order_status_log'); // step 12 runs again
+      // Step 13 runs again.
+      db.execute('DROP INDEX orders_customer_key_hash');
+      db.execute('ALTER TABLE orders DROP COLUMN customer_key_hash');
       db.userVersion = 10;
       db.execute(
         "INSERT INTO orders (id, customer_name, status, placed_at, items_json) "
         "VALUES ('keep', 'N', 'preparing', '2026-11-28T10:00:00', '[]')",
       );
       migrate(db);
-      expect(db.userVersion, 12);
+      expect(db.userVersion, 13);
       expect(db.select('SELECT id FROM orders').single['id'], 'keep');
       expect(
         db
@@ -184,7 +187,7 @@ void main() {
         throwsA(isA<SqliteException>()),
       );
       migrate(db); // a second run changes nothing
-      expect(db.userVersion, 12);
+      expect(db.userVersion, 13);
     });
   });
 

@@ -25,7 +25,7 @@ Map<String, dynamic> _order(String id, {Map<String, dynamic>? extra}) => {
   'id': id,
   'customerName': 'Alice',
   'items': [
-    {'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
+    {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
   ],
   'status': 'preparing',
   'placedAt': '2026-11-19T12:00:00.000',
@@ -152,6 +152,8 @@ void main() {
     }
 
     test('a total of 0 -> 400', () async {
+      // The total comes from the menu (MENU-DB3): a 0-priced menu item.
+      db.execute("UPDATE menu_items SET price = 0 WHERE id = 'tra-da'");
       final r = await send(
         'POST',
         '/orders',
@@ -159,7 +161,7 @@ void main() {
           's1',
           extra: {
             'items': [
-              {'name': 'Free', 'quantity': 1, 'price': 0},
+              {'id': 'tra-da', 'name': 'Free', 'quantity': 1, 'price': 0},
             ],
           },
         ),

@@ -11,6 +11,8 @@ import 'package:shelf/shelf_io.dart' as io;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
+import 'customer_keys_helper.dart';
+
 const staffHeaders = {
   'x-staff-id': 'test-staff',
   'x-staff-password': 'staff-password-for-tests-1234',
@@ -24,7 +26,9 @@ Map<String, dynamic> sampleOrder(String id) => {
   'id': id,
   'customerName': 'Alice',
   'items': [
-    {'name': 'Pho', 'quantity': 2, 'price': 9.5},
+    // Name and price match the seeded menu row, so the stored order (priced
+    // from the menu, MENU-DB3) equals what was sent.
+    {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
   ],
   'status': 'preparing',
   'placedAt': '2026-10-30T12:00:00.000',
@@ -161,7 +165,8 @@ void main() {
       ...sampleOrder('1'),
       'items': [item],
     };
-    final pho = {'name': 'Pho', 'quantity': 2, 'price': 9.5};
+    // A menu id, so each case below is refused for its own limit only.
+    final pho = {'id': 'xoi-thit', 'name': 'Pho', 'quantity': 2, 'price': 9.5};
 
     for (final (label, order) in [
       (
@@ -174,7 +179,7 @@ void main() {
         withItem({
           ...pho,
           'toppings': [
-            {'name': long, 'price': 1000},
+            {'id': 'cha', 'name': long, 'price': 1000},
           ],
         }),
       ),
@@ -199,7 +204,7 @@ void main() {
         withItem({
           ...pho,
           'toppings': [
-            {'name': 'Thêm chả', 'price': maxPrice + 1},
+            {'id': 'cha', 'name': 'Thêm chả', 'price': maxPrice + 1},
           ],
         }),
       ),
@@ -224,11 +229,12 @@ void main() {
           'items': [
             ...List.filled(maxItemsPerOrder - 1, pho),
             {
+              'id': 'xoi-thit',
               'name': exact,
               'quantity': maxQuantity,
               'price': maxPrice,
               'toppings': [
-                {'name': exact, 'price': maxPrice},
+                {'id': 'cha', 'name': exact, 'price': maxPrice},
               ],
             },
           ],
@@ -281,7 +287,11 @@ void main() {
       final response = await send('POST', '/orders', body: sampleOrder('1'));
 
       expect(response.statusCode, 200);
-      expect(await readJson(response), stored(sampleOrder('1')));
+      // The reply is the stored order plus its customer key
+      // (order-key-backend); the list never carries the key.
+      final reply = await readJson(response) as Map;
+      expect(reply['customerKey'], isA<String>());
+      expect(withoutKey(reply), stored(sampleOrder('1')));
       expect(await listOrders(), [stored(sampleOrder('1'))]);
     });
 
@@ -338,31 +348,55 @@ void main() {
       ),
       (
         'an item with an unknown field',
-        withItem({'name': 'Pho', 'quantity': 1, 'price': 9.5, 'note': 'x'}),
+        withItem({
+          'id': 'xoi-thit',
+          'name': 'Pho',
+          'quantity': 1,
+          'price': 9.5,
+          'note': 'x',
+        }),
       ),
-      ('an item missing price', withItem({'name': 'Pho', 'quantity': 1})),
+      (
+        'an item missing price',
+        withItem({'id': 'xoi-thit', 'name': 'Pho', 'quantity': 1}),
+      ),
       (
         'a fractional quantity',
-        withItem({'name': 'Pho', 'quantity': 1.5, 'price': 9.5}),
+        withItem({
+          'id': 'xoi-thit',
+          'name': 'Pho',
+          'quantity': 1.5,
+          'price': 9.5,
+        }),
       ),
       (
         'a string price',
-        withItem({'name': 'Pho', 'quantity': 1, 'price': '9.5'}),
+        withItem({
+          'id': 'xoi-thit',
+          'name': 'Pho',
+          'quantity': 1,
+          'price': '9.5',
+        }),
       ),
       (
         'an infinite price (1e999 in JSON)',
         // Sent as raw JSON: jsonEncode can't produce Infinity itself.
         '{"id":"1","customerName":"Alice","status":"preparing",'
             '"placedAt":"2026-10-30T12:00:00.000",'
-            '"items":[{"name":"Pho","quantity":1,"price":1e999}]}',
+            '"items":[{"id":"xoi-thit","name":"Pho","quantity":1,"price":1e999}]}',
       ),
       (
         'a negative price',
-        withItem({'name': 'Pho', 'quantity': 1, 'price': -1}),
+        withItem({'id': 'xoi-thit', 'name': 'Pho', 'quantity': 1, 'price': -1}),
       ),
       (
         'a zero quantity',
-        withItem({'name': 'Pho', 'quantity': 0, 'price': 9.5}),
+        withItem({
+          'id': 'xoi-thit',
+          'name': 'Pho',
+          'quantity': 0,
+          'price': 9.5,
+        }),
       ),
       ('a year-only placedAt', {...sampleOrder('1'), 'placedAt': '2026'}),
       (
@@ -371,7 +405,7 @@ void main() {
       ),
       (
         'a numeric item name',
-        withItem({'name': 7, 'quantity': 1, 'price': 9.5}),
+        withItem({'id': 'xoi-thit', 'name': 7, 'quantity': 1, 'price': 9.5}),
       ),
     ]) {
       test('rejects $label', () async {
@@ -383,7 +417,12 @@ void main() {
     }
 
     test('accepts a whole-number price', () async {
-      final order = withItem({'name': 'Tea', 'quantity': 1, 'price': 2});
+      final order = withItem({
+        'id': 'tra-da',
+        'name': 'Trà đá',
+        'quantity': 1,
+        'price': 4000,
+      });
 
       final response = await send('POST', '/orders', body: order);
 
@@ -411,21 +450,26 @@ void main() {
       'items': [item],
     };
 
-    const xoi = {'name': 'Xôi thịt', 'quantity': 1, 'price': 25000};
+    const xoi = {
+      'id': 'xoi-thit',
+      'name': 'Xôi thịt',
+      'quantity': 1,
+      'price': 25000,
+    };
 
     test('accepts toppings, echoes them and stores them', () async {
       final order = orderWithItem({
         ...xoi,
         'toppings': [
-          {'name': 'Thêm chả', 'price': 10000},
-          {'name': 'Thêm trứng tráng', 'price': 8000},
+          {'id': 'cha', 'name': 'Thêm chả', 'price': 10000},
+          {'id': 'trung-trang', 'name': 'Thêm trứng tráng', 'price': 8000},
         ],
       });
 
       final response = await send('POST', '/orders', body: order);
 
       expect(response.statusCode, 200);
-      expect(await readJson(response), stored(order));
+      expect(withoutKey(await readJson(response) as Map), stored(order));
       expect(await listOrders(), [stored(order)]);
     });
 
@@ -484,7 +528,7 @@ void main() {
         ...xoi,
         'toppings': [
           for (var i = 0; i < maxToppingsPerItem; i++)
-            {'name': 'Topping $i', 'price': 1000},
+            {'id': 'cha', 'name': 'Topping $i', 'price': 1000},
         ],
       });
 
@@ -492,7 +536,11 @@ void main() {
     });
 
     test('an order stored in the old shape still reads back unchanged', () async {
-      final oldItems = [xoi];
+      // A line stored before ids were required: no `id` (MENU-DB3 needs one
+      // only on new orders).
+      final oldItems = [
+        {'name': 'Xôi thịt', 'quantity': 1, 'price': 25000},
+      ];
       db.execute(
         'INSERT INTO orders (id, customer_name, status, placed_at, items_json) '
         'VALUES (?, ?, ?, ?, ?)',
@@ -525,7 +573,7 @@ void main() {
         {
           ...xoi,
           'toppings': [
-            {'name': 'Thêm chả', 'price': 10000, 'note': 'x'},
+            {'id': 'cha', 'name': 'Thêm chả', 'price': 10000, 'note': 'x'},
           ],
         },
       ),
@@ -534,7 +582,7 @@ void main() {
         {
           ...xoi,
           'toppings': [
-            {'price': 10000},
+            {'id': 'cha', 'price': 10000},
           ],
         },
       ),
@@ -543,7 +591,7 @@ void main() {
         {
           ...xoi,
           'toppings': [
-            {'name': 'Thêm chả'},
+            {'id': 'cha', 'name': 'Thêm chả'},
           ],
         },
       ),
@@ -572,7 +620,7 @@ void main() {
         {
           ...xoi,
           'toppings': [
-            {'name': 'Thêm chả', 'price': -1},
+            {'id': 'cha', 'name': 'Thêm chả', 'price': -1},
           ],
         },
       ),
@@ -581,7 +629,7 @@ void main() {
         {
           ...xoi,
           'toppings': [
-            {'name': 'Thêm chả', 'price': '10000'},
+            {'id': 'cha', 'name': 'Thêm chả', 'price': '10000'},
           ],
         },
       ),
@@ -591,7 +639,7 @@ void main() {
           ...xoi,
           'toppings': [
             for (var i = 0; i <= maxToppingsPerItem; i++)
-              {'name': 'Topping $i', 'price': 1000},
+              {'id': 'cha', 'name': 'Topping $i', 'price': 1000},
           ],
         },
       ),
@@ -619,8 +667,8 @@ void main() {
         body:
             '{"id":"t9","customerName":"Bao","status":"preparing",'
             '"placedAt":"2026-11-12T12:00:00.000",'
-            '"items":[{"name":"Xôi","quantity":1,"price":25000,'
-            '"toppings":[{"name":"Chả","price":1e999}]}]}',
+            '"items":[{"id":"xoi-thit","name":"Xôi","quantity":1,"price":25000,'
+            '"toppings":[{"id":"cha","name":"Chả","price":1e999}]}]}',
       );
 
       expect(response.statusCode, 400);
@@ -778,7 +826,7 @@ void main() {
       final fileDb = openDatabase(dbPath);
       addTearDown(fileDb.close);
 
-      expect(fileDb.userVersion, 12);
+      expect(fileDb.userVersion, 13);
     });
 
     test('reopening does not re-run the migration or lose data', () async {
@@ -790,7 +838,7 @@ void main() {
 
       final reopenedDb = openDatabase(dbPath);
       addTearDown(reopenedDb.close);
-      expect(reopenedDb.userVersion, 12);
+      expect(reopenedDb.userVersion, 13);
       expect(reopenedDb.select('SELECT id FROM orders').length, 1);
     });
 
@@ -807,8 +855,10 @@ void main() {
     final order = {
       ...sampleOrder('1'),
       'customerName': "Robert'); DROP TABLE orders;--",
+      // The item name now comes from the menu (MENU-DB3), so only the
+      // customer name carries request text into SQL here.
       'items': [
-        {'name': '"Pho" \'special\'', 'quantity': 1, 'price': 9.5},
+        {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 1, 'price': 25000},
       ],
     };
 
