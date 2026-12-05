@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 
 import '../../shared/api/order_api_client.dart';

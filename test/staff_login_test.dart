@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+// ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_orders/restaurant/api/menu_admin_client.dart';
@@ -134,24 +135,30 @@ void main() {
       debugPrint = (message, {wrapWidth}) => printed.add('$message');
       addTearDown(() => debugPrint = previousPrint);
 
-      final session = signedOut((_) async => loginReply(), storage: storage);
-      await tester.pumpWidget(const RestaurantApp());
-      await typeLogin(tester);
-      await tester.tap(loginButton());
-      await tester.pumpAndSettle();
+      // Restored in the body too: Flutter 3.47.7 checks the debug variables
+      // before tear-downs run (addTearDown stays as a backstop).
+      try {
+        final session = signedOut((_) async => loginReply(), storage: storage);
+        await tester.pumpWidget(const RestaurantApp());
+        await typeLogin(tester);
+        await tester.tap(loginButton());
+        await tester.pumpAndSettle();
 
-      expect(find.byType(OrdersPage), findsOneWidget);
-      expect(find.byType(StaffLoginPage), findsNothing);
-      expect(session.signedIn, isTrue);
-      expect(storage.value?.token, fakeStaffToken);
-      final request = staffRequests.single;
-      expect(request.url.path, '/api/staff/login');
-      expect(jsonDecode(request.body), {'id': staffId, 'password': password});
-      // The token is never shown or printed.
-      expect(find.textContaining(fakeStaffToken), findsNothing);
-      expect(showsAnywhere(fakeStaffToken), isFalse);
-      expect(printed.join('\n'), isNot(contains(fakeStaffToken)));
-      expect(showsAnywhere(password), isFalse);
+        expect(find.byType(OrdersPage), findsOneWidget);
+        expect(find.byType(StaffLoginPage), findsNothing);
+        expect(session.signedIn, isTrue);
+        expect(storage.value?.token, fakeStaffToken);
+        final request = staffRequests.single;
+        expect(request.url.path, '/api/staff/login');
+        expect(jsonDecode(request.body), {'id': staffId, 'password': password});
+        // The token is never shown or printed.
+        expect(find.textContaining(fakeStaffToken), findsNothing);
+        expect(showsAnywhere(fakeStaffToken), isFalse);
+        expect(printed.join('\n'), isNot(contains(fakeStaffToken)));
+        expect(showsAnywhere(password), isFalse);
+      } finally {
+        debugPrint = previousPrint;
+      }
     });
 
     testWidgets('a stored valid session goes straight to the orders page', (
