@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:food_orders_backend/database.dart';
 import 'package:food_orders_backend/order_keys.dart';
+import 'package:food_orders_backend/order_limits.dart';
 import 'package:food_orders_backend/orders_api.dart';
 import 'package:food_orders_backend/shop_settings.dart';
 import 'package:food_orders_backend/staff_gate.dart';
@@ -139,6 +140,9 @@ void main() {
       bankTransferSuspended: false,
       staffGate: feed.gate,
       customerStreamSlots: slots,
+      // "two orders never share a key" posts 30 orders from one test
+      // client: above the per-client limit of 20 (order-abuse-limits).
+      orderLimits: const OrderLimits(ordersPerClient: 1000),
     );
   }
 

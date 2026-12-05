@@ -472,6 +472,24 @@ void main() {
       expect((await connect({staffSessionHeader: token})).statusCode, 401);
     });
 
+    test(
+      'a session check that throws closes the stream (fail closed)',
+      () async {
+        // Review follow-up (execute-staff-orders-feed-backend, code P2-1): the
+        // database behind the sessions goes away, so `stillAllowed` throws at
+        // the next ping; the server must end the connection, not keep it.
+        final token = login();
+        final s = await openStream(token);
+        expect(await nextLine(s.lines), ': connected');
+        db.close();
+        // tearDown closes `db` again; give it a fresh one to close.
+        db = openDatabase(':memory:');
+
+        await s.done.timeout(const Duration(seconds: 5));
+        expect(s.received.toString(), isNot(contains(token)));
+      },
+    );
+
     test('the token appears in no stream byte, log line or stderr', () async {
       final captured = _CapturedStderr();
       await IOOverrides.runZoned(() async {

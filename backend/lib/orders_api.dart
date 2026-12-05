@@ -8,7 +8,9 @@ import 'package:shelf_cors_headers/shelf_cors_headers.dart';
 import 'package:shelf_router/shelf_router.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'client_address.dart';
 import 'order_keys.dart';
+import 'order_limits.dart';
 import 'order_status_log.dart';
 import 'orders_export.dart';
 import 'orders_report.dart';
@@ -45,6 +47,13 @@ class OrdersApi {
   /// [ssePingInterval] is how often both streams send `: ping` (and the staff
   /// stream re-checks its session, PS-11); tests pass a short one, the server
   /// uses the default, [defaultSsePingInterval].
+  /// [orderLimits] are the abuse limits on `POST /orders` (PS-13, PS-15,
+  /// PS-23) and its body-read deadline; tests pass small or large ones, the
+  /// server uses the defaults. [clientAddresses] works out the client
+  /// address (PS-12, PS-14); without it only `127.0.0.1` and `::1` are
+  /// trusted proxies. [log] receives the two runtime lines of the limits
+  /// (the ceiling line and the untrusted `X-Forwarded-For` line); default
+  /// stderr.
   OrdersApi(
     this._db, {
     this.maxStoredOrders = defaultMaxStoredOrders,
@@ -56,7 +65,20 @@ class OrdersApi {
     int? orderStatusLogCap,
     CustomerStreamSlots? customerStreamSlots,
     this._ssePingInterval = defaultSsePingInterval,
-  }) : _gate = staffGate ?? StaffGate(),
+    OrderLimits orderLimits = const OrderLimits(),
+    ClientAddressResolver? clientAddresses,
+    void Function(String line)? log,
+  }) : _limits = orderLimits,
+       _addresses =
+           clientAddresses ??
+           ClientAddressResolver(TrustedProxies.parse(null), log: log),
+       _ceiling = OrderCeiling(
+         limit: orderLimits.globalCeiling,
+         window: orderLimits.window,
+         inFlightWait: orderLimits.bodyReadTimeout,
+         log: log,
+       ),
+       _gate = staffGate ?? StaffGate(),
        _streamSlots = customerStreamSlots ?? CustomerStreamSlots(),
        _settings = shopSettings ?? ShopSettings({}),
        _now = now ?? DateTime.now,
@@ -105,6 +127,31 @@ class OrdersApi {
 
   /// How often an open stream gets a `: ping` line.
   final Duration _ssePingInterval;
+
+  /// The numbers of the abuse limits on `POST /orders`.
+  final OrderLimits _limits;
+
+  /// Works out the client address (never stored, logged or echoed).
+  final ClientAddressResolver _addresses;
+
+  /// The global ceiling on `POST /orders` (PS-23).
+  final OrderCeiling _ceiling;
+
+  /// The address table behind the per-client rate limit, the per-address
+  /// unpaid static cap and the per-address stream backstop (PS-13).
+  late final ClientTable _clients = ClientTable(
+    maxEntries: _limits.maxTrackedClients,
+    window: _limits.window,
+    stillUnpaid: _isUnpaidStatic,
+    now: _now,
+  );
+
+  /// Whether the order [id] is a `bank_transfer_static` order still in
+  /// `awaiting_payment` (the per-address unpaid static count, PS-15).
+  bool _isUnpaidStatic(String id) => _db.select(
+    'SELECT 1 FROM orders WHERE id = ? AND status = ? AND payment_method = ?',
+    [id, statusAwaitingPayment, paymentBankTransferStatic],
+  ).isNotEmpty;
 
   /// Where customer order keys come from (never a seeded generator).
   final Random _random = Random.secure();
@@ -470,6 +517,162 @@ class OrdersApi {
     return updated == null ? _conflict() : _json(updated);
   }
 
+  /// The rest of `POST /orders` after the limits let it through (see the
+  /// route): the body read (the only `await`, with the deadline
+  /// [OrderLimits.bodyReadTimeout]: 400 "Request body took too long", an
+  /// invalid body as the contract allows; no new status code), then everything else in one
+  /// synchronous step up to and including the `INSERT`, so the ceiling's
+  /// second check, the menu lookup and the insert see the same state.
+  /// [client] is the caller's address-table bucket (for the per-address
+  /// unpaid static cap); [slot] is committed only when the order is stored.
+  /// [countedAt] is when the attempt was counted on [client], so a 429 from
+  /// the ceiling's second check can take it back.
+  Future<Response> _createOrder(
+    Request req,
+    ClientBucket client,
+    CeilingSlot slot,
+    DateTime countedAt,
+  ) async {
+    final Map<String, dynamic>? read;
+    try {
+      read = await _readJsonObject(req).timeout(_limits.bodyReadTimeout);
+    } on TimeoutException {
+      return Response.badRequest(body: bodyTooSlowMessage);
+    }
+    final body = read;
+    if (body == null) return _badRequest();
+
+    final problem = _orderProblem(body);
+    if (problem != null) return Response.badRequest(body: problem);
+    final method = body['paymentMethod'] ?? paymentCash;
+    // MENU-DB3: names and prices come from the menu, never the client.
+    // Everything from here to the insert is synchronous (no `await`), so
+    // a racing menu edit can't split one order between two prices: the
+    // lookup and the insert see the same menu.
+    final priced = _priceFromMenu(body['items'] as List);
+    if (priced.conflict != null) return Response(409, body: priced.conflict);
+    final items = priced.items!;
+    // The total above 0 for a transfer order, from the menu prices.
+    if ((method == paymentBankTransfer ||
+            method == paymentBankTransferStatic) &&
+        _orderTotal(items) <= 0) {
+      return Response.badRequest(
+        body: 'a transfer order must have a total above 0',
+      );
+    }
+    // After the shape 400, the menu 409 and the total 400: first the
+    // suspension (old transfer only), then the "not set up" answers. Fixed
+    // texts; nothing from the request.
+    if (method == paymentBankTransfer) {
+      if (_bankTransferSuspended) {
+        return Response(503, body: 'Bank transfer is suspended');
+      }
+      if (!_settings.transferEnabled) {
+        return Response(503, body: 'Bank transfer is not set up');
+      }
+    }
+    if (method == paymentBankTransferStatic && !_staticQrReady) {
+      return Response(503, body: 'Static QR transfer is not set up');
+    }
+    // The unpaid static cap (PS-15), after "not set up" and before the
+    // duplicate id: in total (the database) and per client address (the ids
+    // this bucket placed that are still unpaid). Cash is never refused here.
+    if (method == paymentBankTransferStatic && _unpaidStaticFull(client)) {
+      return Response(503, body: tooManyUnpaidStaticMessage);
+    }
+    if (_findOrder(body['id'] as String) != null) {
+      return Response(409, body: 'An order with this id already exists');
+    }
+    final count = _db.select('SELECT COUNT(*) AS n FROM orders').first['n'];
+    if ((count as int) >= maxStoredOrders) {
+      return Response(503, body: 'Order storage is full');
+    }
+    // Always `?` placeholders: request data is never pasted into SQL text.
+    // The server sets the deadline from its own clock; a client can't.
+    // The no-amount transfer has no deadline: `paymentDueAt` stays null.
+    final dueAt = method == paymentBankTransfer ? _deadline() : null;
+    final id = body['id'] as String;
+    final status = body['status'] as String;
+    // The customer order key: returned once, in this reply; only its hash
+    // is stored (PS-4, PS-5).
+    final key = newOrderKey(_random);
+    // The global ceiling again (PS-23), in the same synchronous step as the
+    // INSERT: no `await` between this check and the write.
+    final storedAt = _now();
+    final wait = slot.recheck(storedAt);
+    if (wait != null) {
+      // A 429 is never counted: take back this request's attempt.
+      client.uncountAttempt(countedAt);
+      return _tooManyOrders(wait);
+    }
+    try {
+      _atomically(() {
+        _db.execute(
+          'INSERT INTO orders (id, customer_name, status, placed_at, '
+          'items_json, payment_method, payment_due_at, customer_key_hash) '
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          [
+            id,
+            body['customerName'],
+            status,
+            body['placedAt'],
+            jsonEncode(items),
+            method,
+            dueAt,
+            hashOrderKey(key),
+          ],
+        );
+        _statusLog.record(
+          orderId: id,
+          fromStatus: null,
+          toStatus: status,
+          via: 'create',
+          actor: Actor.customer,
+        );
+      });
+    } on Object {
+      // Tell a genuine log-insert failure (rolled back; nothing exists at
+      // [id]) apart from the rare race this guarded-then-insert shape
+      // always had: two near-simultaneous POSTs with the same id can both
+      // pass the 409 check above and both reach this INSERT. The loser's
+      // insert also rolls back on the id's UNIQUE violation, but [id] now
+      // exists (the winner's row), so re-reading tells them apart without
+      // parsing the exception.
+      return _findOrder(id) != null
+          ? Response(409, body: 'An order with this id already exists')
+          : _logFailed();
+    }
+    // Stored: the reservation becomes this order's slot for the window, and
+    // a static order counts toward its address's unpaid static cap.
+    slot.commit(storedAt);
+    if (method == paymentBankTransferStatic) client.addStaticOrder(id);
+    // The reply is a copy of the published order plus the key: the map
+    // sent to the streams never holds it. Never cached (it holds a secret).
+    return _noStoreJson({..._publish(id), 'customerKey': key});
+  }
+
+  /// Whether a new `bank_transfer_static` order from [client] is over the
+  /// unpaid static cap (PS-15): [OrderLimits.unpaidStaticTotal] stored in
+  /// total, or [OrderLimits.unpaidStaticPerClient] for this address.
+  bool _unpaidStaticFull(ClientBucket client) {
+    final total =
+        _db.select(
+              'SELECT COUNT(*) AS n FROM orders WHERE status = ? AND payment_method = ?',
+              [statusAwaitingPayment, paymentBankTransferStatic],
+            ).first['n']
+            as int;
+    return total >= _limits.unpaidStaticTotal ||
+        client.unpaidStatic(_isUnpaidStatic) >= _limits.unpaidStaticPerClient;
+  }
+
+  /// The 429 of the rate limit and the ceiling: fixed text, `Retry-After`
+  /// in whole seconds (at least 1). Nothing about the caller.
+  Response _tooManyOrders(Duration wait) => Response(
+    429,
+    body: tooManyOrdersMessage,
+    headers: {'Retry-After': retryAfterSeconds(wait)},
+  );
+
   /// Creates the router with every route below and wraps it with CORS.
   /// Routes are registered here, in the order they are matched.
   Handler _buildHandler() {
@@ -621,101 +824,33 @@ class OrdersApi {
     // body that is not a JSON object or breaks the rules in [_orderProblem],
     // 409 for a menu mismatch (see [_priceFromMenu]), 400 for a transfer
     // order whose menu total is 0, 503 for a bank transfer that is suspended
-    // or not set up, 409 for a duplicate id, 503 when [maxStoredOrders] are
-    // stored. The stored order is sent to the stream.
+    // or not set up, 503 "Too many unpaid transfer orders" (the unpaid
+    // static cap), 409 for a duplicate id, 503 when [maxStoredOrders] are
+    // stored, 429 when the ceiling's second check refuses (its attempt is
+    // taken back), 400 "Request body took too long" when the body doesn't
+    // arrive within the deadline. The stored order is sent to the
+    // stream.
     // The client still assigns the id (a millisecond timestamp). We only
     // refuse duplicates; generating ids server-side is a later contract change.
+    //
+    // Before the body is read: the per-client rate limit and the global
+    // ceiling (429 with `Retry-After`, not counted). A request that passes
+    // counts toward its address's limit and reserves a ceiling slot, which
+    // is given back exactly once (the `finally`) unless the order is stored.
     router.post('/orders', (Request req) async {
-      final body = await _readJsonObject(req);
-      if (body == null) return _badRequest();
-      final problem = _orderProblem(body);
-      if (problem != null) return Response.badRequest(body: problem);
-      final method = body['paymentMethod'] ?? paymentCash;
-      // MENU-DB3: names and prices come from the menu, never the client.
-      // Everything from here to the insert is synchronous (no `await`), so
-      // a racing menu edit can't split one order between two prices: the
-      // lookup and the insert see the same menu.
-      final priced = _priceFromMenu(body['items'] as List);
-      if (priced.conflict != null) return Response(409, body: priced.conflict);
-      final items = priced.items!;
-      // The total above 0 for a transfer order, from the menu prices.
-      if ((method == paymentBankTransfer ||
-              method == paymentBankTransferStatic) &&
-          _orderTotal(items) <= 0) {
-        return Response.badRequest(
-          body: 'a transfer order must have a total above 0',
-        );
-      }
-      // After the shape 400, the menu 409 and the total 400: first the
-      // suspension (old transfer only), then the "not set up" answers. Fixed
-      // texts; nothing from the request.
-      if (method == paymentBankTransfer) {
-        if (_bankTransferSuspended) {
-          return Response(503, body: 'Bank transfer is suspended');
-        }
-        if (!_settings.transferEnabled) {
-          return Response(503, body: 'Bank transfer is not set up');
-        }
-      }
-      if (method == paymentBankTransferStatic && !_staticQrReady) {
-        return Response(503, body: 'Static QR transfer is not set up');
-      }
-      if (_findOrder(body['id'] as String) != null) {
-        return Response(409, body: 'An order with this id already exists');
-      }
-      final count = _db.select('SELECT COUNT(*) AS n FROM orders').first['n'];
-      if ((count as int) >= maxStoredOrders) {
-        return Response(503, body: 'Order storage is full');
-      }
-      // Always `?` placeholders: request data is never pasted into SQL text.
-      // The server sets the deadline from its own clock; a client can't.
-      // The no-amount transfer has no deadline: `paymentDueAt` stays null.
-      final dueAt = method == paymentBankTransfer ? _deadline() : null;
-      final id = body['id'] as String;
-      final status = body['status'] as String;
-      // The customer order key: returned once, in this reply; only its hash
-      // is stored (PS-4, PS-5).
-      final key = newOrderKey(_random);
+      final now = _now();
+      final client = _clients.bucketFor(_addresses.bucketKeyOf(req), now);
+      final wait =
+          client.waitFor(_limits.ordersPerClient, _limits.window, now) ??
+          _ceiling.refusal(now);
+      if (wait != null) return _tooManyOrders(wait);
+      client.countAttempt(now);
+      final slot = _ceiling.reserve();
       try {
-        _atomically(() {
-          _db.execute(
-            'INSERT INTO orders (id, customer_name, status, placed_at, '
-            'items_json, payment_method, payment_due_at, customer_key_hash) '
-            'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            [
-              id,
-              body['customerName'],
-              status,
-              body['placedAt'],
-              jsonEncode(items),
-              method,
-              dueAt,
-              hashOrderKey(key),
-            ],
-          );
-          _statusLog.record(
-            orderId: id,
-            fromStatus: null,
-            toStatus: status,
-            via: 'create',
-            actor: Actor.customer,
-          );
-        });
-      } on Object {
-        // Tell a genuine log-insert failure (rolled back; nothing exists at
-        // [id]) apart from the rare race this guarded-then-insert shape
-        // always had: two near-simultaneous POSTs with the same id can both
-        // pass the 409 check above and both reach this INSERT. The loser's
-        // insert also rolls back on the id's UNIQUE violation, but [id] now
-        // exists (the winner's row), so re-reading tells them apart without
-        // parsing the exception.
-        return _findOrder(id) != null
-            ? Response(409, body: 'An order with this id already exists')
-            : _logFailed();
+        return await _createOrder(req, client, slot, now);
+      } finally {
+        slot.release();
       }
-      // The reply is a copy of the published order plus the key: the map
-      // sent to the streams never holds it. Never cached (it holds a secret).
-      return _noStoreJson({..._publish(id), 'customerKey': key});
     });
 
     // PATCH /orders/{id} (staff only): change the status. The staff check
@@ -1063,7 +1198,10 @@ class OrdersApi {
           row['id'] as String,
       };
       if (ids.isEmpty) return _orderNotFound();
-      final slot = _streamSlots.tryOpen(ids);
+      // The per-address backstop counts on the address table's bucket (or
+      // the shared overflow bucket), next to the per-order and total caps.
+      final client = _clients.bucketFor(_addresses.bucketKeyOf(req), _now());
+      final slot = _streamSlots.tryOpen(ids, client: client);
       if (slot == null) return Response(503, body: 'Too many open streams');
       try {
         return _serveSse(
@@ -1176,7 +1314,8 @@ class OrdersApi {
       });
 
       // Keep intermediaries (Caddy, nginx, corporate proxies) from closing
-      // idle connections — a SSE "comment" line every 30s is enough.
+      // idle connections — a SSE "comment" line every ping interval
+      // (30 s in the server, `defaultSsePingInterval`) is enough.
       pingTimer = Timer.periodic(_ssePingInterval, (_) {
         if (!allowed()) return;
         sink.add(utf8.encode(': ping\n\n'));

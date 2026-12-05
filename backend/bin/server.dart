@@ -2,6 +2,7 @@
 
 import 'dart:io';
 
+import 'package:food_orders_backend/client_address.dart';
 import 'package:food_orders_backend/database.dart';
 import 'package:food_orders_backend/images_api.dart';
 import 'package:food_orders_backend/menu_api.dart';
@@ -56,6 +57,13 @@ void main() async {
   // Invalid or missing values only turn their own feature off.
   final shopSettings = ShopSettings(Platform.environment);
 
+  // The proxies whose X-Forwarded-For is believed for the order rate limit
+  // (PS-12). Unset, empty or invalid = 127.0.0.1 and ::1. Not a secret,
+  // but only the count is printed.
+  final trustedProxies = TrustedProxies.parse(
+    Platform.environment[trustedProxiesVariable],
+  );
+
   // Cascade tries each API in turn and moves on when one answers 404/405,
   // so /orders and /menu are served from one port. Orders goes LAST: Cascade
   // returns the last 404, so an unknown order still answers
@@ -68,6 +76,7 @@ void main() async {
     staffGate: staffGate,
     shopSettings: shopSettings,
     imagesDir: imagesDir,
+    clientAddresses: ClientAddressResolver(trustedProxies),
   )..startExpirySweep();
   // The staff login routes come first and have no CORS middleware.
   final apis = Cascade()
@@ -124,6 +133,7 @@ void main() async {
         ? 'staff login: enabled (all sessions cleared at startup)'
         : 'staff login: disabled',
   );
+  trustedProxies.describe().forEach(print);
   print(shopSettings.describe());
   print(shopSettings.describeStaticQr(imagesDir));
   // The old single token is no longer used; say so instead of failing

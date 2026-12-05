@@ -2,7 +2,7 @@
 executor: task-executor
 scopes: [backend]
 workKinds: [backend, quality-gate]
-blockedBy: [staff-orders-feed-backend]
+blockedBy: [staff-orders-feed-backend, order-key-backend]
 securityReview: required
 ---
 
@@ -10,7 +10,7 @@ securityReview: required
 
 **`CLAUDE.md` wins if this card and `CLAUDE.md` ever disagree.** (Updated in review round 2 of `public-site-contract`, 2026-12-04, to match the contract: `/56`, no eviction inside the window plus the overflow bucket, the PS-23 ceiling with the reservation, 429 not counted, the per-address stream backstop.)
 
-Planned 2026-12-04. Contract and decisions PS-12 to PS-16 and PS-23 in `public-site-contract` and `CLAUDE.md` ("Size limits"); use the **numbers the owner chose**, as named constants: 20 `POST /orders` per 10 minutes per address, a global ceiling of 60 per 10 minutes, global 30 and per-address 5 unpaid static orders, a per-address backstop of 32 open customer streams. Runs after `staff-orders-feed-backend` only to keep edits of `orders_api.dart` in one line. Security review required: request parsing of `X-Forwarded-For`, network exposure. **No new dependency** (if the owner picked the Caddy-module option in PS-12 instead, stop: this card is replaced by an approved proxy card).
+Planned 2026-12-04. Contract and decisions PS-12 to PS-16 and PS-23 in `public-site-contract` and `CLAUDE.md` ("Size limits"); use the **numbers the owner chose**, as named constants: 20 `POST /orders` per 10 minutes per address, a global ceiling of 60 per 10 minutes, global 30 and per-address 5 unpaid static orders, a per-address backstop of 32 open customer streams. Runs after `staff-orders-feed-backend` to keep edits of `orders_api.dart` in one line, and after `order-key-backend` because the stream backstop (Goal 7) builds on that card's stream cap code (`CustomerStreamSlots`). Security review required: request parsing of `X-Forwarded-For`, network exposure. **No new dependency** (if the owner picked the Caddy-module option in PS-12 instead, stop: this card is replaced by an approved proxy card).
 
 ## Sources
 

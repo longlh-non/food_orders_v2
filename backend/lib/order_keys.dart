@@ -4,6 +4,8 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:shelf/shelf.dart';
 
+import 'order_limits.dart';
+
 /// The header a per-order customer route (`switch-to-cash`, `renew-payment`,
 /// `payment-qr`) takes the order's customer key in. Never the URL (it is
 /// logged) and never `Authorization` (the proxies strip it).
@@ -68,21 +70,26 @@ List<String>? orderKeysOf(Request req) {
 /// PS-16).
 const defaultMaxCustomerStreamsPerOrder = 3;
 const defaultMaxCustomerStreams = 200;
+const defaultMaxCustomerStreamsPerClient = 32;
 
 /// The counters behind the caps on open customer streams (PS-16): at most
-/// [maxPerOrder] open streams may list any one order, and at most [maxTotal]
-/// may be open in all. Every cap is checked in [tryOpen] and nowhere else, so
-/// the per-address backstop (`order-abuse-limits-backend`) goes next to them.
+/// [maxPerOrder] open streams may list any one order, at most [maxPerClient]
+/// may be open per client address (the backstop, counted on the address
+/// table's [ClientBucket], so the overflow bucket shares one count), and at
+/// most [maxTotal] may be open in all. Every cap is checked in [tryOpen] and
+/// nowhere else.
 ///
 /// Held in memory; one instance per `OrdersApi`.
 class CustomerStreamSlots {
   CustomerStreamSlots({
     this.maxPerOrder = defaultMaxCustomerStreamsPerOrder,
     this.maxTotal = defaultMaxCustomerStreams,
+    this.maxPerClient = defaultMaxCustomerStreamsPerClient,
   });
 
   final int maxPerOrder;
   final int maxTotal;
+  final int maxPerClient;
 
   final Map<String, int> _perOrder = {};
   int _total = 0;
@@ -93,22 +100,26 @@ class CustomerStreamSlots {
   /// How many open customer streams list the order [id].
   int openFor(String id) => _perOrder[id] ?? 0;
 
-  /// Takes a slot for a stream listing [orderIds], or returns null when a
-  /// cap is already reached (nothing is counted then). The slot must be
-  /// released exactly once, when the stream closes.
-  CustomerStreamSlot? tryOpen(Set<String> orderIds) {
+  /// Takes a slot for a stream listing [orderIds] from [client] (the
+  /// address table's bucket of the caller; null = no per-address count),
+  /// or returns null when a cap is already reached (nothing is counted
+  /// then). The slot must be released exactly once, when the stream closes.
+  CustomerStreamSlot? tryOpen(Set<String> orderIds, {ClientBucket? client}) {
     if (_total >= maxTotal) return null;
     for (final id in orderIds) {
       if (openFor(id) >= maxPerOrder) return null;
     }
+    if (client != null && client.openStreams >= maxPerClient) return null;
     _total++;
     for (final id in orderIds) {
       _perOrder[id] = openFor(id) + 1;
     }
-    return CustomerStreamSlot._(this, Set.of(orderIds));
+    if (client != null) client.streamOpened();
+    return CustomerStreamSlot._(this, Set.of(orderIds), client);
   }
 
-  void _release(Set<String> orderIds) {
+  void _release(Set<String> orderIds, ClientBucket? client) {
+    if (client != null) client.streamClosed();
     _total--;
     for (final id in orderIds) {
       final left = openFor(id) - 1;
@@ -126,10 +137,11 @@ class CustomerStreamSlots {
 
 /// One open customer stream's place in [CustomerStreamSlots].
 class CustomerStreamSlot {
-  CustomerStreamSlot._(this._slots, this._orderIds);
+  CustomerStreamSlot._(this._slots, this._orderIds, this._client);
 
   final CustomerStreamSlots _slots;
   final Set<String> _orderIds;
+  final ClientBucket? _client;
   bool _released = false;
 
   /// Gives the place back. Safe to call more than once; only the first call
@@ -137,7 +149,7 @@ class CustomerStreamSlot {
   void release() {
     if (_released) return;
     _released = true;
-    _slots._release(_orderIds);
+    _slots._release(_orderIds, _client);
   }
 
   @override
