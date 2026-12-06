@@ -128,7 +128,10 @@ class PaymentClient {
     );
   }
 
-  Future<PaymentQr> fetchQr(String orderId) async {
+  /// The QR for one order. [key] is the order's customer key, sent in the
+  /// `X-Order-Key` header only (never in the URL, an error or a log); a
+  /// missing or wrong key is a 404, [PaymentFailure.notFound].
+  Future<PaymentQr> fetchQr(String orderId, {required String key}) async {
     const what = 'GET /orders/{id}/payment-qr';
     // Ids come from outside: encode so `/`, `?` or `%` can't change the path.
     // An empty id or `.` / `..` can't be an order, and a browser would fold
@@ -142,6 +145,7 @@ class PaymentClient {
     final json = await _get(
       what,
       '$_baseUrl/orders/${Uri.encodeComponent(orderId)}/payment-qr',
+      headers: {'X-Order-Key': key},
     );
     final payload = json['payload'];
     if (payload is! String || payload.isEmpty) throw _invalid(what);
@@ -219,10 +223,14 @@ class PaymentClient {
 
   static final _twoDigits = RegExp(r'^[0-9]{2}$');
 
-  Future<Map<String, dynamic>> _get(String what, String path) async {
+  Future<Map<String, dynamic>> _get(
+    String what,
+    String path, {
+    Map<String, String>? headers,
+  }) async {
     final http.Response response;
     try {
-      response = await _client.get(Uri(path: path));
+      response = await _client.get(Uri(path: path), headers: headers);
     } on http.ClientException {
       throw PaymentException(
         PaymentFailure.other,

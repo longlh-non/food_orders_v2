@@ -48,3 +48,10 @@ New cart error texts, restaurant code, backend, moving `OrderRepository` out of 
 - **Remove the temporary stopgap** in `OrderRepository`: `_customerKeys`, the key-based `refresh` path, and the repository's `switchToCash` / `renewPayment`. Use the stored keys of `order-privacy-customer-state` instead.
 - **`PaymentClient.paymentQr`** must send `X-Order-Key`. Without it, the old `bank_transfer` QR page gets 404.
 - **`CLAUDE.md` line 340** names only `streamUpdates`; the customer now uses `streamMyOrders`. Fixing it needs owner approval for `CLAUDE.md`. Without that approval, record it for `public-site-docs`.
+
+## Follow-ups from the `order-privacy-customer-state` review (2026-12-06)
+
+- **Show another tab's order:** when `MyOrders._persist` adopts pairs from storage, call `unawaited(refresh())` (code P2-A), so the banner shows that order without waiting for an event. Add a test that checks `orders`, not only `ids`.
+- **Prune `_mergedAt`** when a pair is dropped or capped (code P2-B).
+- **Dispose test:** make the "placeOrder after dispose" test dispose while the POST is in flight, using a held `Completer` (code P2-C).
+- **A direct unit test** of `fetchMyOrdersWithIds`: one malformed entry and one entry with a non-string id.

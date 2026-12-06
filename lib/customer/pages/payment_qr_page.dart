@@ -10,6 +10,7 @@ import '../../shared/l10n.dart';
 import '../../shared/models/order.dart';
 import '../../shared/money.dart';
 import '../api/payment_client.dart';
+import '../state/my_orders.dart';
 
 /// The end of an expired order's renew / switch-to-cash window, or null when
 /// the order isn't expired or the date is out of range (then it counts as not
@@ -207,7 +208,15 @@ class _PaymentQrPageState extends State<PaymentQrPage> {
     _qrFailed = false;
     PaymentQr? qr;
     try {
-      qr = await _client.fetchQr(widget.orderId).timeout(_requestTimeout);
+      // Stopgap until `order-privacy-customer-pages`: the page still places
+      // orders through the repository, so MyOrders may hold no key yet; an
+      // empty key is a 404 and the page shows its "QR unavailable" message.
+      qr = await _client
+          .fetchQr(
+            widget.orderId,
+            key: MyOrders.instance.keyFor(widget.orderId) ?? '',
+          )
+          .timeout(_requestTimeout);
       // A QR for another window than the one we asked for isn't shown; the
       // repository will bring the matching deadline and trigger a new fetch.
       if (qr.dueAt.difference(due).abs() > _dueTolerance) qr = null;

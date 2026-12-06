@@ -60,6 +60,35 @@ class OrderApiClient {
     _orderKeysHeaders(keys),
   );
 
+  /// Like [fetchMyOrders], but also says which order ids the reply held
+  /// **before** parsing, so a caller can tell an order the server left out
+  /// from one this client could not parse (an unknown status, say).
+  Future<MyOrdersReply> fetchMyOrdersWithIds(List<String> keys) async {
+    final list = await _rawListCall(
+      'GET /my-orders',
+      Uri.parse('$_baseUrl/my-orders'),
+      _orderKeysHeaders(keys),
+    );
+    final ids = <String>{};
+    var complete = true;
+    final orders = <Order>[];
+    for (final json in list) {
+      final id = json is Map ? json['id'] : null;
+      if (id is String) {
+        ids.add(id);
+      } else {
+        complete = false;
+      }
+      final order = _parseOrder(json);
+      if (order == null) {
+        complete = false;
+      } else {
+        orders.add(order);
+      }
+    }
+    return MyOrdersReply(orders, ids, complete: complete);
+  }
+
   /// The one `X-Order-Keys` header for [keys].
   static Map<String, String> _orderKeysHeaders(List<String> keys) => {
     'X-Order-Keys': keys.join(','),
@@ -67,6 +96,15 @@ class OrderApiClient {
 
   /// One GET that answers a JSON list of orders.
   Future<List<Order>> _orderListCall(
+    String what,
+    Uri url,
+    Map<String, String> headers,
+  ) async {
+    final list = await _rawListCall(what, url, headers);
+    return [for (final json in list) ?_parseOrder(json)];
+  }
+
+  Future<List<Object?>> _rawListCall(
     String what,
     Uri url,
     Map<String, String> headers,
@@ -83,8 +121,7 @@ class OrderApiClient {
         statusCode: response.statusCode,
       );
     }
-    final list = jsonDecode(response.body) as List;
-    return [for (final json in list) ?_parseOrder(json)];
+    return (jsonDecode(response.body) as List).cast<Object?>();
   }
 
   /// Parses one order from the server, or returns null if it's malformed.
@@ -498,4 +535,15 @@ class OrderRequestException implements Exception {
 
   @override
   String toString() => 'OrderRequestException: $message';
+}
+
+/// A `GET /my-orders` answer: the parsed [orders], the ids the raw list held
+/// ([rawIds]) and whether every entry was read ([complete] is false when an
+/// entry could not be parsed or had no readable id).
+class MyOrdersReply {
+  const MyOrdersReply(this.orders, this.rawIds, {required this.complete});
+
+  final List<Order> orders;
+  final Set<String> rawIds;
+  final bool complete;
 }

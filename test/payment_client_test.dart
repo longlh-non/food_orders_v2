@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:food_orders/customer/api/payment_client.dart';
 
 const _secret = 'SECRET-SERVER-TEXT-9f3';
+const _key = 'AAAAkeyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-_';
 
 String _tlv(String tag, String value) =>
     '$tag${value.length.toString().padLeft(2, '0')}$value';
@@ -202,7 +203,7 @@ void main() {
       final qr = await _client((r) {
         seen = r;
         return _json(_qr());
-      }).fetchQr('a/b?x=%');
+      }).fetchQr('a/b?x=%', key: _key);
       expect(seen.method, 'GET');
       expect(seen.url.toString(), '/api/orders/a%2Fb%3Fx%3D%25/payment-qr');
       expect(qr.payload, _payload());
@@ -215,6 +216,27 @@ void main() {
       expect(qr.accountName, 'NGUYEN VAN A');
     });
 
+    test('sends the key in X-Order-Key only, never in the URL', () async {
+      late http.Request seen;
+      await _client((r) {
+        seen = r;
+        return _json(_qr());
+      }).fetchQr('o1', key: _key);
+      expect(seen.headers['X-Order-Key'], _key);
+      expect(seen.url.toString(), isNot(contains(_key)));
+    });
+
+    test('a 404 stays notFound and the key is in no message', () async {
+      final e = await _failure(
+        () =>
+            _client((_) => http.Response(_secret, 404))
+                .fetchQr('o1', key: _key),
+      );
+      expect(e.failure, PaymentFailure.notFound);
+      expect(e.toString(), isNot(contains(_key)));
+      expect(e.message, isNot(contains(_key)));
+    });
+
     test(
       'accepts a short reference (an id with fewer than 6 digits)',
       () async {
@@ -225,7 +247,7 @@ void main() {
               'payload': _payload(reference: 'DH123'),
             }),
           ),
-        ).fetchQr('o123');
+        ).fetchQr('o123', key: _key);
         expect(qr.reference, 'DH123');
       },
     );
@@ -240,7 +262,9 @@ void main() {
       };
       for (final entry in cases.entries) {
         final e = await _failure(
-          () => _client((_) => http.Response(_secret, entry.key)).fetchQr('o1'),
+          () =>
+              _client((_) => http.Response(_secret, entry.key))
+                  .fetchQr('o1', key: _key),
         );
         expect(e.failure, entry.value, reason: '${entry.key}');
         expect(e.statusCode, entry.key);
@@ -251,7 +275,7 @@ void main() {
       final client = PaymentClient(
         client: MockClient((_) async => throw http.ClientException(_secret)),
       );
-      final e = await _failure(() => client.fetchQr('o1'));
+      final e = await _failure(() => client.fetchQr('o1', key: _key));
       expect(e.failure, PaymentFailure.other);
       expect(e.statusCode, isNull);
       expect(e.toString(), isNot(contains(_secret)));
@@ -324,7 +348,7 @@ void main() {
       test('$name throws', () async {
         final body = _qr(over);
         final e = await _failure(
-          () => _client((_) => _json(body)).fetchQr('o1'),
+          () => _client((_) => _json(body)).fetchQr('o1', key: _key),
         );
         expect(e.failure, PaymentFailure.other);
         expect(e.statusCode, 200);
@@ -347,7 +371,7 @@ void main() {
             headers: {'content-type': 'application/json'},
           ),
         ),
-      ).fetchQr('o1');
+      ).fetchQr('o1', key: _key);
       expect(qr.bankName, 'Ngân hàng Ví Dụ');
       expect(qr.accountName, 'NGUYỄN VĂN A');
     });
@@ -358,7 +382,7 @@ void main() {
           (_) async => http.Response.bytes([0x7b, 0xff, 0xfe, 0x7d], 200),
         ),
       );
-      final e = await _failure(() => client.fetchQr('o1'));
+      final e = await _failure(() => client.fetchQr('o1', key: _key));
       expect(e.failure, PaymentFailure.other);
     });
 
@@ -371,7 +395,7 @@ void main() {
         }),
       );
       for (final id in ['', '.', '..', '...']) {
-        final e = await _failure(() => client.fetchQr(id));
+        final e = await _failure(() => client.fetchQr(id, key: _key));
         expect(e.failure, PaymentFailure.notFound);
       }
       expect(calls, 0);
@@ -384,7 +408,7 @@ void main() {
         null,
       ]) {
         final e = await _failure(
-          () => _client((_) => _json(body)).fetchQr('o1'),
+          () => _client((_) => _json(body)).fetchQr('o1', key: _key),
         );
         expect(e.failure, PaymentFailure.other);
       }
@@ -393,14 +417,18 @@ void main() {
 
   test('no exception text contains the server body', () async {
     final calls = <Future<Object?> Function()>[
-      () => _client((_) => http.Response(_secret, 409)).fetchQr('o1'),
+      () =>
+          _client((_) => http.Response(_secret, 409)).fetchQr('o1', key: _key),
       () => _client((_) => http.Response(_secret, 500)).fetchInfo(),
-      () => _client((_) => http.Response(_secret, 200)).fetchQr('o1'),
+      () =>
+          _client((_) => http.Response(_secret, 200)).fetchQr('o1', key: _key),
       () =>
           _client((_) => _json(_qr({'payload': _secret, 'amount': _secret})))
-              .fetchQr('o1'),
+              .fetchQr('o1', key: _key),
       () => _client((_) => _json({'transferEnabled': _secret})).fetchInfo(),
-      () => _client((_) => _json(_qr({'dueAt': _secret}))).fetchQr('o1'),
+      () =>
+          _client((_) => _json(_qr({'dueAt': _secret})))
+              .fetchQr('o1', key: _key),
     ];
     for (final call in calls) {
       final e = await _failure(call);

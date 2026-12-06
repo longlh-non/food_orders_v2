@@ -1,40 +1,455 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
-/// Tracks the IDs of orders the current customer placed in this browser
-/// session, so the menu page can show an "Đơn của bạn" banner and fire
-/// snackbars only for orders this user actually owns.
+import '../../shared/api/order_api_client.dart';
+import '../../shared/models/order.dart';
+import 'order_key_storage.dart';
+import 'order_key_storage_logic.dart';
+
+/// The customer's own small order store: the orders this browser placed, the
+/// secret key of each, and their live state.
 ///
-/// There is no auth yet; "mine" means "placed from this tab, this session".
-/// Lost on refresh — fine for the prototype; add real auth + persistence
-/// before shipping.
+/// It remembers `{id, key}` pairs in `localStorage` (see
+/// `order_key_storage.dart`), loads those orders with `GET /my-orders` and
+/// follows them with `GET /my-orders/stream`. The server never hands this app
+/// anyone else's order. One `ChangeNotifier` singleton; the pages listen
+/// with `addListener` / `ListenableBuilder`.
 ///
-/// Holds a set of order ids. The menu page listens with `addListener`;
-/// [track] and [clearForTest] notify when the set changes.
+/// The keys are secrets. They go only into request headers and
+/// `localStorage`: [toString], exceptions and logs never show them.
+///
+/// A refused stream is not retried every 2 seconds (CLAUDE.md, "Customer
+/// order key", "When the stream is refused"): see [_onStreamError].
 class MyOrders extends ChangeNotifier {
-  /// Private, so nobody can make a second tracker; use [instance].
-  MyOrders._();
+  /// [api], [now], [readKeys], [writeKeys] and [startTimer] are for tests;
+  /// the app uses [instance].
+  MyOrders({
+    OrderApiClient? api,
+    DateTime Function()? now,
+    List<StoredOrderKey> Function()? readKeys,
+    void Function(List<StoredOrderKey>)? writeKeys,
+    Timer Function(Duration, void Function())? startTimer,
+  }) : _apiOrNull = api,
+       _now = now ?? DateTime.now,
+       _readKeys = readKeys ?? readStoredOrderKeys,
+       _writeKeys = writeKeys ?? writeStoredOrderKeys,
+       _startTimer = startTimer ?? Timer.new;
 
-  /// The one tracker shared by the whole customer app.
-  static final MyOrders instance = MyOrders._();
+  /// The one store shared by the whole customer app.
+  static final MyOrders instance = MyOrders();
 
-  final Set<String> _ids = {};
+  /// The poll interval after a refused stream: first this, then [pollMax].
+  static const pollFirst = Duration(seconds: 15);
+  static const pollMax = Duration(seconds: 30);
 
-  /// A read-only copy of the tracked order ids.
-  Set<String> get ids => Set.unmodifiable(_ids);
+  /// An ended order is forgotten after this long (phone clock).
+  static const forgetAfter = Duration(hours: 24);
 
-  /// Whether [id] was placed from this tab, this session.
-  bool contains(String id) => _ids.contains(id);
+  final OrderApiClient? _apiOrNull;
+  late final OrderApiClient _api = _apiOrNull ?? OrderApiClient();
+  final DateTime Function() _now;
+  final List<StoredOrderKey> Function() _readKeys;
+  final void Function(List<StoredOrderKey>) _writeKeys;
+  final Timer Function(Duration, void Function()) _startTimer;
 
-  /// Tests only: forgets every tracked order.
-  @visibleForTesting
-  void clearForTest() {
-    _ids.clear();
+  /// The remembered pairs, oldest first.
+  List<StoredOrderKey> _pairs = [];
+
+  /// The last known copy of each remembered order.
+  final Map<String, Order> _orders = {};
+
+  /// Ids from [track], the stopgap for pages that still place orders through
+  /// `OrderRepository` (until `order-privacy-customer-pages`). Memory only:
+  /// no key, never stored, never sent.
+  final Set<String> _legacyIds = {};
+
+  Future<void>? _started;
+  bool _disposed = false;
+
+  StreamSubscription<Order>? _stream;
+  Timer? _pollTimer;
+
+  Duration _pollDelay = pollFirst;
+
+  /// True after a stream 404 whose refetch left keys: a second 404 with no
+  /// event in between goes to polling instead of looping.
+  bool _retriedAfter404 = false;
+
+  /// True while the open stream was tried from inside a poll: a 404 on it
+  /// only refetches, it does not open another stream in the same poll.
+  bool _streamFromPoll = false;
+
+  /// A counter: each merge of a single order (stream event, payment call)
+  /// takes the next number, so a slower `GET /my-orders` that started earlier
+  /// cannot overwrite that newer copy.
+  int _tick = 0;
+  final Map<String, int> _mergedAt = {};
+
+  /// Bumped on every reconnect, so a late callback of an old stream or poll
+  /// is ignored.
+  int _generation = 0;
+
+  // ---- reading ----
+
+  /// The remembered orders, newest first.
+  List<Order> get orders {
+    final list = [for (final pair in _pairs) ?_orders[pair.id]]
+      ..sort((a, b) => b.placedAt.compareTo(a.placedAt));
+    return list;
+  }
+
+  /// The ids of every order this browser placed (the remembered ones, and
+  /// those added with [track]).
+  Set<String> get ids =>
+      Set.unmodifiable({for (final pair in _pairs) pair.id, ..._legacyIds});
+
+  /// Whether [id] was placed from this browser.
+  bool contains(String id) =>
+      _legacyIds.contains(id) || _pairs.any((p) => p.id == id);
+
+  /// The customer key of order [id], or null. For `PaymentClient.fetchQr`
+  /// and the payment calls; never show it or log it.
+  String? keyFor(String id) {
+    for (final pair in _pairs) {
+      if (pair.id == id) return pair.key;
+    }
+    return null;
+  }
+
+  /// Never shows a key.
+  @override
+  String toString() => 'MyOrders(${_pairs.length} orders)';
+
+  // ---- starting ----
+
+  /// Reads the stored pairs, loads their orders and opens the live stream.
+  /// Idempotent: a second call returns the first one's future. Never throws;
+  /// a failed load leaves the orders empty and polls like a refused stream.
+  Future<void> start() => _started ??= _start();
+
+  Future<void> _start() async {
+    _pairs = cleanOrderKeys(_readKeys());
+    if (_pairs.isEmpty) return;
+    notifyListeners();
+    final generation = _generation;
+    final loaded = await _load();
+    if (_disposed) return;
+    if (loaded) {
+      // _load already reconnected when it dropped a key.
+      if (generation == _generation) _connect();
+    } else {
+      _startPolling();
+    }
+  }
+
+  /// One `GET /my-orders`: merges and prunes on success. Returns whether it
+  /// succeeded. Never throws, so a network error drops nothing.
+  Future<bool> _load() async {
+    final asked = _pairs;
+    if (asked.isEmpty) return true;
+    final startTick = _tick;
+    final MyOrdersReply reply;
+    try {
+      reply = await _api.fetchMyOrdersWithIds([for (final p in asked) p.key]);
+    } on Object {
+      return false;
+    }
+    if (_disposed) return false;
+    _apply(reply, asked, startTick);
+    return true;
+  }
+
+  /// Merges a successful reply to a request that listed [asked]. A pair that
+  /// was in the request and isn't in the reply is dropped (a pair added since
+  /// the request is kept), and so is an order that ended long ago. Reconnects
+  /// the stream when the key set changed.
+  ///
+  /// A pair is dropped as "absent" only when its id is truly missing from the
+  /// raw list **and** every entry of the reply was read. If any entry was
+  /// skipped (an unknown status, a bad shape), nothing is dropped as absent:
+  /// an order this client can't parse is not an order the server forgot.
+  ///
+  /// An order merged singly (stream event, payment call) after the request
+  /// started is newer than the reply and is kept as it is ([startTick]).
+  void _apply(MyOrdersReply reply, List<StoredOrderKey> asked, int startTick) {
+    final byId = {for (final o in reply.orders) o.id: o};
+    final askedIds = {for (final p in asked) p.id};
+    final before = _pairs.map((p) => p.key).toList();
+    final removed = <String>{};
+    final kept = <StoredOrderKey>[];
+    for (final pair in _pairs) {
+      final parsed = byId[pair.id];
+      final drop =
+          askedIds.contains(pair.id) &&
+          (parsed != null
+              ? _ended(parsed)
+              : reply.complete && !reply.rawIds.contains(pair.id));
+      if (drop) {
+        removed.add(pair.id);
+      } else {
+        kept.add(pair);
+      }
+    }
+    _pairs = kept;
+    _orders.removeWhere((id, _) => !_pairs.any((p) => p.id == id));
+    for (final pair in _pairs) {
+      final o = byId[pair.id];
+      if (o == null) continue;
+      if ((_mergedAt[pair.id] ?? 0) > startTick) continue; // newer copy
+      _orders[pair.id] = o;
+    }
+    var changed = !listEquals(before, _pairs.map((p) => p.key).toList());
+    if (changed) changed = _persist(removed) || changed;
+    notifyListeners();
+    if (changed && _started != null) _connect();
+  }
+
+  /// Writes the pairs, first merging with what storage holds now (another
+  /// tab may have changed it): pairs only storage has are added, what this
+  /// tab has is kept, and only [removed] (ids this tab pruned) are taken out.
+  /// Cleaned again (valid, at most 20, no repeats). Returns whether the pairs
+  /// of this tab changed by the merge.
+  bool _persist(Set<String> removed, {String? newestId}) {
+    final mine = {for (final p in _pairs) p.id};
+    List<StoredOrderKey> stored;
+    try {
+      stored = cleanOrderKeys(_readKeys());
+    } on Object {
+      stored = const [];
+    }
+    // Pairs only storage has come after this tab's own, except [newestId]
+    // (an order just placed here), which stays the newest.
+    final merged = cleanOrderKeys([
+      ..._pairs.where((p) => p.id != newestId),
+      for (final p in stored)
+        if (!removed.contains(p.id) && !mine.contains(p.id)) p,
+      ..._pairs.where((p) => p.id == newestId),
+    ]);
+    final differs = !listEquals(
+      _pairs.map((p) => p.key).toList(),
+      merged.map((p) => p.key).toList(),
+    );
+    _pairs = merged;
+    _writeKeys(merged);
+    return differs;
+  }
+
+  /// Whether [order] ended more than [forgetAfter] ago by the phone's clock.
+  /// The order carries no end time, so the end is taken from what it has:
+  /// the end of the renew window for an expired transfer order (still open
+  /// = not ended), else the time it was placed.
+  bool _ended(Order order) {
+    final DateTime end;
+    if (order.expiredUnpaid) {
+      try {
+        end = order.renewableUntil!;
+      } catch (_) {
+        return false;
+      }
+    } else if (order.status == OrderStatus.finished ||
+        order.status == OrderStatus.cancelled) {
+      end = order.placedAt;
+    } else {
+      return false;
+    }
+    return _now().difference(end) > forgetAfter;
+  }
+
+  /// One `GET /my-orders`, for a screen that suspects its copy is stale.
+  /// Never throws; does nothing with no remembered orders.
+  Future<void> refresh() async {
+    if (_pairs.isEmpty) return;
+    await _load();
+  }
+
+  // ---- actions ----
+
+  /// Places [order] (`POST /orders`), remembers the key it comes back with
+  /// **before** listeners are told, merges the server's copy and reconnects
+  /// the stream with the new key set. Throws [OrderRequestException] when the
+  /// order wasn't accepted; nothing changes then.
+  Future<void> placeOrder(Order order) async {
+    await start(); // so the stored pairs are read before one is added
+    if (_disposed) return;
+    final placed = await _api.placeOrder(order);
+    final id = placed.order.id;
+    final before = {for (final p in _pairs) p.id};
+    _pairs = cleanOrderKeys([
+      ..._pairs.where((p) => p.id != id),
+      StoredOrderKey(id, placed.key),
+    ]);
+    // What the 20-pair cap just dropped must not come back from storage.
+    final capped = before.difference({for (final p in _pairs) p.id});
+    _persist(capped, newestId: id);
+    // The key is kept even if the page went away meanwhile; only the
+    // listeners and the stream are skipped.
+    if (_disposed) return;
+    _orders
+      ..removeWhere((key, _) => !_pairs.any((p) => p.id == key))
+      ..[id] = placed.order;
+    _mergedAt[id] = ++_tick;
+    notifyListeners();
+    _connect();
+  }
+
+  /// Customer: switches order [id] to cash with its key and merges the
+  /// reply. A missing key or a refusal throws [OrderRequestException] (404
+  /// without a key, like the server) and changes nothing.
+  Future<void> switchToCash(String id) async =>
+      _merge(await _api.switchToCash(id, key: _requireKey(id)));
+
+  /// Customer: renews an expired transfer order; like [switchToCash].
+  Future<void> renewPayment(String id) async =>
+      _merge(await _api.renewPayment(id, key: _requireKey(id)));
+
+  String _requireKey(String id) =>
+      keyFor(id) ??
+      (throw const OrderRequestException(
+        'No customer key for this order',
+        statusCode: 404,
+      ));
+
+  void _merge(Order order) {
+    if (_disposed || keyFor(order.id) == null) return;
+    _orders[order.id] = order;
+    _mergedAt[order.id] = ++_tick;
     notifyListeners();
   }
 
-  /// Remembers an order id. Notifies listeners (the menu page) only when the
-  /// id is new.
+  /// Stopgap for pages that still place orders through `OrderRepository`:
+  /// remembers [orderId] in memory so the banner can find it. Has no key, is
+  /// not stored and opens no stream. Goes away with
+  /// `order-privacy-customer-pages`.
   void track(String orderId) {
-    if (_ids.add(orderId)) notifyListeners();
+    if (_legacyIds.add(orderId)) notifyListeners();
+  }
+
+  // ---- the live stream ----
+
+  /// (Re)opens the stream for the current keys. Cancels the old subscription
+  /// and the poll timer first, so none leaks. With no keys nothing is opened.
+  void _connect() {
+    _closeConnection();
+    _generation++;
+    _pollDelay = pollFirst;
+    _retriedAfter404 = false;
+    _openStream();
+  }
+
+  void _closeConnection() {
+    _stream?.cancel();
+    _stream = null;
+    _pollTimer?.cancel();
+    _pollTimer = null;
+  }
+
+  void _openStream({bool fromPoll = false}) {
+    if (_disposed || _pairs.isEmpty) return;
+    _streamFromPoll = fromPoll;
+    final generation = _generation;
+    _stream = _api
+        .streamMyOrders([for (final p in _pairs) p.key])
+        .listen(
+          (order) {
+            if (generation != _generation) return;
+            _retriedAfter404 = false;
+            _merge(order);
+          },
+          onError: (Object error) {
+            if (generation != _generation) return;
+            _onStreamError(error);
+          },
+        );
+  }
+
+  /// A refused stream (the client ends it and does not reconnect): 503 and
+  /// 400 poll `GET /my-orders`; 404 refetches once first. Any other error is
+  /// ignored (the client reconnects those itself).
+  void _onStreamError(Object error) {
+    if (error is! StreamRefusedException) return;
+    _stream?.cancel();
+    _stream = null;
+    if (error.statusCode == 404) {
+      unawaited(_after404());
+    } else {
+      _startPolling();
+    }
+  }
+
+  Future<void> _after404() async {
+    final generation = _generation;
+    final again = _retriedAfter404;
+    final fromPoll = _streamFromPoll;
+    final loaded = await _load();
+    if (_disposed || generation != _generation) return;
+    if (!loaded || again) {
+      _startPolling();
+    } else if (fromPoll) {
+      // Tried inside a poll: the refetch is all this poll does; the next
+      // poll tries the stream again.
+      _startPolling();
+    } else if (_pairs.isNotEmpty) {
+      // _load may have reconnected (a changed key set): then it is done.
+      _retriedAfter404 = true;
+      _openStream();
+    }
+  }
+
+  /// Polls `GET /my-orders` every [pollFirst], then every [pollMax], and
+  /// tries the stream again at most once per poll.
+  void _startPolling() {
+    if (_disposed || (_pollTimer?.isActive ?? false)) return;
+    _pollDelay = pollFirst;
+    _scheduleNextPoll();
+  }
+
+  void _scheduleNextPoll() {
+    _pollTimer?.cancel();
+    final generation = _generation;
+    _pollTimer = _startTimer(_pollDelay, () {
+      if (generation != _generation) return;
+      unawaited(_poll(generation));
+    });
+    _pollDelay = pollMax;
+  }
+
+  Future<void> _poll(int generation) async {
+    if (_pairs.isEmpty) {
+      return;
+    }
+    // A stream opened at the last poll and not refused since is accepted:
+    // stop polling, the stream carries the updates.
+    if (_stream != null) {
+      _pollDelay = pollFirst;
+      return;
+    }
+    await _load();
+    if (_disposed || generation != _generation) return;
+    _scheduleNextPoll();
+    if (_stream == null && _pairs.isNotEmpty) _openStream(fromPoll: true);
+  }
+
+  // ---- cleanup and tests ----
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _closeConnection();
+    super.dispose();
+  }
+
+  /// Tests only: forgets every order and key and stops the stream and the
+  /// poll timer. Does not touch storage.
+  @visibleForTesting
+  void clearForTest() {
+    _closeConnection();
+    _generation++;
+    _pairs = [];
+    _orders.clear();
+    _mergedAt.clear();
+    _legacyIds.clear();
+    _started = null;
+    notifyListeners();
   }
 }
