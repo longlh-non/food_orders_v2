@@ -395,7 +395,7 @@ void main() {
 
   // The longest languages must still fit a 360 px phone (text x1.0 and the
   // larger x1.5). An overflow would throw and show up in takeException.
-  for (final code in ['de', 'ru', 'lo']) {
+  for (final code in ['de', 'ru', 'lo', 'ja']) {
     for (final scale in [1.0, 1.5]) {
       group('fits at 360 px in $code (text x$scale)', () {
         final locale = Locale(code);

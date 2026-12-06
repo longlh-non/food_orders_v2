@@ -438,12 +438,16 @@ class _TabContent extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 16 + 56),
             sliver: SliverGrid(
               // Columns follow the width: tiles are at most 220 px wide, so a
-              // 360 px phone gets 2 columns and a laptop gets 4-6. The fixed
-              // height fits a 2-line name and a long price at 2x text size;
-              // the 360 px fit tests in test/menu_page_test.dart check it.
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              // 360 px phone gets 2 columns and a laptop gets 4-6. The height
+              // is 250 px at the normal text size and grows by 16 px for each
+              // extra 1x of the phone's text scale (+8 px was the measured
+              // shortfall at 2x, doubled as margin). It fits a 2-line name and a
+              // long price; the 360 px fit tests in test/menu_page_test.dart
+              // check it at 2x.
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 220,
-                mainAxisExtent: 250,
+                mainAxisExtent:
+                    250 + 16 * (MediaQuery.textScalerOf(context).scale(1) - 1),
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
               ),

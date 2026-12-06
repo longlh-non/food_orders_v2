@@ -649,6 +649,11 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(pickerButton(), findsOneWidget);
       expect(cancelButton(), findsOneWidget);
+      // At the bigger theme text this card is taller than the 1400 px test
+      // window (the test font makes every word wrap), so scroll to the button
+      // like a user would before tapping it.
+      await tester.ensureVisible(cancelButton());
+      await tester.pumpAndSettle();
       await tester.tap(cancelButton());
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

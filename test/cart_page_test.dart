@@ -633,9 +633,12 @@ void main() {
         await tester.tap(find.text('Chuyển khoản'));
         await tester.pump();
       }
+      // The name field is above the payment choice. At the bigger theme text
+      // the list has scrolled far enough to drop it from the built range, so
+      // look for it upwards (a no-op when it is still on screen).
       await tester.scrollUntilVisible(
         find.byType(TextField),
-        100,
+        -100,
         scrollable: list,
       );
       await tester.enterText(find.byType(TextField), 'An');

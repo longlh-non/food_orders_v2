@@ -136,7 +136,13 @@ void main() {
       final confirm = tester.getTopLeft(confirmButton());
       final cash = tester.getTopLeft(switchButton());
       final cancel = tester.getTopLeft(cancelButton());
-      expect(confirm.dx, lessThan(cash.dx));
+      // Reading order: confirm first, then cash. At 800 px the test font
+      // (square glyphs) makes the two buttons too wide for one row, so they
+      // may wrap onto two lines instead of sitting side by side.
+      expect(
+        confirm.dy < cash.dy || (confirm.dy == cash.dy && confirm.dx < cash.dx),
+        isTrue,
+      );
       expect(cancel.dy, greaterThan(cash.dy));
       expect(find.text('1'), findsOneWidget); // badge
     });

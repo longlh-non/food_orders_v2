@@ -188,6 +188,7 @@ class _ExportMonthDialogState extends State<_ExportMonthDialog> {
         children: [
           DropdownButtonFormField<String>(
             initialValue: _month,
+            isExpanded: true,
             decoration: InputDecoration(labelText: l10n.exportMonthLabel),
             items: [
               for (final m in widget.months)

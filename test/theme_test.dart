@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_orders/shared/theme.dart';
 
+import 'helpers/l10n_app.dart';
+
 /// WCAG contrast ratio between two colours: 1 (none) to 21 (black on white).
 double contrast(Color a, Color b) {
   final la = a.computeLuminance();
@@ -11,6 +13,33 @@ double contrast(Color a, Color b) {
   final darker = la > lb ? lb : la;
   return (lighter + 0.05) / (darker + 0.05);
 }
+
+/// The agreed text theme: style name -> (font size, weight). One table, used
+/// by every check below.
+final _expectedText = <String, (double, FontWeight)>{
+  'bodyLarge': (18, FontWeight.w500),
+  'bodyMedium': (16, FontWeight.w500),
+  'bodySmall': (14, FontWeight.w500),
+  'titleLarge': (24, FontWeight.w600),
+  'titleMedium': (18, FontWeight.w600),
+  'titleSmall': (16, FontWeight.w600),
+  'labelLarge': (16, FontWeight.w600),
+  'labelMedium': (14, FontWeight.w600),
+  'labelSmall': (12, FontWeight.w600),
+};
+
+TextStyle? _style(TextTheme t, String name) => switch (name) {
+  'bodyLarge' => t.bodyLarge,
+  'bodyMedium' => t.bodyMedium,
+  'bodySmall' => t.bodySmall,
+  'titleLarge' => t.titleLarge,
+  'titleMedium' => t.titleMedium,
+  'titleSmall' => t.titleSmall,
+  'labelLarge' => t.labelLarge,
+  'labelMedium' => t.labelMedium,
+  'labelSmall' => t.labelSmall,
+  _ => throw ArgumentError(name),
+};
 
 void main() {
   const brand = Color(0xFF7E1109);
@@ -89,6 +118,23 @@ void main() {
       test('is a Material 3 theme', () {
         expect(theme().useMaterial3, isTrue);
       });
+
+      test('the 9 text styles have the agreed sizes and weights', () {
+        for (final e in _expectedText.entries) {
+          final style = _style(theme().textTheme, e.key)!;
+          expect(style.fontSize, e.value.$1, reason: e.key);
+          expect(style.fontWeight, e.value.$2, reason: e.key);
+        }
+      });
+
+      test(
+        'headline and display styles are not set (Material supplies them)',
+        () {
+          final t = theme().textTheme;
+          expect(t.headlineSmall!.fontSize, isNull);
+          expect(t.displayLarge!.fontSize, isNull);
+        },
+      );
     });
   }
 
@@ -113,5 +159,61 @@ void main() {
   test('restaurant cards keep the default look', () {
     expect(restaurantTheme().cardTheme.shape, isNull);
     expect(restaurantTheme().cardTheme.elevation, isNull);
+  });
+
+  test('both apps use the same text theme', () {
+    expect(customerTheme().textTheme, restaurantTheme().textTheme);
+  });
+
+  for (final code in ['vi', 'lo', 'ja']) {
+    testWidgets('the text sizes survive the per-language merge ($code)', (
+      tester,
+    ) async {
+      late TextTheme seen;
+      await tester.pumpWidget(
+        l10nApp(
+          locale: Locale(code),
+          home: Builder(
+            builder: (context) {
+              seen = Theme.of(context).textTheme;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      for (final e in _expectedText.entries) {
+        final style = _style(seen, e.key)!;
+        expect(style.fontSize, e.value.$1, reason: '$code ${e.key}');
+        expect(style.fontWeight, e.value.$2, reason: '$code ${e.key}');
+      }
+    });
+  }
+
+  testWidgets('the phone text size still applies, unclamped', (tester) async {
+    Future<double> heightAt(double scale) async {
+      await tester.pumpWidget(
+        l10nApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Text(
+                'Ab',
+                key: const Key('probe'),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+          ),
+        ),
+      );
+      return tester.getSize(find.byKey(const Key('probe'))).height;
+    }
+
+    final normal = await heightAt(1.0);
+    final doubled = await heightAt(2.0);
+    expect(doubled, closeTo(normal * 2, 0.5));
   });
 }
