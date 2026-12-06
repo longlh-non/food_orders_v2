@@ -9,8 +9,8 @@ import 'helpers/l10n_app.dart';
 
 import 'package:food_orders/customer/api/payment_client.dart';
 import 'package:food_orders/customer/pages/payment_qr_page.dart';
+import 'package:food_orders/customer/state/my_orders.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
-import 'package:food_orders/shared/api/order_repository.dart';
 import 'package:food_orders/shared/models/order.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -67,6 +67,9 @@ http.Response json(Object body, [int status = 200]) => http.Response(
 /// A well-formed customer key (43 base64url characters).
 const testOrderKey = 'k0123456789abcdefghijklmnopqrstuvwxyzABCD_-';
 
+Map<String, Object?> orderJson(Order o) =>
+    o.toJson()..['paymentDueAt'] = o.paymentDueAt?.toIso8601String();
+
 void main() {
   late DateTime clock;
   late int qrCalls;
@@ -81,7 +84,10 @@ void main() {
     qrCalls = 0;
     posts = [];
     gets = [];
-    onGet = (_) async => json([]);
+    // The store's own `GET /my-orders`: answers with the order it holds, so
+    // a re-read changes nothing unless a test says otherwise.
+    onGet = (_) async =>
+        json([for (final o in MyOrders.instance.orders) orderJson(o)]);
     onPost = (_) async => http.Response('boom', 500);
     onQr = (request) async {
       qrCalls++;
@@ -96,7 +102,9 @@ void main() {
         'accountName': 'QUAN XOI',
       });
     };
-    OrderRepository.instance
+    MyOrders.instance
+      // The page's fake clock also decides when the store forgets an order.
+      ..setClockForTest(() => clock)
       ..setApiForTest(
         OrderApiClient(
           client: MockClient((request) {
@@ -109,14 +117,13 @@ void main() {
           }),
         ),
       )
-      ..setOrdersForTest(const [])
-      // As if this tab had placed o1: its customer key is kept.
-      ..setCustomerKeyForTest('o1', testOrderKey);
+      ..clearForTest();
   });
   tearDown(
-    () => OrderRepository.instance
-      ..setOrdersForTest(const [])
-      ..clearCustomerKeysForTest(),
+    () => MyOrders.instance
+      ..clearForTest()
+      ..setClockForTest(DateTime.now)
+      ..setApiForTest(OrderApiClient()),
   );
 
   /// Opens the page from a home page, so "back" has somewhere to go.
@@ -166,8 +173,9 @@ void main() {
     await tester.pump(d);
   }
 
+  /// As if this browser placed o1: the store holds it with its key.
   void setOrder(Order order) =>
-      OrderRepository.instance.setOrdersForTest([order]);
+      MyOrders.instance.seedForTest([order], keys: {'o1': testOrderKey});
 
   Finder qr() => find.byType(QrImageView);
   String shownPayload(WidgetTester tester) =>
@@ -299,10 +307,7 @@ void main() {
         find.text('Đơn của bạn sẽ được thanh toán bằng tiền mặt.'),
         findsOneWidget,
       );
-      expect(
-        OrderRepository.instance.orders.single.paymentMethod,
-        PaymentMethod.cash,
-      );
+      expect(MyOrders.instance.orders.single.paymentMethod, PaymentMethod.cash);
     });
 
     testWidgets('failure keeps the QR and shows the failure text', (
@@ -436,9 +441,18 @@ void main() {
       expect(find.text('Về menu'), findsOneWidget);
     });
 
-    testWidgets('an unknown order shows a message', (tester) async {
+    testWidgets('an order with no stored key shows the not-found-here text, '
+        'asks nothing', (tester) async {
       await open(tester);
-      expect(find.text('Không tìm thấy đơn hàng.'), findsOneWidget);
+      expect(
+        find.text(
+          'Không tìm thấy đơn này trên thiết bị. Vui lòng hỏi chủ quán.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(qrCalls, 0);
+      expect(posts, isEmpty);
     });
   });
 
@@ -672,9 +686,6 @@ void main() {
       );
     });
   });
-
-  Map<String, Object?> orderJson(Order o) =>
-      o.toJson()..['paymentDueAt'] = o.paymentDueAt?.toIso8601String();
 
   group('stale cache (the stream is late or down)', () {
     testWidgets('past the deadline: a re-read 2 s later shows the question', (
@@ -916,7 +927,7 @@ void main() {
     await advance(tester, const Duration(seconds: 5));
     expect(find.text('home'), findsOneWidget);
     expect(
-      OrderRepository.instance.orders.single.status,
+      MyOrders.instance.orders.single.status,
       OrderStatus.awaiting_payment,
     );
   });
@@ -933,28 +944,102 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  group('the order key', () {
+    const notFoundHere =
+        'Không tìm thấy đơn này trên thiết bị. Vui lòng hỏi chủ quán.';
+
+    testWidgets('the QR request carries X-Order-Key and nothing in the URL', (
+      tester,
+    ) async {
+      final seen = <http.Request>[];
+      final inner = onQr;
+      onQr = (r) {
+        seen.add(r);
+        return inner(r);
+      };
+      setOrder(orderWith());
+      await open(tester);
+      expect(seen.single.headers['X-Order-Key'], testOrderKey);
+      expect(seen.single.url.toString(), isNot(contains(testOrderKey)));
+      expect(find.textContaining(testOrderKey), findsNothing);
+    });
+
+    testWidgets('switch to cash sends the key', (tester) async {
+      setOrder(orderWith());
+      onPost = (_) async => json(
+        orderWith(
+          status: OrderStatus.preparing,
+          method: PaymentMethod.cash,
+        ).toJson(),
+      );
+      await open(tester);
+      await tester.tap(find.text(cashButton));
+      await tester.pumpAndSettle();
+      expect(posts.single.headers['X-Order-Key'], testOrderKey);
+    });
+
+    testWidgets('renew sends the key', (tester) async {
+      clock = start.add(const Duration(minutes: 6));
+      setOrder(orderWith(status: OrderStatus.cancelled));
+      onPost = (_) async => http.Response('late', 409);
+      await open(tester);
+      await tester.tap(find.text(newQrButton));
+      await tester.pumpAndSettle();
+      expect(posts.single.url.path, endsWith('/renew-payment'));
+      expect(posts.single.headers['X-Order-Key'], testOrderKey);
+    });
+
+    testWidgets('a 404 on the QR shows the not-found-here text', (
+      tester,
+    ) async {
+      onQr = (_) async => http.Response('no', 404);
+      setOrder(orderWith());
+      await open(tester);
+      expect(find.text(notFoundHere), findsOneWidget);
+      expect(qr(), findsNothing);
+      expect(find.text('Thử lại'), findsNothing);
+    });
+
+    testWidgets('a 404 on switch to cash shows the not-found-here text', (
+      tester,
+    ) async {
+      setOrder(orderWith());
+      onPost = (_) async => http.Response('no', 404);
+      await open(tester);
+      await tester.tap(find.text(cashButton));
+      await tester.pumpAndSettle();
+      expect(find.text(notFoundHere), findsOneWidget);
+      expect(find.text(failureText), findsNothing);
+      expect(qr(), findsNothing);
+    });
+
+    testWidgets('a 404 on renew shows the not-found-here text', (tester) async {
+      clock = start.add(const Duration(minutes: 6));
+      setOrder(orderWith(status: OrderStatus.cancelled));
+      onPost = (_) async => http.Response('no', 404);
+      await open(tester);
+      await tester.tap(find.text(newQrButton));
+      await tester.pumpAndSettle();
+      expect(find.text(notFoundHere), findsOneWidget);
+      expect(find.text(question), findsNothing);
+    });
+  });
+
   for (final scale in [1.0, 1.5, 2.0]) {
     for (final (label, build) in <(String, void Function())>[
-      (
-        'QR view',
-        () => OrderRepository.instance.setOrdersForTest([orderWith()]),
-      ),
+      ('QR view', () => setOrder(orderWith())),
       (
         'question view',
         () {
           clock = start.add(const Duration(minutes: 6));
-          OrderRepository.instance.setOrdersForTest([
-            orderWith(status: OrderStatus.cancelled),
-          ]);
+          setOrder(orderWith(status: OrderStatus.cancelled));
         },
       ),
       (
         'too late view',
         () {
           clock = start.add(const Duration(minutes: 30));
-          OrderRepository.instance.setOrdersForTest([
-            orderWith(status: OrderStatus.cancelled),
-          ]);
+          setOrder(orderWith(status: OrderStatus.cancelled));
         },
       ),
     ]) {
@@ -974,6 +1059,6 @@ void main() {
 }
 
 DateTime _currentDue() {
-  final order = OrderRepository.instance.orders.single;
+  final order = MyOrders.instance.orders.single;
   return order.paymentDueAt ?? DateTime.utc(2026, 11, 19, 10, 5);
 }

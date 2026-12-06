@@ -4,13 +4,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../shared/api/order_api_client.dart';
-import '../../shared/api/order_repository.dart';
 import '../../shared/l10n.dart';
 import '../../shared/models/order.dart';
 import '../../shared/money.dart';
 import '../api/payment_client.dart';
 import '../clipboard/copy_text.dart' as clipboard;
 import '../download/image_download.dart' as download;
+import '../state/my_orders.dart';
 import '../static_transfer_note.dart';
 
 /// Saves the picture at a same-origin `/api/images/<file>` address under
@@ -31,7 +31,7 @@ typedef CopyText = Future<bool> Function(String text);
 /// deadline, no countdown and no renew: a static order waits until staff act.
 /// The page shows no bank name, account number or account holder.
 ///
-/// It watches the order in [OrderRepository] and follows any change staff
+/// It watches the order in [MyOrders] and follows any change staff
 /// make: paid / preparing / finished shows "payment received", a switch to
 /// cash the cash view, `cancelled` a plain cancelled view, and a move back to
 /// `awaiting_payment` the QR again. The amount is the stored order's total,
@@ -79,7 +79,7 @@ enum _Notice { failed, changed }
 class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
   static const _requestTimeout = Duration(seconds: 15);
 
-  final _repo = OrderRepository.instance;
+  final _repo = MyOrders.instance;
   PaymentClient? _ownClient;
   late final PaymentClient _client =
       widget.paymentClient ?? (_ownClient = PaymentClient());
@@ -101,6 +101,10 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
   bool _busy = false;
   _Notice? _notice;
   bool _copied = false;
+
+  /// The server answered 404 for the key this browser holds: the order is
+  /// not on this device.
+  bool _notFoundHere = false;
 
   /// The last copy failed in every way: show the "type it" text.
   bool _copyFailed = false;
@@ -221,7 +225,7 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
     });
   }
 
-  /// Switches the order to cash. A 409 re-reads the repository (the staff or
+  /// Switches the order to cash. A 409 re-reads the store (the staff or
   /// another device may have changed it); an unchanged copy gets a short
   /// note. Other failures show the failure text.
   Future<void> _switchToCash() async {
@@ -231,10 +235,13 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
       _notice = null;
     });
     _Notice? notice;
+    var notFound = false;
     try {
       await _repo.switchToCash(widget.orderId).timeout(_requestTimeout);
     } on OrderRequestException catch (e) {
-      if (e.statusCode == 409) {
+      if (e.statusCode == 404) {
+        notFound = true;
+      } else if (e.statusCode == 409) {
         final before = _order;
         // Bounded like every other request here, so a hung re-read can't
         // leave the button disabled; refresh itself never throws.
@@ -259,6 +266,7 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
     setState(() {
       _busy = false;
       _notice = notice;
+      if (notFound) _notFoundHere = true;
     });
   }
 
@@ -285,7 +293,14 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
 
   Widget _body(BuildContext context, AppLocalizations l10n) {
     final order = _order;
-    if (order == null) return _message(context, l10n.customerPayNotFound);
+    if (_notFoundHere || _repo.keyFor(widget.orderId) == null) {
+      return _message(context, l10n.customerOrderNotFoundHere);
+    }
+    if (order == null) {
+      // A key is stored but the order is not loaded yet: the store is
+      // fetching it (and drops the key when the server has no such order).
+      return _message(context, l10n.customerPayChecking, progress: true);
+    }
     if (order.status == OrderStatus.cancelled) {
       return _message(context, l10n.customerPayCancelled);
     }
@@ -299,13 +314,20 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
   }
 
   /// A centred message with a "Về menu" button.
-  Widget _message(BuildContext context, String text, {bool done = false}) {
+  Widget _message(
+    BuildContext context,
+    String text, {
+    bool done = false,
+    bool progress = false,
+  }) {
     final l10n = AppLocalizations.of(context)!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 24),
-        if (done)
+        if (progress)
+          const Center(child: CircularProgressIndicator())
+        else if (done)
           Icon(
             Icons.check_circle_outline,
             size: 48,

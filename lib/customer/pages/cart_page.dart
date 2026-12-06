@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 
 import '../../shared/api/order_api_client.dart';
-import '../../shared/api/order_repository.dart';
 import '../../shared/l10n.dart';
 import '../../shared/models/order.dart';
 import '../../shared/money.dart';
@@ -25,9 +24,9 @@ const offerAmountQrTransfer = false;
 /// Review-and-checkout page for the customer's current [Cart].
 ///
 /// Shows editable quantities for each line item, takes the customer's name,
-/// and submits via [OrderRepository.placeOrder]. It waits for the server:
-/// only when the order is accepted is the id registered with [MyOrders], the
-/// cart emptied and the page closed. A failure keeps everything and says so.
+/// and submits via [MyOrders.placeOrder]. It waits for the server:
+/// only when the order is accepted (and its key stored) is the cart emptied
+/// and the page closed or replaced by the payment page. A failure keeps everything and says so.
 class CartPage extends StatefulWidget {
   const CartPage({
     super.key,
@@ -163,7 +162,7 @@ class _CartPageState extends State<CartPage> {
       _failed = false;
     });
     try {
-      await OrderRepository.instance.placeOrder(order);
+      await MyOrders.instance.placeOrder(order);
     } on OrderRequestException {
       // Keep the cart and the name so the customer can just try again.
       // Never show the exception text: it's for developers.
@@ -181,10 +180,9 @@ class _CartPageState extends State<CartPage> {
       return;
     }
 
-    // Accepted. Track it only now, so a failed order never shows up in the
-    // "Đơn của bạn" banner. This happens even if the customer left the page
-    // meanwhile: the order exists either way.
-    MyOrders.instance.track(order.id);
+    // Accepted, and its key is stored (so a failed order never shows up in
+    // the "Đơn của bạn" banner). This happens even if the customer left the
+    // page meanwhile: the order exists either way.
     cart.clear();
     if (!mounted) return;
     _nameController.clear();

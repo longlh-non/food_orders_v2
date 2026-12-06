@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 
 import '../../shared/api/order_api_client.dart';
-import '../../shared/api/order_repository.dart';
 import '../../shared/l10n.dart';
 import '../../shared/models/menu_item.dart';
 import '../../shared/models/order.dart';
@@ -32,7 +31,7 @@ import 'static_qr_payment_page.dart';
 ///   3. Fire a snackbar when the status of one of this session's orders
 ///      changes (for example "Đơn #1234: Đang chuẩn bị", shown live).
 ///
-/// Stateful because it keeps a diff of statuses across repo notifications
+/// Stateful because it keeps a diff of statuses across [MyOrders] notifications
 /// so it can detect transitions rather than just showing the current state.
 class MenuPage extends StatefulWidget {
   /// [state] is for tests; the app uses [MenuState.instance].
@@ -60,20 +59,18 @@ class _MenuPageState extends State<MenuPage> {
   @override
   void initState() {
     super.initState();
-    OrderRepository.instance.addListener(_onRepoChanged);
-    MyOrders.instance.addListener(_onRepoChanged);
+    MyOrders.instance.addListener(_onOrdersChanged);
     _menu.addListener(_onMenuChanged);
     // Seed the status map without firing snackbars for the initial state.
     _syncStatuses(initial: true);
     _syncedMenu = _menu.items;
   }
 
-  /// Removes the three listeners added in [initState], so the singletons
+  /// Removes the two listeners added in [initState], so the singletons
   /// don't call into a page that is gone.
   @override
   void dispose() {
-    OrderRepository.instance.removeListener(_onRepoChanged);
-    MyOrders.instance.removeListener(_onRepoChanged);
+    MyOrders.instance.removeListener(_onOrdersChanged);
     _menu.removeListener(_onMenuChanged);
     super.dispose();
   }
@@ -102,9 +99,9 @@ class _MenuPageState extends State<MenuPage> {
     }
   }
 
-  /// Runs when the order cache or [MyOrders] changes: checks for status
-  /// changes (snackbar) and rebuilds so the banner is current.
-  void _onRepoChanged() {
+  /// Runs when [MyOrders] changes: checks for status changes (snackbar) and
+  /// rebuilds so the banner is current.
+  void _onOrdersChanged() {
     if (!mounted) return;
     _syncStatuses();
     setState(() {});
@@ -114,9 +111,7 @@ class _MenuPageState extends State<MenuPage> {
   /// fires a snackbar when a status flipped. `initial: true` suppresses the
   /// snackbar on the first pass so page loads don't spam notifications.
   void _syncStatuses({bool initial = false}) {
-    final myIds = MyOrders.instance.ids;
-    for (final order in OrderRepository.instance.orders) {
-      if (!myIds.contains(order.id)) continue;
+    for (final order in MyOrders.instance.orders) {
       final prev = _lastStatuses[order.id];
       _lastStatuses[order.id] = order.status;
       if (!initial && prev != null && prev != order.status) {
@@ -144,10 +139,8 @@ class _MenuPageState extends State<MenuPage> {
   /// `cancelled`), plus those cancelled by the payment expiry that can still
   /// be renewed or switched to cash (15 minutes, by the phone's clock).
   List<Order> get _myActiveOrders {
-    final myIds = MyOrders.instance.ids;
     final now = DateTime.now();
-    return OrderRepository.instance.orders.where((o) {
-      if (!myIds.contains(o.id)) return false;
+    return MyOrders.instance.orders.where((o) {
       if (o.expiredUnpaid) {
         final until = safeRenewableUntil(o);
         return until != null && !now.isAfter(until);
@@ -158,7 +151,7 @@ class _MenuPageState extends State<MenuPage> {
   }
 
   /// The whole screen: app bar, category tiles, the menu tabs and the round
-  /// cart button. The page rebuilds when orders change ([_onRepoChanged]); the
+  /// cart button. The page rebuilds when orders change ([_onOrdersChanged]); the
   /// tabs also rebuild when the menu loads (`ListenableBuilder` on [_menu]).
   @override
   Widget build(BuildContext context) {

@@ -12,7 +12,6 @@ import 'package:food_orders/customer/state/cart.dart';
 import 'package:food_orders/customer/state/menu_state.dart';
 import 'package:food_orders/customer/state/my_orders.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
-import 'package:food_orders/shared/api/order_repository.dart';
 import 'package:food_orders/shared/l10n.dart';
 import 'package:food_orders/shared/models/menu_item.dart';
 import 'package:food_orders/shared/models/order.dart';
@@ -131,9 +130,7 @@ void main() {
   void reset() {
     Cart.instance.clear();
     MyOrders.instance.clearForTest();
-    OrderRepository.instance
-      ..setApiForTest(OrderApiClient())
-      ..setOrdersForTest(const []);
+    MyOrders.instance.setApiForTest(OrderApiClient());
     LocaleController.instance.setLocale(LocaleController.defaultLocale);
   }
 
@@ -220,8 +217,7 @@ void main() {
         tester,
       ) async {
         final state = await _loadedMenu();
-        MyOrders.instance.track('o1234');
-        OrderRepository.instance.setOrdersForTest([
+        MyOrders.instance.seedForTest([
           _order(OrderStatus.preparing, due: null),
         ]);
         await tester.pumpWidget(
@@ -230,7 +226,7 @@ void main() {
             home: MenuPage(state: state),
           ),
         );
-        OrderRepository.instance.setOrdersForTest([
+        MyOrders.instance.seedForTest([
           _order(OrderStatus.finished, due: null),
         ]);
         await tester.pump();
@@ -316,7 +312,7 @@ void main() {
       Order order, {
       DateTime? now,
     }) async {
-      OrderRepository.instance.setOrdersForTest([order]);
+      MyOrders.instance.seedForTest([order]);
       await tester.pumpWidget(
         l10nApp(
           locale: locale,
@@ -422,8 +418,7 @@ void main() {
           tester,
         ) async {
           final state = await _loadedMenu();
-          MyOrders.instance.track('o1234');
-          OrderRepository.instance.setOrdersForTest([
+          MyOrders.instance.seedForTest([
             _order(OrderStatus.preparing, due: null),
           ]);
           await pump(tester, MenuPage(state: state));
@@ -461,9 +456,7 @@ void main() {
         testWidgets('payment page: QR, expired and too-late views', (
           tester,
         ) async {
-          OrderRepository.instance.setOrdersForTest([
-            _order(OrderStatus.awaiting_payment),
-          ]);
+          MyOrders.instance.seedForTest([_order(OrderStatus.awaiting_payment)]);
           await pump(
             tester,
             PaymentQrPage(
@@ -477,9 +470,7 @@ void main() {
           expect(tester.takeException(), isNull);
 
           for (final minutes in [6, 30]) {
-            OrderRepository.instance.setOrdersForTest([
-              _order(OrderStatus.cancelled),
-            ]);
+            MyOrders.instance.seedForTest([_order(OrderStatus.cancelled)]);
             await pump(
               tester,
               PaymentQrPage(

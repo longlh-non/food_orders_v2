@@ -181,7 +181,7 @@ void main() {
   });
 
   group('customer key calls', () {
-    test('fetchMyOrders sends exactly one X-Order-Keys header, joined by ","; '
+    test('fetchMyOrdersWithIds sends exactly one X-Order-Keys header, joined by ","; '
         'never in the URL', () async {
       final sent = <http.Request>[];
       final api = OrderApiClient(
@@ -190,7 +190,7 @@ void main() {
           return json([orderJson('o2'), orderJson('o1')]);
         }),
       );
-      final orders = await api.fetchMyOrders([keyA, keyB]);
+      final orders = (await api.fetchMyOrdersWithIds([keyA, keyB])).orders;
       expect(orders.map((o) => o.id), ['o2', 'o1']);
       final r = sent.single;
       expect(r.method, 'GET');
@@ -202,21 +202,50 @@ void main() {
       expect(headerNames(r), isNot(contains('authorization')));
     });
 
-    test(
-      'fetchMyOrders: a 400 is an OrderRequestException without the keys',
-      () async {
-        final api = OrderApiClient(
-          client: MockClient((_) async => http.Response('bad $keyA', 400)),
-        );
-        try {
-          await api.fetchMyOrders([keyA]);
-          fail('should throw');
-        } on OrderRequestException catch (e) {
-          expect(e.statusCode, 400);
-          expect('${e.message} $e', isNot(contains(keyA)));
-        }
-      },
-    );
+    test('fetchMyOrdersWithIds: a 400 is an OrderRequestException without the keys', () async {
+      final api = OrderApiClient(
+        client: MockClient((_) async => http.Response('bad $keyA', 400)),
+      );
+      try {
+        await api.fetchMyOrdersWithIds([keyA]);
+        fail('should throw');
+      } on OrderRequestException catch (e) {
+        expect(e.statusCode, 400);
+        expect('${e.message} $e', isNot(contains(keyA)));
+      }
+    });
+
+    test('fetchMyOrdersWithIds: a malformed entry and a non-string id are '
+        'skipped and make the reply incomplete', () async {
+      final api = OrderApiClient(
+        client: MockClient(
+          (_) async => json([
+            orderJson('o1'),
+            {'id': 'o2', 'status': 'not-a-status'},
+            {...orderJson('o3'), 'id': 7},
+            'not even an object',
+          ]),
+        ),
+      );
+      final reply = await api.fetchMyOrdersWithIds([keyA]);
+      // Only the well-formed order is parsed; the malformed one with a
+      // string id still counts as "the server had it".
+      expect(reply.orders.map((o) => o.id), ['o1']);
+      expect(reply.rawIds, {'o1', 'o2'});
+      expect(reply.complete, isFalse);
+    });
+
+    test('fetchMyOrdersWithIds: a clean reply is complete', () async {
+      final api = OrderApiClient(
+        client: MockClient(
+          (_) async => json([orderJson('o2'), orderJson('o1')]),
+        ),
+      );
+      final reply = await api.fetchMyOrdersWithIds([keyA]);
+      expect(reply.orders.map((o) => o.id), ['o2', 'o1']);
+      expect(reply.rawIds, {'o1', 'o2'});
+      expect(reply.complete, isTrue);
+    });
 
     test('switchToCash and renewPayment send X-Order-Key', () async {
       final sent = <http.Request>[];
@@ -767,62 +796,6 @@ void main() {
       failing = false;
       await repo.start(staffHeaders: staff, onUnauthorized: () {});
       expect(repo.initialLoads, before + 1);
-    });
-  });
-
-  group('OrderRepository customer stopgap', () {
-    final repo = OrderRepository.instance;
-    tearDown(() {
-      repo
-        ..setApiForTest(OrderApiClient())
-        ..setOrdersForTest(const [])
-        ..clearCustomerKeysForTest();
-    });
-
-    test('placeOrder keeps the key; switchToCash and refresh use it', () async {
-      final sent = <http.Request>[];
-      repo.setApiForTest(
-        OrderApiClient(
-          client: MockClient((r) async {
-            sent.add(r);
-            if (r.url.path == '/api/orders') {
-              return json({...orderJson('o1'), 'customerKey': keyA});
-            }
-            if (r.url.path == '/api/my-orders') {
-              return json([orderJson('o1', status: 'finished')]);
-            }
-            return json(orderJson('o1'));
-          }),
-        ),
-      );
-      await repo.placeOrder(order);
-      await repo.switchToCash('o1');
-      await repo.refresh();
-
-      expect(sent.map((r) => r.url.path), [
-        '/api/orders',
-        '/api/orders/o1/switch-to-cash',
-        '/api/my-orders',
-      ]);
-      expect(sent[1].headers['X-Order-Key'], keyA);
-      expect(sent[2].headers['X-Order-Keys'], keyA);
-      expect(repo.orders.single.status, OrderStatus.finished);
-    });
-
-    test('with no kept key: a 404, and nothing is sent', () async {
-      final sent = <http.Request>[];
-      repo.setApiForTest(
-        OrderApiClient(
-          client: MockClient((r) async {
-            sent.add(r);
-            return json(orderJson('o1'));
-          }),
-        ),
-      );
-      await expectStatus(repo.switchToCash('o1'), 404);
-      await expectStatus(repo.renewPayment('o1'), 404);
-      await repo.refresh();
-      expect(sent, isEmpty);
     });
   });
 }

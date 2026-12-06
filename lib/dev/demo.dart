@@ -1,8 +1,11 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 
 import '../customer/pages/menu_page.dart';
 import '../customer/state/menu_state.dart';
+import '../customer/state/my_orders.dart';
 import '../restaurant/pages/orders_page.dart';
 import '../restaurant/state/order_feed_binding.dart';
 import '../restaurant/state/staff_session_controller.dart';
@@ -12,16 +15,18 @@ import '../shared/l10n.dart';
 import '../shared/theme.dart';
 
 /// Dev-only split-view entry point: customer screen on the left, restaurant
-/// screen on the right, both inside a single Dart process so they share one
-/// [OrderRepository.instance].
+/// screen on the right, both inside a single Dart process.
 ///
 /// This file may import both `lib/customer/` and `lib/restaurant/` because
 /// `lib/dev/` is the only place allowed to (CLAUDE.md, architecture invariant
-/// 1; `make boundaries` checks it). The two panes share state because that
-/// state lives in singletons (`static final instance`): [OrderRepository]
-/// is the order cache for both panes, so an order placed on the left shows up
-/// on the right with no extra wiring. The customer-only singletons (`Cart`,
-/// `MyOrders`, [MenuState]) are used by the left pane alone.
+/// 1; `make boundaries` checks it). The two panes no longer share an order
+/// cache: the left pane reads only its own orders through `MyOrders` (the keys
+/// of orders placed in this browser), like the real customer app, and the
+/// right pane's [OrderRepository] is filled by the staff feed after the staff
+/// login, like the real restaurant app. An order placed on the left reaches
+/// the right pane through the backend (the staff stream), not through shared
+/// memory. The customer-only singletons (`Cart`, `MyOrders`, `MenuState`) are
+/// used by the left pane alone.
 ///
 /// It still needs the backend: the orders and the menu are fetched from
 /// `/api/*` and live updates come over SSE, so it must be served where that
@@ -39,6 +44,8 @@ void main() {
   // Fire-and-forget: the menu page shows a spinner until it
   // arrives, or an error with Retry if the backend is down.
   MenuState.instance.load();
+  // The left pane follows only the orders placed in this browser, by key.
+  unawaited(MyOrders.instance.start());
   runApp(const DemoApp());
 }
 

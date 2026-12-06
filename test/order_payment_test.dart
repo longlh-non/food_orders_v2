@@ -355,15 +355,8 @@ void main() {
       repo.setOrdersForTest(const []);
     }
 
-    setUp(() {
-      reset();
-      // As if this tab had placed order abc.
-      repo.setCustomerKeyForTest('abc', orderKey);
-    });
-    tearDown(() {
-      reset();
-      repo.clearCustomerKeysForTest();
-    });
+    setUp(reset);
+    tearDown(reset);
 
     const staff = {'X-Staff-Id': 'a', 'X-Staff-Password': 'b'};
     final expired = build(
@@ -373,8 +366,6 @@ void main() {
     );
 
     Future<void> Function() callFor(String name) => switch (name) {
-      'switchToCash' => () => repo.switchToCash('abc'),
-      'renewPayment' => () => repo.renewPayment('abc'),
       'staffSwitchToCash' => () => repo.staffSwitchToCash(
         'abc',
         staffHeaders: staff,
@@ -382,12 +373,7 @@ void main() {
       _ => () => repo.confirmPayment('abc', staffHeaders: staff),
     };
 
-    for (final name in [
-      'switchToCash',
-      'renewPayment',
-      'staffSwitchToCash',
-      'confirmPayment',
-    ]) {
+    for (final name in ['staffSwitchToCash', 'confirmPayment']) {
       test('$name: failure leaves the cache and does not notify', () async {
         repo.setOrdersForTest([expired]);
         repo.setApiForTest(
@@ -422,34 +408,12 @@ void main() {
       repo.addListener(listener);
       addTearDown(() => repo.removeListener(listener));
 
-      await repo.switchToCash('abc');
+      await repo.staffSwitchToCash('abc', staffHeaders: staff);
 
       expect(repo.orders.single.status, OrderStatus.preparing);
       expect(repo.orders.single.paymentMethod, PaymentMethod.cash);
       expect(repo.orders.single.paymentDueAt, isNull);
       expect(notified, 1);
-    });
-
-    test('cancelled -> awaiting_payment (renewed) merges', () async {
-      repo.setOrdersForTest([expired]);
-      repo.setApiForTest(
-        OrderApiClient(
-          client: MockClient(
-            (_) async => reply({
-              ...baseJson(status: 'awaiting_payment'),
-              'paymentMethod': 'bank_transfer',
-              'paymentDueAt': '2026-11-19T12:20:00.000Z',
-            }),
-          ),
-        ),
-      );
-
-      await repo.renewPayment('abc');
-
-      final o = repo.orders.single;
-      expect(o.status, OrderStatus.awaiting_payment);
-      expect(o.paymentDueAt, DateTime.utc(2026, 11, 19, 12, 20));
-      expect(o.expiredUnpaid, isFalse);
     });
 
     test('staff calls merge the reply', () async {

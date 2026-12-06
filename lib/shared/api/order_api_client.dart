@@ -54,13 +54,8 @@ class OrderApiClient {
   /// never in the URL). Newest first; unknown keys are skipped by the
   /// server. Errors like [fetchOrders]: 400 a bad key list. The keys are
   /// never put in an error.
-  Future<List<Order>> fetchMyOrders(List<String> keys) => _orderListCall(
-    'GET /my-orders',
-    Uri.parse('$_baseUrl/my-orders'),
-    _orderKeysHeaders(keys),
-  );
-
-  /// Like [fetchMyOrders], but also says which order ids the reply held
+  ///
+  /// The reply also says which order ids the server's list held
   /// **before** parsing, so a caller can tell an order the server left out
   /// from one this client could not parse (an unknown status, say).
   Future<MyOrdersReply> fetchMyOrdersWithIds(List<String> keys) async {
@@ -372,13 +367,13 @@ class OrderApiClient {
       });
 
   /// Customer: the live events of the orders whose key is in [keys]
-  /// (`GET /my-orders/stream`, header `X-Order-Keys` like [fetchMyOrders]).
+  /// (`GET /my-orders/stream`, header `X-Order-Keys` like [fetchMyOrdersWithIds]).
   ///
   /// A refusal ends the stream with a [StreamRefusedException] carrying the
   /// status, with no reconnect (CLAUDE.md, "When the stream is refused"):
   /// **503** too many open streams, **404** none of the keys matches an
   /// order, **400** a bad key list. The caller then polls
-  /// [fetchMyOrders]. Any other failure (a dropped connection, another 5xx)
+  /// [fetchMyOrdersWithIds]. Any other failure (a dropped connection, another 5xx)
   /// reconnects after [retryDelay]. Cancelling aborts the open request.
   Stream<Order> streamMyOrders(List<String> keys) => _sse(
     Uri.parse('$_baseUrl/my-orders/stream'),

@@ -47,8 +47,8 @@ class MyOrders extends ChangeNotifier {
   static const forgetAfter = Duration(hours: 24);
 
   final OrderApiClient? _apiOrNull;
-  late final OrderApiClient _api = _apiOrNull ?? OrderApiClient();
-  final DateTime Function() _now;
+  late OrderApiClient _api = _apiOrNull ?? OrderApiClient();
+  DateTime Function() _now;
   final List<StoredOrderKey> Function() _readKeys;
   final void Function(List<StoredOrderKey>) _writeKeys;
   final Timer Function(Duration, void Function()) _startTimer;
@@ -58,11 +58,6 @@ class MyOrders extends ChangeNotifier {
 
   /// The last known copy of each remembered order.
   final Map<String, Order> _orders = {};
-
-  /// Ids from [track], the stopgap for pages that still place orders through
-  /// `OrderRepository` (until `order-privacy-customer-pages`). Memory only:
-  /// no key, never stored, never sent.
-  final Set<String> _legacyIds = {};
 
   Future<void>? _started;
   bool _disposed = false;
@@ -99,14 +94,11 @@ class MyOrders extends ChangeNotifier {
     return list;
   }
 
-  /// The ids of every order this browser placed (the remembered ones, and
-  /// those added with [track]).
-  Set<String> get ids =>
-      Set.unmodifiable({for (final pair in _pairs) pair.id, ..._legacyIds});
+  /// The ids of every order this browser remembers.
+  Set<String> get ids => Set.unmodifiable({for (final pair in _pairs) pair.id});
 
   /// Whether [id] was placed from this browser.
-  bool contains(String id) =>
-      _legacyIds.contains(id) || _pairs.any((p) => p.id == id);
+  bool contains(String id) => _pairs.any((p) => p.id == id);
 
   /// The customer key of order [id], or null. For `PaymentClient.fetchQr`
   /// and the payment calls; never show it or log it.
@@ -192,7 +184,7 @@ class MyOrders extends ChangeNotifier {
       }
     }
     _pairs = kept;
-    _orders.removeWhere((id, _) => !_pairs.any((p) => p.id == id));
+    _pruneToPairs();
     for (final pair in _pairs) {
       final o = byId[pair.id];
       if (o == null) continue;
@@ -200,9 +192,24 @@ class MyOrders extends ChangeNotifier {
       _orders[pair.id] = o;
     }
     var changed = !listEquals(before, _pairs.map((p) => p.key).toList());
-    if (changed) changed = _persist(removed) || changed;
+    var adopted = false;
+    if (changed) {
+      adopted = _persist(removed);
+      changed = changed || adopted;
+      _pruneToPairs(); // the 20-pair cap may have dropped one
+    }
     notifyListeners();
     if (changed && _started != null) _connect();
+    // Pairs another tab stored have no order here yet: load them now, so the
+    // banner shows them without waiting for an event.
+    if (adopted && !_disposed) unawaited(refresh());
+  }
+
+  /// Forgets the copies (and merge numbers) of orders no longer remembered.
+  void _pruneToPairs() {
+    final ids = {for (final p in _pairs) p.id};
+    _orders.removeWhere((id, _) => !ids.contains(id));
+    _mergedAt.removeWhere((id, _) => !ids.contains(id));
   }
 
   /// Writes the pairs, first merging with what storage holds now (another
@@ -281,16 +288,16 @@ class MyOrders extends ChangeNotifier {
     ]);
     // What the 20-pair cap just dropped must not come back from storage.
     final capped = before.difference({for (final p in _pairs) p.id});
-    _persist(capped, newestId: id);
+    final adopted = _persist(capped, newestId: id);
     // The key is kept even if the page went away meanwhile; only the
     // listeners and the stream are skipped.
     if (_disposed) return;
-    _orders
-      ..removeWhere((key, _) => !_pairs.any((p) => p.id == key))
-      ..[id] = placed.order;
+    _pruneToPairs();
+    _orders[id] = placed.order;
     _mergedAt[id] = ++_tick;
     notifyListeners();
     _connect();
+    if (adopted) unawaited(refresh());
   }
 
   /// Customer: switches order [id] to cash with its key and merges the
@@ -315,14 +322,6 @@ class MyOrders extends ChangeNotifier {
     _orders[order.id] = order;
     _mergedAt[order.id] = ++_tick;
     notifyListeners();
-  }
-
-  /// Stopgap for pages that still place orders through `OrderRepository`:
-  /// remembers [orderId] in memory so the banner can find it. Has no key, is
-  /// not stored and opens no stream. Goes away with
-  /// `order-privacy-customer-pages`.
-  void track(String orderId) {
-    if (_legacyIds.add(orderId)) notifyListeners();
   }
 
   // ---- the live stream ----
@@ -448,8 +447,45 @@ class MyOrders extends ChangeNotifier {
     _pairs = [];
     _orders.clear();
     _mergedAt.clear();
-    _legacyIds.clear();
     _started = null;
+    notifyListeners();
+  }
+
+  /// Tests only: makes this store talk to [api] instead of the real backend
+  /// (for widget tests that use [instance]). Not for app code.
+  @visibleForTesting
+  void setApiForTest(OrderApiClient api) => _api = api;
+
+  /// Tests only: how many merge numbers are kept (one per remembered order
+  /// at most).
+  @visibleForTesting
+  int get mergeMarksForTest => _mergedAt.length;
+
+  /// Tests only: makes this store read the time from [now] (for widget tests
+  /// that move their own clock and use [instance]). Not for app code.
+  @visibleForTesting
+  void setClockForTest(DateTime Function() now) => _now = now;
+
+  /// Tests only: replaces everything with [orders], each remembered under
+  /// its key from [keys] (default: a made-up well-formed key), and marks the
+  /// store started so [start] reads nothing and opens no stream. Not for app
+  /// code.
+  @visibleForTesting
+  void seedForTest(List<Order> orders, {Map<String, String> keys = const {}}) {
+    _closeConnection();
+    _generation++;
+    _started = Future<void>.value();
+    _pairs = [
+      for (final (i, o) in orders.indexed)
+        StoredOrderKey(
+          o.id,
+          keys[o.id] ?? 'seed${i.toString().padLeft(3, '0')}'.padRight(43, 'A'),
+        ),
+    ];
+    _orders
+      ..clear()
+      ..addEntries([for (final o in orders) MapEntry(o.id, o)]);
+    _mergedAt.clear();
     notifyListeners();
   }
 }

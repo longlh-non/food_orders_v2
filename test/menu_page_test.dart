@@ -15,7 +15,6 @@ import 'package:food_orders/customer/state/cart.dart';
 import 'package:food_orders/customer/state/menu_state.dart';
 import 'package:food_orders/customer/state/my_orders.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
-import 'package:food_orders/shared/api/order_repository.dart';
 import 'package:food_orders/shared/models/order.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -104,7 +103,6 @@ void main() {
   void resetShared() {
     Cart.instance.clear();
     MyOrders.instance.clearForTest();
-    OrderRepository.instance.setOrdersForTest(const []);
   }
 
   setUp(resetShared);
@@ -487,10 +485,7 @@ void main() {
       ) async {
         final state = stateWith(() => ok(mixedMenu()));
         await state.load();
-        OrderRepository.instance.setOrdersForTest([
-          order('mine', OrderStatus.preparing),
-        ]);
-        MyOrders.instance.track('mine');
+        MyOrders.instance.seedForTest([order('mine', OrderStatus.preparing)]);
         await pumpPage(tester, state);
 
         expect(find.text('Đơn của bạn'), findsOneWidget);
@@ -504,11 +499,11 @@ void main() {
       ) async {
         final state = stateWith(() => ok(mixedMenu()));
         await state.load();
-        OrderRepository.instance.setOrdersForTest([
+        MyOrders.instance.seedForTest([
+          // Someone else's order never reaches this browser's store, so it
+          // is not here to be hidden: the banner reads only MyOrders.
           order('mine-done', OrderStatus.finished),
-          order('someone-else', OrderStatus.preparing),
         ]);
-        MyOrders.instance.track('mine-done');
         await pumpPage(tester, state);
 
         expect(find.text('Đơn của bạn'), findsNothing);
@@ -521,21 +516,18 @@ void main() {
       ) async {
         final state = stateWith(() => ok(mixedMenu()));
         await state.load();
-        OrderRepository.instance.setOrdersForTest([
+        MyOrders.instance.seedForTest([
           order('cook-0001', OrderStatus.preparing),
           order('done-0002', OrderStatus.finished),
           order('gone-0003', OrderStatus.cancelled),
         ]);
-        for (final id in ['cook-0001', 'done-0002', 'gone-0003']) {
-          MyOrders.instance.track(id);
-        }
         await pumpPage(tester, state);
         expect(find.text('#0001'), findsOneWidget);
         expect(find.text('#0002'), findsNothing);
         expect(find.text('#0003'), findsNothing);
 
         // The live one is served: it leaves too, and the banner goes.
-        OrderRepository.instance.setOrdersForTest([
+        MyOrders.instance.seedForTest([
           order('cook-0001', OrderStatus.finished),
           order('done-0002', OrderStatus.finished),
           order('gone-0003', OrderStatus.cancelled),
@@ -545,17 +537,42 @@ void main() {
         await tester.pump(const Duration(seconds: 5));
       });
 
+      testWidgets('no snackbar on the first pass; one snackbar per change of '
+          'a MyOrders order', (tester) async {
+        final state = stateWith(() => ok(mixedMenu()));
+        await state.load();
+        MyOrders.instance.seedForTest([
+          order('cook-0001', OrderStatus.preparing),
+        ]);
+        await pumpPage(tester, state);
+        expect(find.byType(SnackBar), findsNothing);
+
+        MyOrders.instance.seedForTest([
+          order('cook-0001', OrderStatus.finished),
+        ]);
+        await tester.pump();
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(find.text('Đơn #0001: Đã phục vụ'), findsOneWidget);
+
+        // The same status again says nothing more.
+        MyOrders.instance.seedForTest([
+          order('cook-0001', OrderStatus.finished),
+        ]);
+        await tester.pump();
+        expect(find.byType(SnackBar), findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
+      });
+
       testWidgets('a cash order staff moved to awaiting_payment is listed '
           'with the plain label and opens nothing', (tester) async {
         final state = stateWith(() => ok(mixedMenu()));
         await state.load();
-        OrderRepository.instance.setOrdersForTest([
+        MyOrders.instance.seedForTest([
           order(
             'cash-0006',
             OrderStatus.awaiting_payment,
           ).copyWith(paymentMethod: PaymentMethod.cash),
         ]);
-        MyOrders.instance.track('cash-0006');
         await pumpPage(tester, state);
         expect(find.text('#0006'), findsOneWidget);
         expect(find.text('Chờ thanh toán'), findsOneWidget);
@@ -585,10 +602,7 @@ void main() {
         Future<void> show(WidgetTester tester, List<Order> orders) async {
           final state = stateWith(() => ok(mixedMenu()));
           await state.load();
-          OrderRepository.instance.setOrdersForTest(orders);
-          for (final o in orders) {
-            MyOrders.instance.track(o.id);
-          }
+          MyOrders.instance.seedForTest(orders);
           await pumpPage(tester, state, width: 360);
         }
 

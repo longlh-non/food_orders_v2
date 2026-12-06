@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_orders/customer/api/payment_client.dart';
 import 'package:food_orders/customer/pages/static_qr_payment_page.dart';
+import 'package:food_orders/customer/state/my_orders.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
-import 'package:food_orders/shared/api/order_repository.dart';
 import 'package:food_orders/shared/models/order.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -34,6 +34,9 @@ const copyFailed =
 const cashView = 'Đơn của bạn sẽ được thanh toán bằng tiền mặt.';
 const cancelledView = 'Đơn của bạn đã bị hủy.';
 const qrFailed = 'Không tải được mã QR.';
+const notFoundHere =
+    'Không tìm thấy đơn này trên thiết bị. Vui lòng hỏi chủ quán.';
+const switchFailed = 'Không thực hiện được. Vui lòng thử lại.';
 const awaitingLine = 'Sau khi chuyển khoản, hãy báo với chủ quán để xác nhận.';
 
 Order order({
@@ -86,9 +89,11 @@ void main() {
     onPost = (_) async => json(
       order(status: OrderStatus.preparing, method: PaymentMethod.cash).toJson(),
     );
-    onGet = (_) async => json([]);
+    // The store's own `GET /my-orders`: answers with what it holds.
+    onGet = (_) async =>
+        json([for (final o in MyOrders.instance.orders) o.toJson()]);
     clipboard = [];
-    OrderRepository.instance
+    MyOrders.instance
       ..setApiForTest(
         OrderApiClient(
           client: MockClient((r) {
@@ -98,15 +103,14 @@ void main() {
           }),
         ),
       )
-      ..setOrdersForTest([order()])
-      // As if this tab had placed o1: its customer key is kept.
-      ..setCustomerKeyForTest('o1', testOrderKey);
+      ..clearForTest();
+    // As if this browser placed o1: the store holds it with its key.
+    MyOrders.instance.seedForTest([order()], keys: {'o1': testOrderKey});
   });
   tearDown(() {
-    OrderRepository.instance
-      ..setApiForTest(OrderApiClient())
-      ..setOrdersForTest(const [])
-      ..clearCustomerKeysForTest();
+    MyOrders.instance
+      ..clearForTest()
+      ..setApiForTest(OrderApiClient());
   });
 
   /// Puts the test PNG into the image cache, so the page shows it at once.
@@ -198,7 +202,8 @@ void main() {
   Finder cashButton() =>
       find.widgetWithText(OutlinedButton, 'Chuyển sang tiền mặt');
 
-  void setOrder(Order o) => OrderRepository.instance.setOrdersForTest([o]);
+  void setOrder(Order o) =>
+      MyOrders.instance.seedForTest([o], keys: {'o1': testOrderKey});
 
   group('waiting for the transfer', () {
     testWidgets('message with the amount, the picture from imageUrlForName, '
@@ -394,8 +399,32 @@ void main() {
       await tester.tap(cashButton());
       await tester.pumpAndSettle();
       expect(posts.single.url.path, '/api/orders/o1/switch-to-cash');
+      expect(posts.single.headers['X-Order-Key'], testOrderKey);
       expect(find.text(cashView), findsOneWidget);
       expect(find.byType(Image), findsNothing);
+    });
+
+    testWidgets('a 404: the not-found-here text, no failure text', (
+      tester,
+    ) async {
+      onPost = (_) async => http.Response('x', 404);
+      await cachePng(tester);
+      await open(tester);
+      await tester.tap(cashButton());
+      await tester.pumpAndSettle();
+      expect(find.text(notFoundHere), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+      expect(find.text(switchFailed), findsNothing);
+    });
+
+    testWidgets('no stored key: the not-found-here text, nothing sent', (
+      tester,
+    ) async {
+      MyOrders.instance.clearForTest();
+      await open(tester);
+      expect(find.text(notFoundHere), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+      expect(posts, isEmpty);
     });
 
     testWidgets('409: re-reads the orders and shows the new state', (

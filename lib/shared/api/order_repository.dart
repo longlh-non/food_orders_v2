@@ -8,9 +8,9 @@ import 'order_api_client.dart';
 /// Single source of truth for Orders across the app.
 ///
 /// Design:
-/// - Singleton — both customer and restaurant screens read from the same
-///   instance. In the split-view [DemoApp] this is why one in-process repo
-///   gives real cross-pane updates.
+/// - Singleton — the restaurant screens read from this one instance. The
+///   customer app does not use it: it never reads the full order list (its
+///   own orders live in `MyOrders`, by key).
 /// - `ChangeNotifier` — any widget using `ListenableBuilder` or
 ///   `addListener` rebuilds when the list mutates.
 /// - Backed by HTTP for CRUD and a long-lived SSE stream for live updates.
@@ -40,12 +40,6 @@ class OrderRepository extends ChangeNotifier {
   int _generation = 0;
 
   int _initialLoads = 0;
-
-  /// Customer keys of the orders placed through [placeOrder] in this
-  /// process, by order id. Memory only (gone on reload), never logged. A
-  /// stopgap so [switchToCash] and [renewPayment] keep working until the
-  /// customer app moves to its own store (`order-privacy-customer-pages`).
-  final Map<String, String> _customerKeys = {};
 
   List<Order> get orders => List.unmodifiable(_orders);
 
@@ -175,26 +169,18 @@ class OrderRepository extends ChangeNotifier {
   /// (one notification). For a screen that suspects its copy is stale, e.g.
   /// the live stream is down.
   ///
-  /// With a running feed it reads `GET /orders` with the feed's headers; a
-  /// 401 then calls the feed's `onUnauthorized`. With no feed it reads the
-  /// customer's own orders (`GET /my-orders`) with the keys kept by
-  /// [placeOrder] (the newest 20, the server's limit), the stopgap until
-  /// `order-privacy-customer-pages`; with no keys either it does nothing.
-  /// Other errors are swallowed: the cache stays as it was.
+  /// Reads `GET /orders` with the running feed's headers; a 401 calls the
+  /// feed's `onUnauthorized`. With no feed it does nothing. Other errors are
+  /// swallowed: the cache stays as it was.
   Future<void> refresh() async {
     final headers = _staffHeaders;
-    final keys = _customerKeys.values.toList();
-    if (headers == null && keys.isEmpty) return;
+    if (headers == null) return;
     final generation = _generation;
     final List<Order> fresh;
     try {
-      fresh = headers != null
-          ? await _api.fetchOrders(staffHeaders: headers)
-          : await _api.fetchMyOrders(
-              keys.sublist(keys.length > 20 ? keys.length - 20 : 0),
-            );
+      fresh = await _api.fetchOrders(staffHeaders: headers);
     } on OrderRequestException catch (e) {
-      if (headers != null && e.statusCode == 401 && generation == _generation) {
+      if (e.statusCode == 401 && generation == _generation) {
         _unauthorized();
       }
       return;
@@ -215,18 +201,6 @@ class OrderRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Sends the new order to the backend and merges the server-returned copy
-  /// into the local cache. The SSE stream will also push this event back to
-  /// us; [_merge] is idempotent so the dupe is harmless.
-  ///
-  /// Throws [OrderRequestException] when the backend didn't accept the
-  /// order; the cache is then left unchanged. Callers must await this.
-  Future<void> placeOrder(Order order) async {
-    final placed = await _api.placeOrder(order);
-    _customerKeys[placed.order.id] = placed.key;
-    _merge(placed.order);
-  }
-
   /// Changes an order's status on the backend, then merges the result.
   /// Staff only: [staffHeaders] are passed straight to the client and not
   /// kept. Throws [OrderRequestException] on failure, leaving the cache
@@ -243,26 +217,6 @@ class OrderRepository extends ChangeNotifier {
     );
     _merge(result);
   }
-
-  /// Customer: switches an order to cash with the key [placeOrder] kept for
-  /// it, then merges the server's copy. Throws [OrderRequestException] on
-  /// failure, leaving the cache unchanged; with no kept key for [id] it
-  /// throws a 404, like the server does for a missing key.
-  Future<void> switchToCash(String id) async =>
-      _merge(await _api.switchToCash(id, key: _keyFor(id)));
-
-  /// Customer: renews an expired transfer order, then merges the result.
-  /// Same key and failure behaviour as [switchToCash].
-  Future<void> renewPayment(String id) async =>
-      _merge(await _api.renewPayment(id, key: _keyFor(id)));
-
-  /// The kept customer key for [id], or a 404 [OrderRequestException].
-  String _keyFor(String id) =>
-      _customerKeys[id] ??
-      (throw const OrderRequestException(
-        'No customer key for this order',
-        statusCode: 404,
-      ));
 
   /// Staff: switches an order to cash, then merges the result. The headers
   /// are passed straight to the client and not kept.
@@ -296,15 +250,6 @@ class OrderRepository extends ChangeNotifier {
     _staffHeaders = staffHeaders;
     _onUnauthorized = onUnauthorized;
   }
-
-  /// Tests only: keeps [key] for order [id], as [placeOrder] would. Not for
-  /// app code.
-  @visibleForTesting
-  void setCustomerKeyForTest(String id, String key) => _customerKeys[id] = key;
-
-  /// Tests only: forgets every kept customer key. Not for app code.
-  @visibleForTesting
-  void clearCustomerKeysForTest() => _customerKeys.clear();
 
   /// Tests only: replaces the cached orders without any network call, so
   /// widgets that read [orders] can be tested. Not for app code.

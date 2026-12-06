@@ -14,7 +14,6 @@ import 'package:food_orders/customer/pages/static_qr_payment_page.dart';
 import 'package:food_orders/customer/state/cart.dart';
 import 'package:food_orders/customer/state/my_orders.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
-import 'package:food_orders/shared/api/order_repository.dart';
 import 'package:food_orders/shared/models/menu_item.dart';
 import 'package:food_orders/shared/models/order.dart';
 import 'package:http/http.dart' as http;
@@ -67,14 +66,40 @@ PaymentClient paymentClient({
   }),
 );
 
+/// A mock server for [MyOrders]: the live stream (`/my-orders/stream`) stays
+/// open until it is aborted and is not counted; every other request is added
+/// to [sent] and answered by [respond].
+MockClient serverFor(
+  List<http.Request> sent,
+  Future<http.Response> Function(http.Request) respond,
+) => MockClient.streaming((request, bodyStream) async {
+  if (request.url.path == '/api/my-orders/stream') {
+    final body = StreamController<List<int>>();
+    if (request case http.Abortable(:final abortTrigger?)) {
+      abortTrigger.whenComplete(() {
+        body.addError(http.RequestAbortedException(request.url));
+        body.close();
+      });
+    }
+    return http.StreamedResponse(body.stream, 200);
+  }
+  final plain = http.Request(request.method, request.url)
+    ..headers.addAll(request.headers)
+    ..bodyBytes = await bodyStream.toBytes();
+  sent.add(plain);
+  final answer = await respond(plain);
+  return http.StreamedResponse(
+    Stream.value(answer.bodyBytes),
+    answer.statusCode,
+    headers: answer.headers,
+  );
+});
+
 void main() {
   void reset() {
     Cart.instance.clear();
     MyOrders.instance.clearForTest();
-    OrderRepository.instance
-      ..setApiForTest(OrderApiClient())
-      ..setOrdersForTest(const [])
-      ..clearCustomerKeysForTest();
+    MyOrders.instance.setApiForTest(OrderApiClient());
   }
 
   setUp(reset);
@@ -90,13 +115,8 @@ void main() {
     bool offerAmountQr = false,
   }) async {
     final sent = <http.Request>[];
-    OrderRepository.instance.setApiForTest(
-      OrderApiClient(
-        client: MockClient((request) {
-          sent.add(request);
-          return respond(request);
-        }),
-      ),
+    MyOrders.instance.setApiForTest(
+      OrderApiClient(client: serverFor(sent, respond)),
     );
     Cart.instance.add(xoiThit);
     await tester.pumpWidget(
@@ -170,10 +190,13 @@ void main() {
     expect(sent, hasLength(1));
     final id = (jsonDecode(sent.single.body) as Map)['id'] as String;
     expect(MyOrders.instance.ids, contains(id));
+    // The key came back with the order and is stored, never shown.
+    expect(MyOrders.instance.keyFor(id), isNotNull);
     expect(Cart.instance.isEmpty, isTrue);
     expect(find.byType(CartPage), findsNothing);
     expect(find.text('Đặt hàng thành công, An!'), findsOneWidget);
-    expect(OrderRepository.instance.orders.map((o) => o.id), [id]);
+    expect(find.textContaining(MyOrders.instance.keyFor(id)!), findsNothing);
+    expect(MyOrders.instance.orders.map((o) => o.id), [id]);
   });
 
   Map<String, dynamic> body(http.Request r) =>
@@ -242,7 +265,7 @@ void main() {
       id,
     );
     expect(
-      OrderRepository.instance.orders.single.paymentMethod,
+      MyOrders.instance.orders.single.paymentMethod,
       PaymentMethod.bank_transfer_static,
     );
   });
@@ -421,7 +444,7 @@ void main() {
       expect(Cart.instance.lines.values.single, 1);
       expect(find.widgetWithText(TextField, 'An'), findsOneWidget);
       expect(MyOrders.instance.ids, isEmpty);
-      expect(OrderRepository.instance.orders, isEmpty);
+      expect(MyOrders.instance.orders, isEmpty);
       expect(tester.widget<FilledButton>(placeButton()).onPressed, isNotNull);
       // The server's text is never shown.
       expect(find.textContaining('unknown fields'), findsNothing);
@@ -546,7 +569,7 @@ void main() {
             price: 20000,
           ),
         );
-      OrderRepository.instance.setApiForTest(
+      MyOrders.instance.setApiForTest(
         OrderApiClient(
           client: MockClient((_) async => http.Response('bad', 400)),
         ),
@@ -598,7 +621,7 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
       Cart.instance.add(xoiThit);
-      OrderRepository.instance.setApiForTest(
+      MyOrders.instance.setApiForTest(
         OrderApiClient(
           client: MockClient((_) async => http.Response('bad', 400)),
         ),

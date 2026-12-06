@@ -86,6 +86,9 @@ class Fixture {
   /// When set, `GET /my-orders` computes its answer, then waits for this.
   Completer<void>? holdFetch;
 
+  /// When set, `POST /orders` waits for this before it answers.
+  Completer<void>? holdPost;
+
   late final OrderApiClient api;
   late final MyOrders orders;
 
@@ -145,6 +148,7 @@ class Fixture {
       final id = sent['id'] as String;
       final k = nextKey();
       server[k] = orderJson(id);
+      await holdPost?.future;
       return _json({...orderJson(id), 'customerKey': k});
     }
     final id = path.split('/')[3];
@@ -696,13 +700,93 @@ void main() {
       f.orders.dispose();
     });
 
-    test('placeOrder after dispose does not throw', () async {
+    test('placeOrder disposed while the POST is in flight: no throw, the '
+        'key is still stored, nothing is told or opened', () async {
       final f = Fixture(stored: pairs([1]));
       await f.orders.start();
       await f.settle();
+      f.nextKey = () => key(2);
+      f.holdPost = Completer<void>();
+      final streamsBefore = f.streams.length;
+
       final placing = f.orders.placeOrder(Order.fromJson(orderJson('o2')));
+      await f.settle();
+      // The POST has reached the server and is waiting there.
+      expect(f.others.where((r) => r.method == 'POST'), hasLength(1));
       f.orders.dispose();
+      f.holdPost!.complete();
       await placing;
+      await f.settle();
+
+      expect(f.written.last.map((p) => p.id), ['o1', 'o2']);
+      expect(f.streams, hasLength(streamsBefore));
+    });
+
+    test('pairs another tab stored are loaded at once: orders, not only ids, '
+        'after a placeOrder', () async {
+      final f = Fixture(stored: pairs([1]));
+      await f.orders.start();
+      await f.settle();
+      // Another tab placed o3; this tab places o5.
+      f.storage = [
+        ...f.storage,
+        ...pairs([3]),
+      ];
+      f.server[key(3)] = orderJson('o3');
+      f.nextKey = () => key(5);
+      await f.orders.placeOrder(Order.fromJson(orderJson('o5')));
+      await f.settle();
+
+      expect(f.orders.ids, {'o1', 'o3', 'o5'});
+      expect(f.orders.orders.map((o) => o.id), containsAll(['o1', 'o3', 'o5']));
+      expect(f.fetches.last, contains(key(3)));
+      f.orders.dispose();
+    });
+
+    test(
+      'pairs another tab stored are loaded at once after a prune too',
+      () async {
+        final f = Fixture(stored: pairs([1, 2]));
+        await f.orders.start();
+        await f.settle();
+        f.storage = [
+          ...f.storage,
+          ...pairs([3]),
+        ];
+        f.server[key(3)] = orderJson('o3');
+        f.server.remove(key(2)); // this tab prunes o2 ...
+        await f.orders.refresh(); // ... and adopts o3 while writing
+        await f.settle();
+
+        expect(f.orders.ids, {'o1', 'o3'});
+        expect(f.orders.orders.map((o) => o.id), containsAll(['o1', 'o3']));
+        f.orders.dispose();
+      },
+    );
+
+    test('merge numbers of a dropped or capped pair are forgotten', () async {
+      final f = Fixture(stored: pairs([1, 2]));
+      await f.orders.start();
+      await f.settle();
+      var n = 2;
+      f.nextKey = () => key(++n);
+      // Three placed orders leave a merge number each ...
+      for (var i = 0; i < 3; i++) {
+        await f.orders.placeOrder(Order.fromJson(orderJson('p$i')));
+      }
+      expect(f.orders.mergeMarksForTest, 3);
+      // ... one is pruned by a reply that no longer has it ...
+      f.server.remove(key(3));
+      await f.orders.refresh();
+      expect(f.orders.contains('p0'), isFalse);
+      expect(f.orders.mergeMarksForTest, 2);
+      // ... and the 20-pair cap drops the oldest ones with theirs.
+      for (var i = 10; i < 30; i++) {
+        await f.orders.placeOrder(Order.fromJson(orderJson('q$i')));
+      }
+      expect(f.orders.ids, hasLength(20));
+      expect(f.orders.mergeMarksForTest, lessThanOrEqualTo(20));
+      f.orders.dispose();
     });
 
     test('finished 25 h ago is dropped, 23 h ago kept', () async {
@@ -804,21 +888,6 @@ void main() {
     await f.settle();
     expect(f.orders.toString(), isNot(contains(key(1))));
     expect(f.orders.orders.single.toString(), isNot(contains(key(1))));
-    f.orders.dispose();
-  });
-
-  test('track keeps ids in memory only, with no key and no stream', () async {
-    final f = Fixture();
-    var notified = 0;
-    f.orders.addListener(() => notified++);
-    f.orders.track('legacy');
-    f.orders.track('legacy');
-    expect(notified, 1);
-    expect(f.orders.contains('legacy'), isTrue);
-    expect(f.orders.ids, {'legacy'});
-    expect(f.orders.keyFor('legacy'), isNull);
-    expect(f.written, isEmpty);
-    expect(f.streams, isEmpty);
     f.orders.dispose();
   });
 }

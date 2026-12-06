@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../shared/api/order_api_client.dart';
-import '../../shared/api/order_repository.dart';
 import '../../shared/l10n.dart';
 import '../../shared/models/order.dart';
 import '../../shared/money.dart';
@@ -26,7 +25,7 @@ DateTime? safeRenewableUntil(Order order) {
 
 /// The bank-transfer page for one order.
 ///
-/// It watches the order in [OrderRepository] and picks a view from it (see
+/// It watches the order in [MyOrders] and picks a view from it (see
 /// the `_body` method). The QR is only on screen while the order is
 /// `awaiting_payment` and the deadline hasn't passed: a QR already scanned
 /// can't be revoked at the bank, so the page never keeps one longer.
@@ -64,7 +63,7 @@ class _PaymentQrPageState extends State<PaymentQrPage> {
   /// counts as belonging to another payment window.
   static const _dueTolerance = Duration(seconds: 5);
 
-  final _repo = OrderRepository.instance;
+  final _repo = MyOrders.instance;
   PaymentClient? _ownClient;
   late final PaymentClient _client =
       widget.paymentClient ?? (_ownClient = PaymentClient());
@@ -92,6 +91,10 @@ class _PaymentQrPageState extends State<PaymentQrPage> {
 
   /// The server answered 409: it is too late, whatever the phone clock says.
   bool _serverSaysTooLate = false;
+
+  /// This browser holds no key for the order, or the server answered 404 for
+  /// the key it holds: the order is not on this device.
+  bool _notFoundHere = false;
 
   /// What the order looked like at the last notification, to notice changes.
   (OrderStatus, PaymentMethod, DateTime?)? _snapshot;
@@ -206,28 +209,34 @@ class _PaymentQrPageState extends State<PaymentQrPage> {
     final token = ++_qrToken;
     _qrDue = due;
     _qrFailed = false;
+    final key = _repo.keyFor(widget.orderId);
+    if (key == null) {
+      // No key: nothing to ask the server with, and nothing to wait for.
+      _notFoundHere = true;
+      return;
+    }
     PaymentQr? qr;
+    var notFound = false;
     try {
-      // Stopgap until `order-privacy-customer-pages`: the page still places
-      // orders through the repository, so MyOrders may hold no key yet; an
-      // empty key is a 404 and the page shows its "QR unavailable" message.
       qr = await _client
-          .fetchQr(
-            widget.orderId,
-            key: MyOrders.instance.keyFor(widget.orderId) ?? '',
-          )
+          .fetchQr(widget.orderId, key: key)
           .timeout(_requestTimeout);
       // A QR for another window than the one we asked for isn't shown; the
-      // repository will bring the matching deadline and trigger a new fetch.
+      // store will bring the matching deadline and trigger a new fetch.
       if (qr.dueAt.difference(due).abs() > _dueTolerance) qr = null;
+    } on PaymentException catch (e) {
+      // 404: the key is wrong or the order is gone from this device.
+      notFound = e.failure == PaymentFailure.notFound;
+      qr = null;
     } on Exception {
-      // PaymentException, TimeoutException: one short message, with Retry.
+      // TimeoutException and the rest: one short message, with Retry.
       qr = null;
     }
     if (!mounted || token != _qrToken) return;
     setState(() {
       _qr = qr;
-      _qrFailed = qr == null;
+      _qrFailed = qr == null && !notFound;
+      if (notFound) _notFoundHere = true;
     });
   }
 
@@ -240,7 +249,7 @@ class _PaymentQrPageState extends State<PaymentQrPage> {
     });
   }
 
-  /// Re-reads the order list once; never throws (the repository swallows
+  /// Re-reads the customer's orders once; never throws (the store swallows
   /// errors, and a hung request is cut off by the timeout).
   Future<void> _refresh() async {
     try {
@@ -274,6 +283,7 @@ class _PaymentQrPageState extends State<PaymentQrPage> {
     });
     _Notice? notice;
     var tooLate = false;
+    var notFound = false;
     try {
       await call(widget.orderId).timeout(_requestTimeout);
     } on OrderRequestException catch (e) {
@@ -292,6 +302,9 @@ class _PaymentQrPageState extends State<PaymentQrPage> {
             notice = _Notice.changed;
           }
         }
+      } else if (e.statusCode == 404) {
+        // The key is wrong or the order is gone: not on this device.
+        notFound = true;
       } else if (renew && e.statusCode == 503) {
         notice = _Notice.unavailable;
       } else {
@@ -305,6 +318,7 @@ class _PaymentQrPageState extends State<PaymentQrPage> {
       _busy = false;
       _notice = notice;
       _serverSaysTooLate = tooLate;
+      if (notFound) _notFoundHere = true;
       _sync();
     });
   }
@@ -343,8 +357,22 @@ class _PaymentQrPageState extends State<PaymentQrPage> {
     final l10n = AppLocalizations.of(context)!;
     final order = _order;
     final now = widget.now();
+    if (_notFoundHere || _repo.keyFor(widget.orderId) == null) {
+      return _message(
+        context,
+        l10n.customerOrderNotFoundHere,
+        withMenuButton: true,
+      );
+    }
     if (order == null) {
-      return _message(context, l10n.customerPayNotFound, withMenuButton: true);
+      // A key is stored but the order is not loaded yet: the store is
+      // fetching it (and drops the key when the server has no such order).
+      return _message(
+        context,
+        l10n.customerPayChecking,
+        progress: true,
+        withMenuButton: true,
+      );
     }
     switch (order.status) {
       case OrderStatus.awaiting_payment:

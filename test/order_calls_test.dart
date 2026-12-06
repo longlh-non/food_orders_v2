@@ -205,34 +205,6 @@ void main() {
     setUp(reset);
     tearDown(reset);
 
-    test('a failed placeOrder throws and leaves the cache unchanged', () async {
-      repo.setApiForTest(
-        clientAnswering(() async => http.Response('bad', 400)),
-      );
-      var notified = 0;
-      void listener() => notified++;
-      repo.addListener(listener);
-      addTearDown(() => repo.removeListener(listener));
-
-      await expectFailure(repo.placeOrder(order), 400);
-
-      expect(repo.orders, isEmpty);
-      expect(notified, 0);
-    });
-
-    test('a successful placeOrder merges the server copy', () async {
-      repo.setApiForTest(clientAnswering(() async => json(placedJson())));
-      var notified = 0;
-      void listener() => notified++;
-      repo.addListener(listener);
-      addTearDown(() => repo.removeListener(listener));
-
-      await repo.placeOrder(order);
-
-      expect(repo.orders.map((o) => o.id), [order.id]);
-      expect(notified, 1);
-    });
-
     test('a failed updateStatus throws and keeps the old status', () async {
       repo.setOrdersForTest([order]);
       repo.setApiForTest(
