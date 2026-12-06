@@ -54,3 +54,7 @@ None (docs). Check every statement against the code and config as merged.
 - **`TRUSTED_PROXIES` on systemd:** say that the systemd `backend.env` must leave `TRUSTED_PROXIES` out, or set it to `127.0.0.1,::1`. The value `172.30.0.10` is for the Docker stack only. Copying it to systemd would make every customer share one rate-limit bucket.
 - **Docker and IPv6:** document the owner check (what address Caddy logs for an IPv6 or cellular phone) and the two options if every IPv6 customer shows up as `172.30.0.1`: publish no AAAA record, or enable `ip6tables` in the Docker daemon.
 - **The owner's server checklist** after deploying: `docker compose config`; the startup line `trusted proxies: 1`; `docker network inspect food-orders_default`; two phones on different networks; `docker compose ps` publishes only 80 and 443.
+
+## Owner approval (2026-12-06)
+
+The owner approved the `CLAUDE.md` edit for this task ("CLAUDE.md approval for step 14: yes"). The approval covers only the changes this card describes, including the deferred follow-ups listed in the sections above and in the reviews (for example the 400 answer for a slow body, the Known-limitations sentence about a stalled body, the `TRUSTED_PROXIES` formats, the `CLAUDE.md` line that names `streamMyOrders`, removing the "Contract ahead of code" note once everything has shipped). It does not carry over to any other task.

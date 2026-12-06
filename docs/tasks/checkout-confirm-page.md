@@ -120,3 +120,7 @@ Agents can't open a phone or a browser. The browser's own back button on the con
 ## Queue position
 
 Last of the three `checkout-*` cards: after `checkout-payment-method-picker` (same files, needs its picker helpers and nullable method). Nothing else in the queue is blocked by it.
+
+## Decided by the owner
+
+- **PAYUI15 (2026-12-06): yes.** Remove the old "Đặt hàng" text, the `customerPlaceOrder` key, from all 10 ARB files once nothing uses it (step 4 of the requirements above). The other decisions (PAYUI8, PAYUI9, PAYUI10, PAYUI13, PAYUI14) are still unanswered. Until the owner answers them, the defaults on `checkout-payment-method-picker` apply, and the executor says so in the review.

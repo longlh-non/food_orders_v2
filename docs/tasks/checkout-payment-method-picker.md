@@ -142,3 +142,7 @@ These cover all three `checkout-*` cards.
 - **PAYUI13: after a failed order, confirm again?** Default: **yes**. Every tap of the cart's "Thanh toán" goes through the confirmation screen. Alternative: after a failure, the cart's button sends directly.
 - **PAYUI14: a note that the total is an estimate.** Default: **no note**. The backend prices orders from the menu (MENU-DB3), and if prices changed, `public-site-customer-cart-errors` shows "menu changed" and reloads the cart. So the confirmed total and the server's total differ only in that case, and then nothing is ordered. Alternative: a small line "the shop's price is final".
 - **PAYUI15: remove the old "Đặt hàng" text.** Default: **yes**. `checkout-confirm-page` deletes the then-unused `customerPlaceOrder` key from all 10 ARB files.
+
+## Decided by the owner
+
+- **PAYUI15 (2026-12-06): yes.** The old "Đặt hàng" text is removed by `checkout-confirm-page`. All other PAYUI decisions are still unanswered (defaults apply until the owner answers).

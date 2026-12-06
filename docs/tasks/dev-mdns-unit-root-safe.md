@@ -74,3 +74,7 @@ No automated test exists for systemd units. Checks the executor can run **withou
 ## Environment limits
 
 Agents can't run `sudo`, start or stop systemd units, or test with a phone. Everything about the running service, avahi's D-Bus policy and the phone is owner acceptance and stays "unverified" until the owner does it.
+
+## Owner approval (2026-12-06)
+
+The owner approved, for this task only: edits to `dev/food-orders-mdns@.service` and `dev/mdns-publish.sh` (`dev/**`), and to `.claude/skills/local-ops/SKILL.md`. Defaults MDNS1 to MDNS4 are accepted as written. The approval does not carry over to any other task. Agents still never run `sudo`; they print the install commands.
