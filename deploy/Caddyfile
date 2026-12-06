@@ -54,9 +54,10 @@
 #     both.
 #   - Browser behaviour is UNVERIFIED until the owner tests it: after the
 #     browser's one login prompt for the page, same-origin fetches and the
-#     EventSource to /api/* should resend the credentials automatically, but
-#     a prompt that doesn't reappear on the SSE reconnect, and whether the
-#     Flutter service worker's requests are authenticated, need a real browser.
+#     streamed fetch to /api/* (package:http, not EventSource) should resend
+#     the credentials automatically, but a prompt that doesn't reappear on the
+#     SSE reconnect, and whether the Flutter service worker's requests are
+#     authenticated, need a real browser.
 #   - CROSS-SITE (security review P1): a viewer's browser caches the gate
 #     credentials, and the backend does not check Content-Type, so a hostile
 #     page could send a "simple" cross-site POST (text/plain, no-cors) to
@@ -81,31 +82,67 @@ customer.example.com {
 
 	# Same /api/* proxy as dev/Caddyfile, so the apps stay same-origin.
 	handle_path /api/* {
-		# Refuse cross-site requests (see CROSS-SITE note at the top). Inside
-		# handle_path so it runs before reverse_proxy, and after basicauth, so
-		# an unauthenticated request still gets 401. Only `cross-site` is
-		# refused: the apps' own fetch/EventSource send same-origin, and
-		# clients that send no Sec-Fetch-Site header (curl) pass.
-		@xsite header Sec-Fetch-Site cross-site
-		respond @xsite 403
+		# CUSTOMER ALLOW-LIST (PS-17): this host forwards ONLY the routes the
+		# customer app calls; every other /api/ path answers 404 from Caddy, so
+		# the staff routes (login, export, PATCH, confirm-payment ...) are not
+		# reachable from this host. They work on the restaurant host. KEEP THIS
+		# LIST IN STEP WITH the customer app (lib/shared/api/order_api_client.dart,
+		# lib/customer/api/payment_client.dart) and the CLAUDE.md API table. The
+		# picture-name rule below is also in backend/lib/menu_image.dart and
+		# lib/customer/download/image_download_rules.dart: change all three together.
+		#   - `route` keeps the lines in the order written. Without it Caddy sorts
+		#     `respond 404` before `reverse_proxy` and everything would be 404.
+		#   - The matchers see the path after the /api strip. path_regexp is
+		#     case-sensitive and matches the decoded path.
+		#   - An order id is any run of characters except `/` here; the backend
+		#     still decides whether it exists (404) and what state it is in.
+		#   - Only GET and POST as listed: no HEAD, no OPTIONS (same origin).
+		#   - Image names follow the backend rule except the 64-character limit,
+		#     which the backend enforces (400).
+		route {
+			# Refuse cross-site requests (see CROSS-SITE note at the top). Runs
+			# before the forward, and after basicauth, so an unauthenticated
+			# request still gets 401. Only `cross-site` is refused: the apps' own
+			# fetch calls send same-origin, and clients that send no
+			# Sec-Fetch-Site header (curl) pass.
+			@xsite header Sec-Fetch-Site cross-site
+			respond @xsite 403
 
-		# Same 64 KB body limit as dev/Caddyfile and dev/nginx.conf
-		# (backend-request-body-limit): a real order is well under 1 KB.
-		# This is the only protection once the backend is reachable from
-		# the public internet instead of just the home wifi.
-		request_body {
-			max_size 64KB
-		}
-		# flush_interval -1: never buffer the response, so the SSE order
-		# stream (/orders/stream) reaches the browser as each event is
-		# written, not in delayed chunks.
-		# The backend reads the rightmost X-Forwarded-For (the entry Caddy
-		# adds) when the peer is 127.0.0.1 or ::1 (its TRUSTED_PROXIES default);
-		# never add trusted_proxies here.
-		reverse_proxy localhost:3000 {
-			flush_interval -1
-			# The backend never needs the gate credentials; X-Staff-* pass.
-			header_up -Authorization
+			# Same 64 KB body limit as dev/Caddyfile and dev/nginx.conf
+			# (backend-request-body-limit): a real order is well under 1 KB.
+			# This is the only protection once the backend is reachable from
+			# the public internet instead of just the home wifi.
+			request_body {
+				max_size 64KB
+			}
+
+			@customer_get {
+				method GET
+				path_regexp ^/(menu|toppings|payment-info|my-orders|my-orders/stream|images/[a-z0-9][a-z0-9-]*\.(jpg|jpeg|png|webp)|orders/[^/]+/payment-qr)$
+			}
+			@customer_post {
+				method POST
+				path_regexp ^/orders(/[^/]+/(switch-to-cash|renew-payment))?$
+			}
+
+			# flush_interval -1: never buffer the response, so the SSE stream
+			# (/my-orders/stream) reaches the browser as each event is written.
+			# The backend reads the rightmost X-Forwarded-For (the entry Caddy
+			# adds) when the peer is 127.0.0.1 or ::1 (its TRUSTED_PROXIES default);
+			# never add trusted_proxies here.
+			reverse_proxy @customer_get localhost:3000 {
+				flush_interval -1
+				# The backend never needs the gate credentials; X-Staff-* pass.
+				header_up -Authorization
+			}
+			reverse_proxy @customer_post localhost:3000 {
+				flush_interval -1
+				# The backend never needs the gate credentials; X-Staff-* pass.
+				header_up -Authorization
+			}
+
+			# Everything else: a plain 404 from Caddy, nothing reaches the backend.
+			respond 404
 		}
 	}
 
