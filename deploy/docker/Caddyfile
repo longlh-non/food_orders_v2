@@ -56,6 +56,8 @@
 			max_size 64KB
 		}
 		# flush_interval -1: never buffer, so the SSE stream arrives live.
+		# The backend reads the rightmost X-Forwarded-For (the entry Caddy
+		# adds) from the address in TRUSTED_PROXIES; never add trusted_proxies here.
 		reverse_proxy backend:3000 {
 			flush_interval -1
 			# The backend never needs the gate credentials; X-Staff-* pass.

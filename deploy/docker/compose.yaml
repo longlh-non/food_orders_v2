@@ -87,6 +87,19 @@ services:
       - "80:80"
       - "443:443"
 
+    # Fixed address on the default network (see `networks:` at the bottom).
+    # The backend trusts X-Forwarded-For only from this exact address, so it
+    # must equal TRUSTED_PROXIES in /etc/food-orders/backend.env
+    # (deploy/docker/backend.env.example). If the two drift apart, the backend
+    # ignores the header, prints "X-Forwarded-For from an untrusted peer
+    # ignored; check TRUSTED_PROXIES" once, and every customer shares ONE
+    # per-client limit bucket (fails safe, but real customers get refused).
+    # Only the backend's startup line "trusted proxies: 1" and that message
+    # tell you; check them after changing either value.
+    networks:
+      default:
+        ipv4_address: 172.30.0.10
+
     # CUSTOMER_HOST, RESTAURANT_HOST, FOOD_ORDERS_AUTH_USER and
     # FOOD_ORDERS_AUTH_HASH come ONLY from this file. They cannot be made
     # "required" in Compose (`${VAR:?}` reads the shell and a project .env,
@@ -183,6 +196,18 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
+
+# The default network, declared only to give it a fixed subnet (a fixed
+# `ipv4_address` needs an explicit `ipam` subnet). 172.30.0.0/24 is a private
+# range (RFC 1918) that Docker's own automatic pools rarely hand out to a
+# first network and that home or office networks rarely use; if it collides
+# with a network on your host or VPN, change BOTH this subnet and the caddy
+# address above, and TRUSTED_PROXIES to match. Nothing is published here.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
 
 volumes:
   caddy_data:

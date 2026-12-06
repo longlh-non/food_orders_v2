@@ -99,6 +99,9 @@ customer.example.com {
 		# flush_interval -1: never buffer the response, so the SSE order
 		# stream (/orders/stream) reaches the browser as each event is
 		# written, not in delayed chunks.
+		# The backend reads the rightmost X-Forwarded-For (the entry Caddy
+		# adds) when the peer is 127.0.0.1 or ::1 (its TRUSTED_PROXIES default);
+		# never add trusted_proxies here.
 		reverse_proxy localhost:3000 {
 			flush_interval -1
 			# The backend never needs the gate credentials; X-Staff-* pass.

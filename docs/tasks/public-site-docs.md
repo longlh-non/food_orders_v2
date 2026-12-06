@@ -48,3 +48,9 @@ None (docs). Check every statement against the code and config as merged.
 | Every unverifiable item says "unverified" | `code-reviewer` (review) |
 | Only the three docs files (and CLAUDE.md, if approved) changed | `git diff --stat` in the review |
 | `make check` green | `make check` exit 0 (gate) |
+
+## Follow-ups from the `order-abuse-limits-deploy-config` review (2026-12-06)
+
+- **`TRUSTED_PROXIES` on systemd:** say that the systemd `backend.env` must leave `TRUSTED_PROXIES` out, or set it to `127.0.0.1,::1`. The value `172.30.0.10` is for the Docker stack only. Copying it to systemd would make every customer share one rate-limit bucket.
+- **Docker and IPv6:** document the owner check (what address Caddy logs for an IPv6 or cellular phone) and the two options if every IPv6 customer shows up as `172.30.0.1`: publish no AAAA record, or enable `ip6tables` in the Docker daemon.
+- **The owner's server checklist** after deploying: `docker compose config`; the startup line `trusted proxies: 1`; `docker network inspect food-orders_default`; two phones on different networks; `docker compose ps` publishes only 80 and 443.
