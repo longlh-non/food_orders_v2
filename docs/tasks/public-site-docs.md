@@ -58,3 +58,7 @@ None (docs). Check every statement against the code and config as merged.
 ## Owner approval (2026-12-06)
 
 The owner approved the `CLAUDE.md` edit for this task ("CLAUDE.md approval for step 14: yes"). The approval covers only the changes this card describes, including the deferred follow-ups listed in the sections above and in the reviews (for example the 400 answer for a slow body, the Known-limitations sentence about a stalled body, the `TRUSTED_PROXIES` formats, the `CLAUDE.md` line that names `streamMyOrders`, removing the "Contract ahead of code" note once everything has shipped). It does not carry over to any other task.
+
+## Follow-up from the `order-privacy-customer-state` review (2026-12-06)
+
+- **Known limitations:** add one line: a 200 reply to `GET /my-orders` that omits an order id deletes that key for good, so a hostile server or an injected `[]` (plain HTTP, a captive portal) can wipe the customer's stored list. The key stays valid on the server and nothing is exposed; the customer loses the tracking of that order. Also say that the 24 h forgetting rule uses the customer's own clock.

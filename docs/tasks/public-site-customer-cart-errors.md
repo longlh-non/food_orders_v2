@@ -39,3 +39,7 @@ Widget tests with a `MockClient`: 409 -> menu-changed text and one menu reload; 
 | Behaviour as listed | `make test` exit 0 (gate) |
 | Gates | `make analyze`, `make format-check` exit 0 |
 | Texts read well on a phone at large text size | owner acceptance, "unverified" until done |
+
+## Owner decision PAYUI14 (2026-12-06): say what changed
+
+The owner asked: "no note, if the showing on page and the final price is different, tell the user what make it different" (recorded on `checkout-payment-method-picker` and `checkout-confirm-page`). For this card: when the cart gets a 409 "menu changed" answer (unknown or sold-out item, a topping that is no longer allowed), the message must say **what** changed where the app can tell it by comparing the cart with the freshly loaded menu (for example "Xôi thịt đã hết", "giá Xôi thịt đổi từ 25.000 → 27.000 VNĐ", "Thêm chả không còn"), not only "please check your order". If the app cannot tell, it keeps the generic text. Add the strings in all 10 ARB files (vi draft) and tests for each kind of change.

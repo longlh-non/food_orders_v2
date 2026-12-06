@@ -146,3 +146,4 @@ These cover all three `checkout-*` cards.
 ## Decided by the owner
 
 - **PAYUI15 (2026-12-06): yes.** The old "Đặt hàng" text is removed by `checkout-confirm-page`. All other PAYUI decisions are still unanswered (defaults apply until the owner answers).
+- **PAYUI14 (2026-12-06): no static note; explain real differences.** The owner's words: "no note, if the showing on page and the final price is different, tell the user what make it different". So no "estimated price" text on the cart or the confirmation screen, but whenever the price shown and the final price differ, the app tells the customer **what made it different** (see `checkout-confirm-page`, "Decided by the owner"). The server's menu price stays the final price (PS-2).
