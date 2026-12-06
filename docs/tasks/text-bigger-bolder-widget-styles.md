@@ -81,3 +81,7 @@ Blocked by `text-bigger-bolder-theme` (it needs the new `labelMedium` weight) an
 ## Open decision (owner)
 
 - **TXT5: unselected category tab weight.** Default: **follow the theme (w600)**, selected stays bold (w700). Alternative: keep unselected at w500 so the selected bold tab stands out more by weight (it would then be lighter than the rest of the app's labels).
+
+## Owner answers (2026-12-06)
+
+The owner answered "text size (TXT) all defaults": TXT1–TXT6 take the defaults written in `text-bigger-bolder-theme` and in this card. Card 1 runs first; this card waits for it and for `public-site-customer-cart-errors`.

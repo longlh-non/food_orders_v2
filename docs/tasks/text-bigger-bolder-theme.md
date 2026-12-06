@@ -115,3 +115,14 @@ Agents can't see rendered fonts or weights, can't open a phone, and the test fon
 - **TXT4: exceptions?** Default: **none.** Prices (menu tile, cart total, order card) and the transfer note grow with their styles like everything else. Only headline and display styles (dialog titles, the old payment page's amount) stay as they are. Say if prices or the transfer note should stay at today's size.
 - **TXT6: where will you judge it?** Default: the owner's iPhone (customer site) and the restaurant tablet (restaurant site), each at the phone's normal text size and once at a large text size, in Vietnamese plus one look at Lao, Chinese and Russian.
 - **TXT7 (later, only if needed):** if the bold looks weak or uneven in the browser, bundle a font with real weights (a new asset, an owner decision, its own card).
+
+## Owner answers (2026-12-06)
+
+The owner answered "text size (TXT) all defaults". So every decision takes the default written in this card:
+- **TXT1:** +2 px on the body, title and label styles; headings unchanged.
+- **TXT2:** body w500; titles, buttons, chips and labels w600.
+- **TXT3:** both apps.
+- **TXT4:** no exceptions; prices and the transfer note grow too.
+- **TXT5:** the unselected category tab follows the theme (card 2).
+- **TXT6:** the owner judges it on their iPhone (customer site) and the restaurant tablet, at normal and large text size, in Vietnamese with a look at Lao, Chinese and Russian.
+- **TXT7:** bundling a font is only for later, if the bold looks weak.
