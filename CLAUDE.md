@@ -458,7 +458,7 @@ Adapted from [flutter-ai-harness](https://github.com/bladeofgod/flutter-ai-harne
   ```
 
 - Body: a `# Title`, then enough to execute and accept it — sources, goal and non-goals, requirements, tests written with the change, acceptance criteria with how each is verified, and environment limits. No fixed template.
-- Reviews live in `docs/reviews/execute-<task-slug>.md` (and `security-<task-slug>.md` when required) with frontmatter `task`, `status` (`passed`/`failed`), `p0`, `p1`. They list the gate commands that ran with their exit codes. A card may only move to `done/` when its reviews say `passed` with `p0: 0` and `p1: 0`.
+- Reviews live in `docs/reviews/execute-<task-slug>.md` (and `security-<task-slug>.md` when required) with frontmatter `task`, `status` (`passed`/`failed`), `p0`, `p1`. They list the gate commands that ran with their exit codes. Each `execute-<task-slug>.md` also has a **"Decisions made during the work"** section: the choices the executor or the reviewer made that the card and this file did not settle, each with its reason ("none" if there were none). A decision the owner makes or approves is also added as one line to `docs/decisions.md` (what, why, who, where). A card may only move to `done/` when its reviews say `passed` with `p0: 0` and `p1: 0`.
 - Archived cards and reviews are history — never  new card.
 - Severity: **P0** = security hole, data loss, crash, broken build, broken API contract. **P1** = likely regression, boundary violation, leaked listener/subscription, missing required behaviour or test. **P2** = maintainability; may be deferred if written down as a follow-up.
 - Create `docs/tasks/` and `docs/reviews/` only when real work produces them. No placeholder history.

@@ -126,3 +126,11 @@ The owner answered "text size (TXT) all defaults". So every decision takes the d
 - **TXT5:** the unselected category tab follows the theme (card 2).
 - **TXT6:** the owner judges it on their iPhone (customer site) and the restaurant tablet, at normal and large text size, in Vietnamese with a look at Lao, Chinese and Russian.
 - **TXT7:** bundling a font is only for later, if the bold looks weak.
+
+## Scope widened by the owner (2026-12-06)
+
+The first run stopped on the overflow stop rule: with the +2 px theme, 11 existing tests fail at text x2.0 on a 360 px phone (the menu tile overflows by 8 px at the bottom, the export dialog by 17 px on the right, and four more: the cart "Chuyển khoản selected" test, the order-card actions test, the static order card size check). The owner chose to **keep +2 px and fix the pages in this task**. So, for this task only, the executor may also edit the page and widget files that those 11 tests exercise, but:
+- only to make the text fit (layout and sizing, such as flexible heights, wrapping, padding that scales with text), never to shrink the text or clamp the text scale;
+- no behaviour change, no new strings, no changes to anything else in those files;
+- every existing test stays as strict as before (same widths, same scales, same assertions). A test may change only if its assertion is itself wrong for the bigger text, and the report must say why for each;
+- `text-bigger-bolder-widget-styles` still handles the category tab label and the other hard-coded styles; avoid editing that code here.
