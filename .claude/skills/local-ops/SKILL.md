@@ -147,19 +147,32 @@ Open http://customer.local and http://restaurant.local — place an order on the
 
 The two `.local` hostnames are advertised to the LAN via mDNS (Avahi). iOS/Safari resolves them natively — no app, no hosts-file edit on the phone. Android Chrome's `.local` resolution is spotty; iOS is reliable.
 
-Setup (one-time):
+Setup (one-time). **Read `dev/mdns-publish.sh` and `dev/food-orders-mdns@.service` (or run `git diff` on them) before the two `sudo install` / `sudo cp` lines below:** the root-owned copy runs with the rights the unit gives it, so anything that edited the repo files as the owner would be installed as root.
 
 ```bash
 sudo apt install -y avahi-utils
 sudo ufw allow 80/tcp
+sudo install -d -m 755 -o root -g root /usr/local/lib/food-orders
+sudo install -m 755 -o root -g root dev/mdns-publish.sh /usr/local/lib/food-orders/mdns-publish.sh
 sudo cp dev/food-orders-mdns@.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now 'food-orders-mdns@customer.local' 'food-orders-mdns@restaurant.local'
 ```
 
 Pieces:
-- `dev/mdns-publish.sh` — resolves the primary LAN IP at runtime and calls `avahi-publish -a -R <name> <ip>`.
-- `dev/food-orders-mdns@.service` — systemd template; one instance per alias.
+- `dev/mdns-publish.sh` — resolves the primary LAN IP at runtime and calls `avahi-publish -a -R <name> <ip>`. The repo file is only the source: the service runs the root-owned copy at `/usr/local/lib/food-orders/mdns-publish.sh`.
+- `dev/food-orders-mdns@.service` — systemd template; one instance per alias. It runs as a dynamic non-root user with sandbox options, so nothing a normal user can edit is run as root.
+
+**After changing `dev/mdns-publish.sh`, copy it again** (the service no longer reads the repo copy; this is the price of the safer layout), then restart:
+
+```bash
+sudo install -m 755 -o root -g root dev/mdns-publish.sh /usr/local/lib/food-orders/mdns-publish.sh
+sudo systemctl restart 'food-orders-mdns@*'
+```
+
+Migrating an old install (unit that ran the script from a home folder): `sudo systemctl disable --now 'food-orders-mdns@customer.local' 'food-orders-mdns@restaurant.local'`, run the install lines above (the last one, `enable --now`, starts both).
+
+Owner check (unverified until done): `ps -o user= -C avahi-publish` should not print `root`. If avahi refuses the publish from the dynamic user, replace `DynamicUser=yes` in the unit with root (delete that line) and keep all the other options.
 
 Verify from the laptop:
 

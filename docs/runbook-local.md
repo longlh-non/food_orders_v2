@@ -69,6 +69,8 @@ Why this order: the apps load the menu and orders from the backend when they ope
 | `dev/Caddyfile` (for example the 64 KB body limit) | `sudo cp dev/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy` |
 | `web/manifest.json` (splash and browser-bar colours) | Nothing shows locally. `flutter run` doesn't serve it ("manifest not generated in run mode"); it only applies to a real build (`flutter build web`). |
 | Your wifi network | `sudo systemctl restart 'food-orders-mdns@*'`, so phones find `customer.local` at the new address. |
+| `dev/mdns-publish.sh` | The service runs a root-owned copy, not the repo file, so copy it again: `sudo install -m 755 -o root -g root dev/mdns-publish.sh /usr/local/lib/food-orders/mdns-publish.sh && sudo systemctl restart 'food-orders-mdns@*'` |
+| `dev/food-orders-mdns@.service` | `sudo cp dev/food-orders-mdns@.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl restart 'food-orders-mdns@*'` |
 
 About `r` and `R` in the `flutter run` terminal: Flutter 3.47 lists **`r` = hot reload**, **`R` = hot restart** and **`q` = quit**, also with `-d web-server`.
 - The same terminal warns: "The web-server device requires the Dart Debug Chrome extension for debugging".
@@ -629,6 +631,24 @@ sudo nginx -c $PWD/dev/nginx.conf -p $PWD -s stop
 - Port 80 must be open: `sudo ufw allow 80/tcp`.
 - Check from the laptop: `avahi-resolve -n customer.local` should print your LAN address.
 - After changing wifi, restart the mDNS services (section 2).
+- The service runs `/usr/local/lib/food-orders/mdns-publish.sh`, a root-owned copy of `dev/mdns-publish.sh`, as a dynamic non-root user. **Before you run `sudo install` or `sudo cp`, read `dev/mdns-publish.sh` (19 lines) and `dev/food-orders-mdns@.service`, or run `git diff` on them:** the copy runs with the rights the unit gives it, and anything that edited the repo files as you would otherwise be installed as root. Install (one time):
+
+  ```bash
+  sudo install -d -m 755 -o root -g root /usr/local/lib/food-orders
+  sudo install -m 755 -o root -g root dev/mdns-publish.sh /usr/local/lib/food-orders/mdns-publish.sh
+  sudo cp dev/food-orders-mdns@.service /etc/systemd/system/
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now 'food-orders-mdns@customer.local' 'food-orders-mdns@restaurant.local'
+  ```
+
+- **Migrating an old install** (the old unit ran the script from a folder under `/home/<login>/`): stop and disable the old instances, then install as above.
+
+  ```bash
+  sudo systemctl disable --now 'food-orders-mdns@customer.local' 'food-orders-mdns@restaurant.local'
+  # then all five install lines above (the last one enables and starts both)
+  ```
+
+- Check: `systemctl status 'food-orders-mdns@customer.local'` is active, and `ps -o user= -C avahi-publish` does not print `root` (a number or a temporary name is fine). If avahi refuses the dynamic user, delete `DynamicUser=yes` from the unit (it then runs as root with the same sandbox options). Unverified until you check on your laptop.
 
 ---
 

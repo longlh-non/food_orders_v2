@@ -5,9 +5,23 @@ After=avahi-daemon.service network-online.target
 
 [Service]
 Type=simple
-ExecStart=/home/e37704hl/flutter_projects/food_orders/dev/mdns-publish.sh %i
+# A root-owned copy of dev/mdns-publish.sh, never the repo copy (see docs/runbook-local.md, sections 2 and 5).
+ExecStart=/usr/local/lib/food-orders/mdns-publish.sh %i
 Restart=on-failure
 RestartSec=2
+
+# Not root: avahi-publish only talks to avahi-daemon over D-Bus, and the stock
+# Avahi policy lets any user do that. If avahi refuses, see the "Check" bullet in
+# docs/runbook-local.md, section 5: drop DynamicUser=yes and keep every option below.
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+ProtectKernelTunables=yes
+# AF_NETLINK: the script runs `ip`, which reads addresses over netlink.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
 
 [Install]
 WantedBy=multi-user.target

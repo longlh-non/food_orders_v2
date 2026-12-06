@@ -345,7 +345,8 @@ Checked against: `deploy/Caddyfile`, `deploy/docker/Caddyfile`, `deploy/docker/c
 |     backend/data/orders.db, backend/data/images/   (git-ignored)                   |
 |                                                                                    |
 |  mDNS: food-orders-mdns@customer.local, food-orders-mdns@restaurant.local          |
-|     (template unit dev/food-orders-mdns@.service -> dev/mdns-publish.sh ->         |
+|     (template unit dev/food-orders-mdns@.service -> root-owned copy of             |
+|      dev/mdns-publish.sh in /usr/local/lib/food-orders/ ->                         |
 |      avahi-publish: name -> the laptop's LAN address, read once at start)          |
 +--------------------------------------^---------------------------------------------+
                                        | port 80 over the wifi
@@ -353,8 +354,8 @@ Checked against: `deploy/Caddyfile`, `deploy/docker/Caddyfile`, `deploy/docker/c
 ```
 
 - **Names:** the laptop resolves `customer.local` and `restaurant.local` from `/etc/hosts`.
-  Phones on the same wifi resolve them over mDNS: the template unit runs `dev/mdns-publish.sh`
-  once per name, which publishes it with `avahi-publish` at the laptop's LAN address. iOS resolves
+  Phones on the same wifi resolve them over mDNS: the template unit runs a root-owned copy of `dev/mdns-publish.sh`
+  (installed in `/usr/local/lib/food-orders/`, as a non-root dynamic user) once per name, which publishes it with `avahi-publish` at the laptop's LAN address. iOS resolves
   `.local` names natively; Android Chrome is described as unreliable.
 - **Gotcha:** the LAN address is read once, when the unit starts. After changing wifi networks,
   restart the mDNS units or phones get the old address.

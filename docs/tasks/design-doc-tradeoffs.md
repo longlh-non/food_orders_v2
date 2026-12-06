@@ -110,6 +110,6 @@ The owner asked for the design doc as a PDF too ("save the design doc as a pdf t
   - print that page with headless Chrome (`google-chrome --headless=new --no-pdf-header-footer --print-to-pdf=...`), A4.
 - **No repo tooling.** Don't add anything to `tool/**` or the `Makefile`. A repeatable `make pdf` would need its own card and the owner's approval.
 - Keep the ASCII diagrams in a monospace font with no wrapping, so they stay aligned in print.
-- Save it as `/home/e37704hl/food-orders-architecture.pdf`. That is outside the repo; never commit it.
+- Save it as `~/food-orders-architecture.pdf` (in the owner's home folder). That is outside the repo; never commit it.
 - **Check it:** render the pages to images (`pdftoppm`) and look at every page that holds a diagram for broken alignment.
 - **Report** the path, the page count and the commit stamp the PDF was made from. The PDF is a snapshot: it does not update when the doc changes.
