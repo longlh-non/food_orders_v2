@@ -601,4 +601,20 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get paymentStaticCopyFailed =>
       'Не удалось скопировать. Введите текст выше в переводе вручную.';
+
+  @override
+  String get customerOrderMenuChanged =>
+      'Меню только что изменилось (блюдо закончилось или изменилась цена). Проверьте корзину и закажите снова.';
+
+  @override
+  String get customerOrderTooMany =>
+      'Вы заказываете слишком быстро. Повторите попытку через несколько минут.';
+
+  @override
+  String get customerTransferBusy =>
+      'Сейчас много неоплаченных заказов с оплатой переводом. Выберите оплату наличными или повторите позже.';
+
+  @override
+  String get customerOrderNotFoundHere =>
+      'Этот заказ не найден на этом устройстве. Спросите у владельца заведения.';
 }

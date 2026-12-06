@@ -110,6 +110,24 @@ bank, account or account-holder labels for this option.
 - `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
   **unverified** (no fluent reader has checked them). No plural messages.
 
+## Customer texts for menu changes, too many orders, busy transfer and lost orders (public-site-l10n-strings)
+
+4 keys were added to all 10 files: `customerOrderMenuChanged` (cart, 409),
+`customerOrderTooMany` (cart, 429), `customerTransferBusy` (cart, 503 when
+too many transfer orders are unpaid) and `customerOrderNotFoundHere` (payment
+pages, 404 for an order key this browser holds). No widget uses them yet; the
+cart and payment-page cards will.
+
+`customerPayNotFound` ("Không tìm thấy đơn hàng.") was **not** reused for
+`customerOrderNotFoundHere`: the new text also says the order is not on this
+device and tells the customer to ask the shop.
+
+- `vi`: agent drafts, accepted as defaults by the owner on 2026-12-04 (PS-19)
+  and still to be checked when the owner sees them in the app.
+- `en`: drafted.
+- `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
+  **unverified**. No plural messages.
+
 ## Removed with `ready` / `delivered` (status-finished-shared-cleanup)
 
 `statusReady`, `statusDelivered`, `orderMarkReady` and `orderMarkDelivered`

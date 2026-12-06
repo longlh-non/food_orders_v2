@@ -165,5 +165,9 @@
   "paymentStaticReference": "이체 메모: {items}",
   "paymentStaticReferenceCopy": "메모 복사",
   "paymentStaticReferenceCopied": "복사했습니다",
-  "paymentStaticCopyFailed": "복사할 수 없습니다. 이체할 때 위 내용을 직접 입력해 주세요."
+  "paymentStaticCopyFailed": "복사할 수 없습니다. 이체할 때 위 내용을 직접 입력해 주세요.",
+  "customerOrderMenuChanged": "메뉴가 방금 변경되었습니다(품절되었거나 가격이 바뀐 메뉴가 있습니다). 장바구니를 확인한 후 다시 주문해 주세요.",
+  "customerOrderTooMany": "주문이 너무 잦습니다. 몇 분 후에 다시 시도해 주세요.",
+  "customerTransferBusy": "현재 결제되지 않은 계좌이체 주문이 많습니다. 현금을 선택하거나 나중에 다시 시도해 주세요.",
+  "customerOrderNotFoundHere": "이 기기에서 이 주문을 찾을 수 없습니다. 가게에 문의해 주세요."
 }

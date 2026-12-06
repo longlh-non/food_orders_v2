@@ -165,5 +165,9 @@
   "paymentStaticReference": "Concepto de la transferencia: {items}",
   "paymentStaticReferenceCopy": "Copiar concepto",
   "paymentStaticReferenceCopied": "Copiado",
-  "paymentStaticCopyFailed": "No se pudo copiar. Escriba el contenido de arriba en su transferencia."
+  "paymentStaticCopyFailed": "No se pudo copiar. Escriba el contenido de arriba en su transferencia.",
+  "customerOrderMenuChanged": "El menú acaba de cambiar (algún plato está agotado o cambió de precio). Revise su carrito y vuelva a pedir.",
+  "customerOrderTooMany": "Está pidiendo demasiado rápido. Inténtelo de nuevo en unos minutos.",
+  "customerTransferBusy": "Ahora hay muchos pedidos por transferencia sin pagar. Elija efectivo o inténtelo más tarde.",
+  "customerOrderNotFoundHere": "No se encontró este pedido en este dispositivo. Pregunte al local."
 }

@@ -566,4 +566,18 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get paymentStaticCopyFailed => 'コピーできませんでした。振込時に上の内容を入力してください。';
+
+  @override
+  String get customerOrderMenuChanged =>
+      'メニューが変更されました(売り切れや価格の変更があります)。カートを確認して、もう一度注文してください。';
+
+  @override
+  String get customerOrderTooMany => '注文の間隔が短すぎます。数分後にもう一度お試しください。';
+
+  @override
+  String get customerTransferBusy =>
+      '現在、未払いの振込注文が多くなっています。現金を選ぶか、しばらくしてからもう一度お試しください。';
+
+  @override
+  String get customerOrderNotFoundHere => 'この端末ではこの注文が見つかりません。お店にお尋ねください。';
 }

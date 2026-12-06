@@ -165,5 +165,9 @@
   "paymentStaticReference": "转账备注：{items}",
   "paymentStaticReferenceCopy": "复制备注",
   "paymentStaticReferenceCopied": "已复制",
-  "paymentStaticCopyFailed": "无法复制。请在转账时手动输入上面的内容。"
+  "paymentStaticCopyFailed": "无法复制。请在转账时手动输入上面的内容。",
+  "customerOrderMenuChanged": "菜单刚刚有变动(有菜品售罄或价格调整)。请检查购物车后重新下单。",
+  "customerOrderTooMany": "您下单有点太快了。请几分钟后再试。",
+  "customerTransferBusy": "目前有很多未付款的转账订单。请选择现金支付或稍后再试。",
+  "customerOrderNotFoundHere": "在此设备上找不到该订单。请询问店主。"
 }

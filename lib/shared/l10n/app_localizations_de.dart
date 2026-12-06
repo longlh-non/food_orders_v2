@@ -610,4 +610,20 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get paymentStaticCopyFailed =>
       'Kopieren nicht möglich. Bitte geben Sie den obigen Inhalt bei der Überweisung selbst ein.';
+
+  @override
+  String get customerOrderMenuChanged =>
+      'Die Speisekarte hat sich gerade geändert (ein Artikel ist ausverkauft oder ein Preis wurde geändert). Bitte prüfen Sie Ihren Warenkorb und bestellen Sie erneut.';
+
+  @override
+  String get customerOrderTooMany =>
+      'Sie bestellen etwas zu schnell. Bitte versuchen Sie es in ein paar Minuten erneut.';
+
+  @override
+  String get customerTransferBusy =>
+      'Derzeit gibt es viele unbezahlte Überweisungsbestellungen. Bitte wählen Sie Barzahlung oder versuchen Sie es später erneut.';
+
+  @override
+  String get customerOrderNotFoundHere =>
+      'Diese Bestellung wurde auf diesem Gerät nicht gefunden. Bitte fragen Sie im Lokal nach.';
 }

@@ -578,4 +578,20 @@ class AppLocalizationsLo extends AppLocalizations {
   @override
   String get paymentStaticCopyFailed =>
       'ສຳເນົາບໍ່ໄດ້. ກະລຸນາພິມເນື້ອຫາຂ້າງເທິງເອງເວລາໂອນເງິນ.';
+
+  @override
+  String get customerOrderMenuChanged =>
+      'ເມນູຫາກໍປ່ຽນແປງ (ມີເມນູໝົດ ຫຼື ປ່ຽນລາຄາ). ກະລຸນາກວດກະຕ່າຂອງທ່ານ ແລ້ວສັ່ງໃໝ່.';
+
+  @override
+  String get customerOrderTooMany =>
+      'ທ່ານສັ່ງໄວເກີນໄປ. ກະລຸນາລອງໃໝ່ອີກໃນສອງສາມນາທີ.';
+
+  @override
+  String get customerTransferBusy =>
+      'ຕອນນີ້ມີຄຳສັ່ງໂອນເງິນທີ່ຍັງບໍ່ໄດ້ຈ່າຍຫຼາຍ. ກະລຸນາເລືອກຈ່າຍເງິນສົດ ຫຼື ລອງໃໝ່ພາຍຫຼັງ.';
+
+  @override
+  String get customerOrderNotFoundHere =>
+      'ບໍ່ພົບຄຳສັ່ງນີ້ໃນອຸປະກອນນີ້. ກະລຸນາສອບຖາມເຈົ້າຂອງຮ້ານ.';
 }

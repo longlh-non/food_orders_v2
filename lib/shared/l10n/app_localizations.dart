@@ -1109,6 +1109,30 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Không sao chép được. Vui lòng tự gõ nội dung trên khi chuyển khoản.'**
   String get paymentStaticCopyFailed;
+
+  /// Cart: shown when the server answers 409 (a menu item sold out or its price changed). Asks the customer to check the cart and order again.
+  ///
+  /// In vi, this message translates to:
+  /// **'Thực đơn vừa thay đổi (có món hết hoặc đổi giá). Vui lòng kiểm tra lại giỏ hàng rồi đặt lại.'**
+  String get customerOrderMenuChanged;
+
+  /// Cart: shown when the server answers 429 (too many orders from this browser). Asks the customer to wait a few minutes.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bạn đặt đơn hơi nhanh. Vui lòng thử lại sau ít phút.'**
+  String get customerOrderTooMany;
+
+  /// Cart: shown when the server answers 503 because too many bank-transfer orders are unpaid. Suggests cash or trying later.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hiện có nhiều đơn chuyển khoản chưa thanh toán. Vui lòng chọn tiền mặt hoặc thử lại sau.'**
+  String get customerTransferBusy;
+
+  /// Payment pages: shown when the server answers 404 for an order key this browser holds (the order is not on this device). Tells the customer to ask the shop.
+  ///
+  /// In vi, this message translates to:
+  /// **'Không tìm thấy đơn này trên thiết bị. Vui lòng hỏi chủ quán.'**
+  String get customerOrderNotFoundHere;
 }
 
 class _AppLocalizationsDelegate

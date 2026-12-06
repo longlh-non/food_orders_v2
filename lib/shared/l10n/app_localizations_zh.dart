@@ -565,4 +565,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get paymentStaticCopyFailed => '无法复制。请在转账时手动输入上面的内容。';
+
+  @override
+  String get customerOrderMenuChanged => '菜单刚刚有变动(有菜品售罄或价格调整)。请检查购物车后重新下单。';
+
+  @override
+  String get customerOrderTooMany => '您下单有点太快了。请几分钟后再试。';
+
+  @override
+  String get customerTransferBusy => '目前有很多未付款的转账订单。请选择现金支付或稍后再试。';
+
+  @override
+  String get customerOrderNotFoundHere => '在此设备上找不到该订单。请询问店主。';
 }

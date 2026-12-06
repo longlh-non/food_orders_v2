@@ -607,4 +607,20 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get paymentStaticCopyFailed =>
       'No se pudo copiar. Escriba el contenido de arriba en su transferencia.';
+
+  @override
+  String get customerOrderMenuChanged =>
+      'El menú acaba de cambiar (algún plato está agotado o cambió de precio). Revise su carrito y vuelva a pedir.';
+
+  @override
+  String get customerOrderTooMany =>
+      'Está pidiendo demasiado rápido. Inténtelo de nuevo en unos minutos.';
+
+  @override
+  String get customerTransferBusy =>
+      'Ahora hay muchos pedidos por transferencia sin pagar. Elija efectivo o inténtelo más tarde.';
+
+  @override
+  String get customerOrderNotFoundHere =>
+      'No se encontró este pedido en este dispositivo. Pregunte al local.';
 }

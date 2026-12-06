@@ -165,5 +165,9 @@
   "paymentStaticReference": "Verwendungszweck: {items}",
   "paymentStaticReferenceCopy": "Text kopieren",
   "paymentStaticReferenceCopied": "Kopiert",
-  "paymentStaticCopyFailed": "Kopieren nicht möglich. Bitte geben Sie den obigen Inhalt bei der Überweisung selbst ein."
+  "paymentStaticCopyFailed": "Kopieren nicht möglich. Bitte geben Sie den obigen Inhalt bei der Überweisung selbst ein.",
+  "customerOrderMenuChanged": "Die Speisekarte hat sich gerade geändert (ein Artikel ist ausverkauft oder ein Preis wurde geändert). Bitte prüfen Sie Ihren Warenkorb und bestellen Sie erneut.",
+  "customerOrderTooMany": "Sie bestellen etwas zu schnell. Bitte versuchen Sie es in ein paar Minuten erneut.",
+  "customerTransferBusy": "Derzeit gibt es viele unbezahlte Überweisungsbestellungen. Bitte wählen Sie Barzahlung oder versuchen Sie es später erneut.",
+  "customerOrderNotFoundHere": "Diese Bestellung wurde auf diesem Gerät nicht gefunden. Bitte fragen Sie im Lokal nach."
 }

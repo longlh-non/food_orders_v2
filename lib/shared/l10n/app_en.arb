@@ -165,5 +165,9 @@
   "paymentStaticReference": "Transfer note: {items}",
   "paymentStaticReferenceCopy": "Copy note",
   "paymentStaticReferenceCopied": "Copied",
-  "paymentStaticCopyFailed": "Couldn't copy. Please type the content above in your transfer."
+  "paymentStaticCopyFailed": "Couldn't copy. Please type the content above in your transfer.",
+  "customerOrderMenuChanged": "The menu has just changed (an item is sold out or a price changed). Please check your cart and order again.",
+  "customerOrderTooMany": "You are ordering a bit too fast. Please try again in a few minutes.",
+  "customerTransferBusy": "There are many unpaid transfer orders right now. Please choose cash or try again later.",
+  "customerOrderNotFoundHere": "This order was not found on this device. Please ask the shop."
 }

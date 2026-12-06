@@ -608,4 +608,20 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get paymentStaticCopyFailed =>
       'Impossible de copier. Veuillez saisir le contenu ci-dessus dans votre virement.';
+
+  @override
+  String get customerOrderMenuChanged =>
+      'Le menu vient de changer (un plat est épuisé ou un prix a changé). Veuillez vérifier votre panier et commander à nouveau.';
+
+  @override
+  String get customerOrderTooMany =>
+      'Vous commandez un peu trop vite. Veuillez réessayer dans quelques minutes.';
+
+  @override
+  String get customerTransferBusy =>
+      'Il y a actuellement beaucoup de commandes par virement non payées. Veuillez choisir espèces ou réessayer plus tard.';
+
+  @override
+  String get customerOrderNotFoundHere =>
+      'Cette commande est introuvable sur cet appareil. Veuillez demander au restaurant.';
 }

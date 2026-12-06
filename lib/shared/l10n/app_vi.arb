@@ -797,5 +797,21 @@
   "paymentStaticCopyFailed": "Không sao chép được. Vui lòng tự gõ nội dung trên khi chuyển khoản.",
   "@paymentStaticCopyFailed": {
     "description": "No-amount transfer page: shown when the note could not be copied in any way (e.g. a browser that blocks the clipboard). Asks the customer to type the note by hand."
+  },
+  "customerOrderMenuChanged": "Thực đơn vừa thay đổi (có món hết hoặc đổi giá). Vui lòng kiểm tra lại giỏ hàng rồi đặt lại.",
+  "@customerOrderMenuChanged": {
+    "description": "Cart: shown when the server answers 409 (a menu item sold out or its price changed). Asks the customer to check the cart and order again."
+  },
+  "customerOrderTooMany": "Bạn đặt đơn hơi nhanh. Vui lòng thử lại sau ít phút.",
+  "@customerOrderTooMany": {
+    "description": "Cart: shown when the server answers 429 (too many orders from this browser). Asks the customer to wait a few minutes."
+  },
+  "customerTransferBusy": "Hiện có nhiều đơn chuyển khoản chưa thanh toán. Vui lòng chọn tiền mặt hoặc thử lại sau.",
+  "@customerTransferBusy": {
+    "description": "Cart: shown when the server answers 503 because too many bank-transfer orders are unpaid. Suggests cash or trying later."
+  },
+  "customerOrderNotFoundHere": "Không tìm thấy đơn này trên thiết bị. Vui lòng hỏi chủ quán.",
+  "@customerOrderNotFoundHere": {
+    "description": "Payment pages: shown when the server answers 404 for an order key this browser holds (the order is not on this device). Tells the customer to ask the shop."
   }
 }

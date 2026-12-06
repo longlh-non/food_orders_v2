@@ -584,4 +584,20 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get paymentStaticCopyFailed =>
       'Không sao chép được. Vui lòng tự gõ nội dung trên khi chuyển khoản.';
+
+  @override
+  String get customerOrderMenuChanged =>
+      'Thực đơn vừa thay đổi (có món hết hoặc đổi giá). Vui lòng kiểm tra lại giỏ hàng rồi đặt lại.';
+
+  @override
+  String get customerOrderTooMany =>
+      'Bạn đặt đơn hơi nhanh. Vui lòng thử lại sau ít phút.';
+
+  @override
+  String get customerTransferBusy =>
+      'Hiện có nhiều đơn chuyển khoản chưa thanh toán. Vui lòng chọn tiền mặt hoặc thử lại sau.';
+
+  @override
+  String get customerOrderNotFoundHere =>
+      'Không tìm thấy đơn này trên thiết bị. Vui lòng hỏi chủ quán.';
 }

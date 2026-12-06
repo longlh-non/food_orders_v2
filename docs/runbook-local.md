@@ -487,6 +487,7 @@ State as of 2026-11-23. "Not reviewed" means the text is a machine-translated dr
 | Status "Đã phục vụ" and status changes (section 3b) | `statusFinished`, `orderMarkFinished`, `orderCheckPaidNote`, `orderCancel*`, `orderChangeStatus*`; removed: `statusReady`, `statusDelivered`, `orderMarkReady`, `orderMarkDelivered` | "Đã phục vụ", "Đánh dấu đã phục vụ" and "Vui lòng kiểm tra nếu đơn hàng đã được thanh toán" are your words; the other 8 are drafts awaiting your acceptance | machine drafts, unverified (`en` drafted) |
 | Staff login (section 4d) | `staffLoginButton`, `staffLoginBusy`, `staffDeviceLabel*`, `staffLoginDisabled`, `staffLoginFailed`, `staffLogout`, `staffSessionEnded`, `exportPasswordNote` | drafts awaiting your acceptance | machine drafts, unverified (`en` drafted) |
 | Payment QR picture (section 4e) | `paymentBankTransferStatic`, `statusPaid`, `paymentStatic*` | `paymentStaticMessage` is your sentence; "Chuyển khoản" copies the existing label; "Đã thanh toán", "Tải mã QR", the helper line and the transfer-note texts are drafts awaiting your acceptance | machine drafts, unverified (`en` drafted) |
+| Menu change, too many orders, busy transfer, lost order (customer cart and payment pages) | `customerOrderMenuChanged`, `customerOrderTooMany`, `customerTransferBusy`, `customerOrderNotFoundHere` | drafts accepted as defaults on 2026-12-04 (PS-19), to be checked when you see them in the app | machine drafts, unverified (`en` drafted) |
 
 ---
 
