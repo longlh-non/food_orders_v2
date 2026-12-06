@@ -1,12 +1,10 @@
-import 'dart:async';
-
 // ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 
-import '../shared/api/order_repository.dart';
 import '../shared/l10n.dart';
 import '../shared/theme.dart';
 import 'pages/orders_page.dart';
+import 'state/order_feed_binding.dart';
 import 'state/staff_session_controller.dart';
 import 'widgets/staff_login_gate.dart';
 
@@ -16,31 +14,18 @@ import 'widgets/staff_login_gate.dart';
 /// or press F5 in VS Code and pick "Restaurant app (Chrome)".
 ///
 /// Fire-and-forget setup while the UI comes up, then runApp. The order feed
-/// is staff session only, so it starts only with a restored session (see
-/// [_startOrderFeed]); only the OrdersPage uses the data.
+/// is staff session only: [bindOrderFeed] starts it at sign-in and stops it at
+/// sign-out; only the OrdersPage uses the data.
 void main() {
   // Restore the saved language first, so the first frame is already in it.
   LocaleController.instance.init();
   // Restore a saved staff session (if not expired), so the first frame is
   // already the right screen: the orders, or the login screen.
   StaffSessionController.instance.init();
-  _startOrderFeed();
+  // The order feed follows the staff session: starts at sign-in, stops at
+  // sign-out or a 401.
+  bindOrderFeed();
   runApp(const RestaurantApp());
-}
-
-/// Starts the staff order feed when a session was restored at startup.
-/// Temporary: a sign-in after startup doesn't start it, and a sign-out
-/// doesn't stop it, until `order-privacy-restaurant-feed` wires that.
-void _startOrderFeed() {
-  final controller = StaffSessionController.instance;
-  final session = controller.session;
-  if (session == null) return;
-  unawaited(
-    OrderRepository.instance.start(
-      staffHeaders: session.headers,
-      onUnauthorized: () => controller.endLocally(token: session.token),
-    ),
-  );
 }
 
 /// Root widget of the restaurant app: a [MaterialApp] with the restaurant

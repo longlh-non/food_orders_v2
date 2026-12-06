@@ -96,6 +96,10 @@ String transferReference(String orderId) {
 /// "New" is decided against [_seenIds], the ids already in the repository
 /// when this screen last processed a change. On first mount it is seeded with
 /// whatever is already there, so historical orders don't ring on page load.
+/// The page is built right after sign-in, while the cache is still empty, so
+/// it is seeded again from the first list the feed loads
+/// ([OrderRepository.initialLoads] changed): signing in never rings for the
+/// orders that were already there.
 /// [_awaitingUnrung] holds the seeded transfer ids that were
 /// `awaiting_payment`: the only known ids that may still ring (once, when
 /// they become `preparing` or `paid`). A cash order staff held in
@@ -155,6 +159,10 @@ class _OrdersPageState extends State<OrdersPage> {
   /// time; null when no awaiting order has a future deadline.
   Timer? _expiryTimer;
 
+  /// [OrderRepository.initialLoads] as last seen. When it changes, the
+  /// change being processed is the first load of a (re)started feed.
+  int _seenLoads = 0;
+
   /// Seeds [_seenIds] and [_awaitingUnrung] from the orders already loaded (so
   /// old orders don't ring), subscribes to the repository, and starts the
   /// expiry timer. [dispose] undoes the listener and the timer.
@@ -162,7 +170,19 @@ class _OrdersPageState extends State<OrdersPage> {
   void initState() {
     super.initState();
     final repo = OrderRepository.instance;
+    _seed(repo);
+    repo.addListener(_onRepoChanged);
+    _scheduleExpiry();
+  }
+
+  /// Marks every order in the repository as seen (so none rings) and notes
+  /// the transfer orders still waiting for money, the only known ids that
+  /// may ring later, once.
+  void _seed(OrderRepository repo) {
     final now = widget.now();
+    _seenLoads = repo.initialLoads;
+    _seenIds.clear();
+    _awaitingUnrung.clear();
     for (final o in repo.orders) {
       _seenIds.add(o.id);
       if (o.status == OrderStatus.awaiting_payment &&
@@ -171,8 +191,6 @@ class _OrdersPageState extends State<OrdersPage> {
         _awaitingUnrung.add(o.id);
       }
     }
-    repo.addListener(_onRepoChanged);
-    _scheduleExpiry();
   }
 
   /// Removes the repository listener and cancels the expiry timer, so nothing
@@ -215,6 +233,14 @@ class _OrdersPageState extends State<OrdersPage> {
   void _onRepoChanged() {
     if (!mounted) return;
     final repo = OrderRepository.instance;
+    if (repo.initialLoads != _seenLoads) {
+      // The first list of a (re)started feed: old orders, not news. Seed
+      // from it and ring for nothing; later changes ring as usual.
+      _seed(repo);
+      _scheduleExpiry();
+      setState(() {});
+      return;
+    }
     final now = widget.now();
     final toAnnounce = <Order>[];
     for (final o in repo.orders) {

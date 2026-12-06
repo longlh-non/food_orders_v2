@@ -39,6 +39,8 @@ class OrderRepository extends ChangeNotifier {
   /// feed changed is ignored.
   int _generation = 0;
 
+  int _initialLoads = 0;
+
   /// Customer keys of the orders placed through [placeOrder] in this
   /// process, by order id. Memory only (gone on reload), never logged. A
   /// stopgap so [switchToCash] and [renewPayment] keep working until the
@@ -57,6 +59,14 @@ class OrderRepository extends ChangeNotifier {
       )
       .toList();
 
+  /// How many times the first list of a feed ([start]) has been loaded into
+  /// the cache. A screen that rings for new orders compares it with the
+  /// value it saw: when it changed, the change it is looking at is that
+  /// first load (old orders, not news) and must not ring. A fetch that
+  /// failed doesn't count, so orders that arrive on the stream after it
+  /// are news.
+  int get initialLoads => _initialLoads;
+
   /// Whether a staff feed is running (started and not stopped or ended by
   /// a 401).
   bool get running => _staffHeaders != null;
@@ -71,7 +81,8 @@ class OrderRepository extends ChangeNotifier {
   ///
   /// A 401 (from the fetch, the stream or [refresh]) calls
   /// [onUnauthorized] once and ends the feed; the cache is kept until
-  /// [stop]. A 403 ends the live stream (staff routes are off). Other
+  /// [stop] (the caller stops it when it signs out). A stream 403 (staff
+  /// routes are off) ends the feed quietly, without [onUnauthorized]. Other
   /// failures are quiet: a failed fetch still opens the stream, which
   /// reconnects by itself.
   Future<void> start({
@@ -94,6 +105,7 @@ class OrderRepository extends ChangeNotifier {
       _orders
         ..clear()
         ..addAll(initial);
+      _initialLoads++;
       notifyListeners();
     } on OrderRequestException catch (e) {
       if (generation != _generation) return;
@@ -111,8 +123,11 @@ class OrderRepository extends ChangeNotifier {
           _merge,
           onError: (Object error) {
             if (generation != _generation) return;
-            if (error is StreamRefusedException && error.statusCode == 401) {
+            if (error is! StreamRefusedException) return;
+            if (error.statusCode == 401) {
               _unauthorized();
+            } else if (error.statusCode == 403) {
+              _endFeed();
             }
           },
         );
@@ -128,6 +143,16 @@ class OrderRepository extends ChangeNotifier {
     _orders.clear();
     notifyListeners();
     await cancelling;
+  }
+
+  /// Ends the running feed without telling anyone (a stream 403: staff
+  /// routes are off). The cache stays until [stop]; a later [start], even
+  /// with the same headers, reconnects.
+  void _endFeed() {
+    _generation++;
+    _staffHeaders = null;
+    _onUnauthorized = null;
+    unawaited(_cancelSubscription());
   }
 
   /// Ends the running feed after a 401 and tells the caller, once.

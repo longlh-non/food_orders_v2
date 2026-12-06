@@ -641,6 +641,135 @@ void main() {
     });
   });
 
+  group('OrderRepository feed ends and races', () {
+    final repo = OrderRepository.instance;
+
+    setUp(() => repo.setOrdersForTest(const []));
+    tearDown(() async {
+      await repo.stop();
+      repo.setApiForTest(OrderApiClient());
+    });
+
+    http.StreamedResponse listOf(List<String> ids) => http.StreamedResponse(
+      Stream.value(
+        utf8.encode(jsonEncode([for (final i in ids) orderJson(i)])),
+      ),
+      200,
+    );
+
+    List<String> paths(FakeServer server) => [
+      for (final r in server.requests) r.url.path,
+    ];
+
+    test('a stream 403 ends the feed without onUnauthorized; a second start '
+        'with the same headers reconnects', () async {
+      var streams = 0;
+      final server = FakeServer((r) async {
+        if (r.url.path != '/api/orders/stream') return listOf(['o1']);
+        streams++;
+        return streams == 1 ? plain(403) : openStream(r);
+      });
+      repo.setApiForTest(server.client());
+      var calls = 0;
+      await repo.start(staffHeaders: staff, onUnauthorized: () => calls++);
+      await Future<void>.delayed(quick * 10);
+      expect(calls, 0);
+      expect(repo.running, isFalse);
+      // No retry of the refused stream.
+      expect(streams, 1);
+
+      await repo.start(staffHeaders: staff, onUnauthorized: () => calls++);
+      await Future<void>.delayed(quick * 10);
+      expect(repo.running, isTrue);
+      expect(streams, 2);
+      expect(calls, 0);
+    });
+
+    test('stop while the first GET /orders is pending: late answer is '
+        'dropped and no stream opens', () async {
+      final pending = Completer<http.StreamedResponse>();
+      final server = FakeServer((r) => pending.future);
+      repo.setApiForTest(server.client());
+      final starting = repo.start(staffHeaders: staff, onUnauthorized: () {});
+      await pumpEventQueue();
+      await repo.stop();
+      pending.complete(listOf(['o1']));
+      await starting;
+      await Future<void>.delayed(quick * 5);
+      expect(repo.orders, isEmpty);
+      expect(repo.running, isFalse);
+      expect(paths(server), ['/api/orders']);
+    });
+
+    test('start with other headers while the first GET is pending: only the '
+        'second feed lands', () async {
+      final first = Completer<http.StreamedResponse>();
+      var lists = 0;
+      final server = FakeServer((r) async {
+        if (r.url.path == '/api/orders/stream') return openStream(r);
+        return ++lists == 1 ? first.future : listOf(['o2']);
+      });
+      repo.setApiForTest(server.client());
+      final starting = repo.start(staffHeaders: staff, onUnauthorized: () {});
+      await pumpEventQueue();
+      await repo.start(staffHeaders: staff2, onUnauthorized: () {});
+      await pumpEventQueue();
+      first.complete(listOf(['o1']));
+      await starting;
+      await pumpEventQueue();
+
+      expect(repo.orders.map((o) => o.id), ['o2']);
+      final streamRequests = server.requests.where(
+        (r) => r.url.path == '/api/orders/stream',
+      );
+      expect(streamRequests, hasLength(1));
+      expect(
+        streamRequests.single.headers['X-Staff-Session'],
+        'session-token-two',
+      );
+    });
+
+    test('a late 401 from an old generation calls nobody', () async {
+      final first = Completer<http.StreamedResponse>();
+      var lists = 0;
+      final server = FakeServer((r) async {
+        if (r.url.path == '/api/orders/stream') return openStream(r);
+        return ++lists == 1 ? first.future : listOf(['o2']);
+      });
+      repo.setApiForTest(server.client());
+      var oldCalls = 0;
+      var newCalls = 0;
+      final starting = repo.start(
+        staffHeaders: staff,
+        onUnauthorized: () => oldCalls++,
+      );
+      await pumpEventQueue();
+      await repo.start(staffHeaders: staff2, onUnauthorized: () => newCalls++);
+      first.complete(plain(401));
+      await starting;
+      await pumpEventQueue();
+      expect(oldCalls, 0);
+      expect(newCalls, 0);
+      expect(repo.running, isTrue);
+    });
+
+    test('initialLoads counts a successful first list only', () async {
+      var failing = true;
+      final server = FakeServer((r) async {
+        if (r.url.path == '/api/orders/stream') return openStream(r);
+        return failing ? plain(500) : listOf(['o1']);
+      });
+      repo.setApiForTest(server.client());
+      final before = repo.initialLoads;
+      await repo.start(staffHeaders: staff, onUnauthorized: () {});
+      expect(repo.initialLoads, before);
+      await repo.stop();
+      failing = false;
+      await repo.start(staffHeaders: staff, onUnauthorized: () {});
+      expect(repo.initialLoads, before + 1);
+    });
+  });
+
   group('OrderRepository customer stopgap', () {
     final repo = OrderRepository.instance;
     tearDown(() {

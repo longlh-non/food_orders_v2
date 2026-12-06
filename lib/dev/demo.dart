@@ -1,11 +1,10 @@
-import 'dart:async';
-
 // ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 
 import '../customer/pages/menu_page.dart';
 import '../customer/state/menu_state.dart';
 import '../restaurant/pages/orders_page.dart';
+import '../restaurant/state/order_feed_binding.dart';
 import '../restaurant/state/staff_session_controller.dart';
 import '../restaurant/widgets/staff_login_gate.dart';
 import '../shared/api/order_repository.dart';
@@ -34,26 +33,13 @@ void main() {
   LocaleController.instance.init();
   // The restaurant half sits behind the same staff login as the real app.
   StaffSessionController.instance.init();
-  _startOrderFeed();
+  // The order feed follows the staff session: starts at sign-in, stops at
+  // sign-out or a 401.
+  bindOrderFeed();
   // Fire-and-forget: the menu page shows a spinner until it
   // arrives, or an error with Retry if the backend is down.
   MenuState.instance.load();
   runApp(const DemoApp());
-}
-
-/// Starts the staff order feed when a session was restored at startup.
-/// Temporary: a sign-in after startup doesn't start it, and a sign-out
-/// doesn't stop it, until `order-privacy-restaurant-feed` wires that.
-void _startOrderFeed() {
-  final controller = StaffSessionController.instance;
-  final session = controller.session;
-  if (session == null) return;
-  unawaited(
-    OrderRepository.instance.start(
-      staffHeaders: session.headers,
-      onUnauthorized: () => controller.endLocally(token: session.token),
-    ),
-  );
 }
 
 /// Root widget of the demo: a [MaterialApp] (customer theme as the base) whose
