@@ -636,4 +636,35 @@ class AppLocalizationsRu extends AppLocalizations {
   String customerChangeToppingGone(String name) {
     return '$name больше нет в наличии';
   }
+
+  @override
+  String get customerPayMethodTitle => 'Способ оплаты';
+
+  @override
+  String get customerPayTransferVietQr => 'Банковский перевод (VietQR)';
+
+  @override
+  String get customerChooseMethodFirst => 'Пожалуйста, выберите способ оплаты';
+
+  @override
+  String get customerCheckoutButton => 'К оплате';
+
+  @override
+  String get customerConfirmTitle => 'Подтвердите заказ';
+
+  @override
+  String get customerConfirmPay => 'Оплатить';
+
+  @override
+  String get customerConfirmBack => 'Назад к редактированию заказа';
+
+  @override
+  String customerConfirmName(String name) {
+    return 'Имя: $name';
+  }
+
+  @override
+  String customerConfirmLine(int quantity, String name) {
+    return '$quantity × $name';
+  }
 }

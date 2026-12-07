@@ -850,5 +850,54 @@
         "type": "String"
       }
     }
+  },
+  "customerPayMethodTitle": "Phương thức thanh toán",
+  "@customerPayMethodTitle": {
+    "description": "Cart, heading above the payment method picker; also the heading of the method on the confirmation screen."
+  },
+  "customerPayTransferVietQr": "Chuyển khoản VietQR",
+  "@customerPayTransferVietQr": {
+    "description": "Cart picker and confirmation screen: the bank transfer option, which is the no-amount VietQR transfer (bank_transfer_static). Customer app only; the restaurant keeps paymentBankTransferStatic. Keep \"VietQR\" as written (a brand name)."
+  },
+  "customerChooseMethodFirst": "Vui lòng chọn phương thức thanh toán",
+  "@customerChooseMethodFirst": {
+    "description": "Cart: shown when the checkout button is tapped and no payment method is chosen yet."
+  },
+  "customerCheckoutButton": "Thanh toán",
+  "@customerCheckoutButton": {
+    "description": "Cart: the button that opens the order confirmation screen (it does not place the order yet)."
+  },
+  "customerConfirmTitle": "Xác nhận đơn hàng",
+  "@customerConfirmTitle": {
+    "description": "Confirmation screen: the app bar title."
+  },
+  "customerConfirmPay": "Thanh toán",
+  "@customerConfirmPay": {
+    "description": "Confirmation screen: the main button; it places the order and sends it, for cash as well as for bank transfer."
+  },
+  "customerConfirmBack": "Quay lại để chỉnh sửa đơn",
+  "@customerConfirmBack": {
+    "description": "Confirmation screen: the second button, which goes back to the cart to change the order."
+  },
+  "customerConfirmName": "Tên: {name}",
+  "@customerConfirmName": {
+    "description": "Confirmation screen: the customer's name, {name}.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "customerConfirmLine": "{quantity} × {name}",
+  "@customerConfirmLine": {
+    "description": "Confirmation screen: one order line, {quantity} pieces of {name}. The x sign is plain text.",
+    "placeholders": {
+      "quantity": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
   }
 }

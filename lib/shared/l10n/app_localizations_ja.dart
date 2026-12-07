@@ -599,4 +599,35 @@ class AppLocalizationsJa extends AppLocalizations {
   String customerChangeToppingGone(String name) {
     return '$nameは利用できなくなりました';
   }
+
+  @override
+  String get customerPayMethodTitle => 'お支払い方法';
+
+  @override
+  String get customerPayTransferVietQr => '銀行振込（VietQR）';
+
+  @override
+  String get customerChooseMethodFirst => 'お支払い方法を選択してください';
+
+  @override
+  String get customerCheckoutButton => 'お会計へ';
+
+  @override
+  String get customerConfirmTitle => '注文内容の確認';
+
+  @override
+  String get customerConfirmPay => '支払う';
+
+  @override
+  String get customerConfirmBack => '戻って注文を編集';
+
+  @override
+  String customerConfirmName(String name) {
+    return 'お名前：$name';
+  }
+
+  @override
+  String customerConfirmLine(int quantity, String name) {
+    return '$quantity × $name';
+  }
 }

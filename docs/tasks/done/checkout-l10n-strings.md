@@ -72,3 +72,12 @@ After `public-site-l10n-strings` (same files). Before `checkout-payment-method-p
 ## Open decisions (owner) — the full list is on `checkout-payment-method-picker`
 
 The ones this card needs: **PAYUI1** (does "chuyển khoản VietQR" mean today's no-amount QR flow), **PAYUI2** (the label), **PAYUI9** (the wording), **PAYUI10** (show the name on the confirmation screen).
+
+## Decided by the owner (2026-12-07)
+
+The owner chose to run the checkout cards, after being told they use the card defaults for PAYUI1 to PAYUI13 (the full text of each is on `checkout-payment-method-picker`). So for this card:
+- **PAYUI1:** "chuyển khoản VietQR" means today's no-amount QR transfer (`bank_transfer_static`); the old QR-with-amount flow stays suspended.
+- **PAYUI2:** the label is "Chuyển khoản VietQR", a new customer-only key `customerPayTransferVietQr`. `paymentBankTransferStatic` stays unchanged for the restaurant.
+- **PAYUI9:** the wording of the table above (cart button "Thanh toán", title "Xác nhận đơn hàng", buttons "Thanh toán" and "Quay lại để chỉnh sửa đơn", prompt "Vui lòng chọn phương thức thanh toán", heading "Phương thức thanh toán").
+- **PAYUI10:** show the customer's name on the confirmation screen, so add `customerConfirmName`.
+- Already answered earlier: PAYUI14 (no static note; explain real differences, so the price-change texts already exist from `public-site-customer-cart-errors`) and PAYUI15 (the old "Đặt hàng" text is removed by `checkout-confirm-page`, not here).

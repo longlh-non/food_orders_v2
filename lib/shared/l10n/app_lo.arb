@@ -173,5 +173,14 @@
   "customerOrderMenuChangedDetail": "ເມນູເພິ່ງປ່ຽນແປງ. ກະລຸນາກວດເບິ່ງກະຕ່າຂອງທ່ານແລ້ວສັ່ງໃໝ່:",
   "customerChangeSoldOut": "{name} ໝົດແລ້ວ",
   "customerChangePrice": "ລາຄາ {name} ປ່ຽນຈາກ {from} → {to}",
-  "customerChangeToppingGone": "{name} ບໍ່ມີອີກແລ້ວ"
+  "customerChangeToppingGone": "{name} ບໍ່ມີອີກແລ້ວ",
+  "customerPayMethodTitle": "ວິທີຊຳລະເງິນ",
+  "customerPayTransferVietQr": "ໂອນເງິນ VietQR",
+  "customerChooseMethodFirst": "ກະລຸນາເລືອກວິທີຊຳລະເງິນ",
+  "customerCheckoutButton": "ຊຳລະເງິນ",
+  "customerConfirmTitle": "ຢືນຢັນການສັ່ງຊື້",
+  "customerConfirmPay": "ຊຳລະເງິນ",
+  "customerConfirmBack": "ກັບຄືນເພື່ອແກ້ໄຂການສັ່ງຊື້",
+  "customerConfirmName": "ຊື່: {name}",
+  "customerConfirmLine": "{quantity} × {name}"
 }

@@ -1157,6 +1157,60 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'{name} không còn'**
   String customerChangeToppingGone(String name);
+
+  /// Cart, heading above the payment method picker; also the heading of the method on the confirmation screen.
+  ///
+  /// In vi, this message translates to:
+  /// **'Phương thức thanh toán'**
+  String get customerPayMethodTitle;
+
+  /// Cart picker and confirmation screen: the bank transfer option, which is the no-amount VietQR transfer (bank_transfer_static). Customer app only; the restaurant keeps paymentBankTransferStatic. Keep "VietQR" as written (a brand name).
+  ///
+  /// In vi, this message translates to:
+  /// **'Chuyển khoản VietQR'**
+  String get customerPayTransferVietQr;
+
+  /// Cart: shown when the checkout button is tapped and no payment method is chosen yet.
+  ///
+  /// In vi, this message translates to:
+  /// **'Vui lòng chọn phương thức thanh toán'**
+  String get customerChooseMethodFirst;
+
+  /// Cart: the button that opens the order confirmation screen (it does not place the order yet).
+  ///
+  /// In vi, this message translates to:
+  /// **'Thanh toán'**
+  String get customerCheckoutButton;
+
+  /// Confirmation screen: the app bar title.
+  ///
+  /// In vi, this message translates to:
+  /// **'Xác nhận đơn hàng'**
+  String get customerConfirmTitle;
+
+  /// Confirmation screen: the main button; it places the order and sends it, for cash as well as for bank transfer.
+  ///
+  /// In vi, this message translates to:
+  /// **'Thanh toán'**
+  String get customerConfirmPay;
+
+  /// Confirmation screen: the second button, which goes back to the cart to change the order.
+  ///
+  /// In vi, this message translates to:
+  /// **'Quay lại để chỉnh sửa đơn'**
+  String get customerConfirmBack;
+
+  /// Confirmation screen: the customer's name, {name}.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tên: {name}'**
+  String customerConfirmName(String name);
+
+  /// Confirmation screen: one order line, {quantity} pieces of {name}. The x sign is plain text.
+  ///
+  /// In vi, this message translates to:
+  /// **'{quantity} × {name}'**
+  String customerConfirmLine(int quantity, String name);
 }
 
 class _AppLocalizationsDelegate

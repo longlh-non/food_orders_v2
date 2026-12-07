@@ -173,5 +173,14 @@
   "customerOrderMenuChangedDetail": "Меню только что изменилось. Проверьте корзину и оформите заказ снова:",
   "customerChangeSoldOut": "{name}: нет в наличии",
   "customerChangePrice": "цена {name} изменилась с {from} на {to}",
-  "customerChangeToppingGone": "{name} больше нет в наличии"
+  "customerChangeToppingGone": "{name} больше нет в наличии",
+  "customerPayMethodTitle": "Способ оплаты",
+  "customerPayTransferVietQr": "Банковский перевод (VietQR)",
+  "customerChooseMethodFirst": "Пожалуйста, выберите способ оплаты",
+  "customerCheckoutButton": "К оплате",
+  "customerConfirmTitle": "Подтвердите заказ",
+  "customerConfirmPay": "Оплатить",
+  "customerConfirmBack": "Назад к редактированию заказа",
+  "customerConfirmName": "Имя: {name}",
+  "customerConfirmLine": "{quantity} × {name}"
 }

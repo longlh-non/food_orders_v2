@@ -173,5 +173,14 @@
   "customerOrderMenuChangedDetail": "菜单刚刚更新。请检查购物车后重新下单:",
   "customerChangeSoldOut": "{name}已售罄",
   "customerChangePrice": "{name}的价格已由 {from} 变为 {to}",
-  "customerChangeToppingGone": "{name}已不可选"
+  "customerChangeToppingGone": "{name}已不可选",
+  "customerPayMethodTitle": "支付方式",
+  "customerPayTransferVietQr": "银行转账（VietQR）",
+  "customerChooseMethodFirst": "请选择支付方式",
+  "customerCheckoutButton": "去结算",
+  "customerConfirmTitle": "确认订单",
+  "customerConfirmPay": "支付",
+  "customerConfirmBack": "返回修改订单",
+  "customerConfirmName": "姓名：{name}",
+  "customerConfirmLine": "{quantity} × {name}"
 }

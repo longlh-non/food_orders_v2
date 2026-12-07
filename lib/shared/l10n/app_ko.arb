@@ -173,5 +173,14 @@
   "customerOrderMenuChangedDetail": "메뉴가 방금 변경되었습니다. 장바구니를 확인한 후 다시 주문해 주세요:",
   "customerChangeSoldOut": "{name}은(는) 품절입니다",
   "customerChangePrice": "{name} 가격이 {from} → {to}(으)로 변경되었습니다",
-  "customerChangeToppingGone": "{name}은(는) 더 이상 선택할 수 없습니다"
+  "customerChangeToppingGone": "{name}은(는) 더 이상 선택할 수 없습니다",
+  "customerPayMethodTitle": "결제 수단",
+  "customerPayTransferVietQr": "계좌 이체 (VietQR)",
+  "customerChooseMethodFirst": "결제 수단을 선택해 주세요",
+  "customerCheckoutButton": "결제하기",
+  "customerConfirmTitle": "주문 확인",
+  "customerConfirmPay": "결제",
+  "customerConfirmBack": "돌아가서 주문 수정",
+  "customerConfirmName": "이름: {name}",
+  "customerConfirmLine": "{quantity} × {name}"
 }

@@ -173,5 +173,14 @@
   "customerOrderMenuChangedDetail": "The menu has just changed. Please check your cart and order again:",
   "customerChangeSoldOut": "{name} is sold out",
   "customerChangePrice": "price of {name} changed from {from} → {to}",
-  "customerChangeToppingGone": "{name} is no longer available"
+  "customerChangeToppingGone": "{name} is no longer available",
+  "customerPayMethodTitle": "Payment method",
+  "customerPayTransferVietQr": "Bank transfer (VietQR)",
+  "customerChooseMethodFirst": "Please choose a payment method",
+  "customerCheckoutButton": "Checkout",
+  "customerConfirmTitle": "Confirm your order",
+  "customerConfirmPay": "Pay",
+  "customerConfirmBack": "Back to edit the order",
+  "customerConfirmName": "Name: {name}",
+  "customerConfirmLine": "{quantity} × {name}"
 }

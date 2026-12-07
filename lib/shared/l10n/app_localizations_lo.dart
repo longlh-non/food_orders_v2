@@ -613,4 +613,35 @@ class AppLocalizationsLo extends AppLocalizations {
   String customerChangeToppingGone(String name) {
     return '$name ບໍ່ມີອີກແລ້ວ';
   }
+
+  @override
+  String get customerPayMethodTitle => 'ວິທີຊຳລະເງິນ';
+
+  @override
+  String get customerPayTransferVietQr => 'ໂອນເງິນ VietQR';
+
+  @override
+  String get customerChooseMethodFirst => 'ກະລຸນາເລືອກວິທີຊຳລະເງິນ';
+
+  @override
+  String get customerCheckoutButton => 'ຊຳລະເງິນ';
+
+  @override
+  String get customerConfirmTitle => 'ຢືນຢັນການສັ່ງຊື້';
+
+  @override
+  String get customerConfirmPay => 'ຊຳລະເງິນ';
+
+  @override
+  String get customerConfirmBack => 'ກັບຄືນເພື່ອແກ້ໄຂການສັ່ງຊື້';
+
+  @override
+  String customerConfirmName(String name) {
+    return 'ຊື່: $name';
+  }
+
+  @override
+  String customerConfirmLine(int quantity, String name) {
+    return '$quantity × $name';
+  }
 }

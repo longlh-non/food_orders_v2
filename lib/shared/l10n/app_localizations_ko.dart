@@ -599,4 +599,35 @@ class AppLocalizationsKo extends AppLocalizations {
   String customerChangeToppingGone(String name) {
     return '$name은(는) 더 이상 선택할 수 없습니다';
   }
+
+  @override
+  String get customerPayMethodTitle => '결제 수단';
+
+  @override
+  String get customerPayTransferVietQr => '계좌 이체 (VietQR)';
+
+  @override
+  String get customerChooseMethodFirst => '결제 수단을 선택해 주세요';
+
+  @override
+  String get customerCheckoutButton => '결제하기';
+
+  @override
+  String get customerConfirmTitle => '주문 확인';
+
+  @override
+  String get customerConfirmPay => '결제';
+
+  @override
+  String get customerConfirmBack => '돌아가서 주문 수정';
+
+  @override
+  String customerConfirmName(String name) {
+    return '이름: $name';
+  }
+
+  @override
+  String customerConfirmLine(int quantity, String name) {
+    return '$quantity × $name';
+  }
 }

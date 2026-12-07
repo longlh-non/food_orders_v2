@@ -619,4 +619,36 @@ class AppLocalizationsVi extends AppLocalizations {
   String customerChangeToppingGone(String name) {
     return '$name không còn';
   }
+
+  @override
+  String get customerPayMethodTitle => 'Phương thức thanh toán';
+
+  @override
+  String get customerPayTransferVietQr => 'Chuyển khoản VietQR';
+
+  @override
+  String get customerChooseMethodFirst =>
+      'Vui lòng chọn phương thức thanh toán';
+
+  @override
+  String get customerCheckoutButton => 'Thanh toán';
+
+  @override
+  String get customerConfirmTitle => 'Xác nhận đơn hàng';
+
+  @override
+  String get customerConfirmPay => 'Thanh toán';
+
+  @override
+  String get customerConfirmBack => 'Quay lại để chỉnh sửa đơn';
+
+  @override
+  String customerConfirmName(String name) {
+    return 'Tên: $name';
+  }
+
+  @override
+  String customerConfirmLine(int quantity, String name) {
+    return '$quantity × $name';
+  }
 }

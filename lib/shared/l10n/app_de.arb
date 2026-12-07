@@ -173,5 +173,14 @@
   "customerOrderMenuChangedDetail": "Die Speisekarte hat sich gerade geändert. Bitte prüfen Sie Ihren Warenkorb und bestellen Sie erneut:",
   "customerChangeSoldOut": "{name} ist ausverkauft",
   "customerChangePrice": "Preis von {name} wurde von {from} auf {to} geändert",
-  "customerChangeToppingGone": "{name} ist nicht mehr verfügbar"
+  "customerChangeToppingGone": "{name} ist nicht mehr verfügbar",
+  "customerPayMethodTitle": "Zahlungsart",
+  "customerPayTransferVietQr": "Banküberweisung (VietQR)",
+  "customerChooseMethodFirst": "Bitte wählen Sie eine Zahlungsart",
+  "customerCheckoutButton": "Zur Kasse",
+  "customerConfirmTitle": "Bestellung bestätigen",
+  "customerConfirmPay": "Bezahlen",
+  "customerConfirmBack": "Zurück, um die Bestellung zu ändern",
+  "customerConfirmName": "Name: {name}",
+  "customerConfirmLine": "{quantity} × {name}"
 }

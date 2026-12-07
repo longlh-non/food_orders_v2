@@ -173,5 +173,14 @@
   "customerOrderMenuChangedDetail": "メニューが変更されました。カートを確認して、もう一度ご注文ください:",
   "customerChangeSoldOut": "{name}は売り切れです",
   "customerChangePrice": "{name}の価格が {from} → {to} に変更されました",
-  "customerChangeToppingGone": "{name}は利用できなくなりました"
+  "customerChangeToppingGone": "{name}は利用できなくなりました",
+  "customerPayMethodTitle": "お支払い方法",
+  "customerPayTransferVietQr": "銀行振込（VietQR）",
+  "customerChooseMethodFirst": "お支払い方法を選択してください",
+  "customerCheckoutButton": "お会計へ",
+  "customerConfirmTitle": "注文内容の確認",
+  "customerConfirmPay": "支払う",
+  "customerConfirmBack": "戻って注文を編集",
+  "customerConfirmName": "お名前：{name}",
+  "customerConfirmLine": "{quantity} × {name}"
 }

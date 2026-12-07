@@ -155,6 +155,33 @@ cart keeps the older generic `customerOrderMenuChanged`.
   `zh` and `ko`. No plural messages. `fr` uses a typographic apostrophe
   (`’`) so ICU quoting is not triggered.
 
+## Checkout: payment picker and order confirmation (checkout-l10n-strings)
+
+9 keys were added to all 10 files: `customerPayMethodTitle`,
+`customerPayTransferVietQr`, `customerChooseMethodFirst`,
+`customerCheckoutButton`, `customerConfirmTitle`, `customerConfirmPay`,
+`customerConfirmBack`, `customerConfirmName` (`{name}`) and
+`customerConfirmLine` (`{quantity}` int, `{name}` String). The cart's payment
+picker and the order confirmation screen will use them
+(`checkout-payment-method-picker`, `checkout-confirm-page`); no widget uses
+them yet. Owner decisions PAYUI1, PAYUI2, PAYUI9 and PAYUI10 (2026-12-07):
+"Chuyển khoản VietQR" is today's no-amount QR transfer and is a customer-only
+key, so `paymentBankTransferStatic` (shown by the restaurant) is unchanged;
+`customerConfirmName` is included.
+
+`customerCheckoutButton` and `customerConfirmPay` are both "Thanh toán" in `vi`
+on purpose (separate keys so a language can tell them apart). No existing key
+said the same, so none was reused for them; `customerPlaceOrder` stays until
+`checkout-confirm-page` removes it.
+
+- `vi`: agent drafts using the owner's words from the request, awaiting
+  owner acceptance.
+- `en`: drafted.
+- `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
+  **unverified**. Formal register in `de` and `es`, natural short text in the
+  others; "VietQR" is kept as written. No plural messages. The `×` in
+  `customerConfirmLine` is plain text.
+
 ## Where to record a review
 
 The per-language sign-off table is the "Language review log" in

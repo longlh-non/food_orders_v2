@@ -645,4 +645,35 @@ class AppLocalizationsDe extends AppLocalizations {
   String customerChangeToppingGone(String name) {
     return '$name ist nicht mehr verfügbar';
   }
+
+  @override
+  String get customerPayMethodTitle => 'Zahlungsart';
+
+  @override
+  String get customerPayTransferVietQr => 'Banküberweisung (VietQR)';
+
+  @override
+  String get customerChooseMethodFirst => 'Bitte wählen Sie eine Zahlungsart';
+
+  @override
+  String get customerCheckoutButton => 'Zur Kasse';
+
+  @override
+  String get customerConfirmTitle => 'Bestellung bestätigen';
+
+  @override
+  String get customerConfirmPay => 'Bezahlen';
+
+  @override
+  String get customerConfirmBack => 'Zurück, um die Bestellung zu ändern';
+
+  @override
+  String customerConfirmName(String name) {
+    return 'Name: $name';
+  }
+
+  @override
+  String customerConfirmLine(int quantity, String name) {
+    return '$quantity × $name';
+  }
 }

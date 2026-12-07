@@ -595,4 +595,35 @@ class AppLocalizationsZh extends AppLocalizations {
   String customerChangeToppingGone(String name) {
     return '$name已不可选';
   }
+
+  @override
+  String get customerPayMethodTitle => '支付方式';
+
+  @override
+  String get customerPayTransferVietQr => '银行转账（VietQR）';
+
+  @override
+  String get customerChooseMethodFirst => '请选择支付方式';
+
+  @override
+  String get customerCheckoutButton => '去结算';
+
+  @override
+  String get customerConfirmTitle => '确认订单';
+
+  @override
+  String get customerConfirmPay => '支付';
+
+  @override
+  String get customerConfirmBack => '返回修改订单';
+
+  @override
+  String customerConfirmName(String name) {
+    return '姓名：$name';
+  }
+
+  @override
+  String customerConfirmLine(int quantity, String name) {
+    return '$quantity × $name';
+  }
 }
