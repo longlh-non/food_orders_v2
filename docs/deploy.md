@@ -25,7 +25,7 @@ The app needs three things at once: the server must be **always on** (the restau
 | **Always-free VM (Oracle Cloud Always Free, Google Cloud e2-micro)** | Always on, real disk, you control the process. This was the chosen kind of hosting on 2026-11-09; HOST1 later became DigitalOcean (see the note under the title and 3.3). |
 
 Owner decisions already made (2026-11-13, recorded in `docs/ci-cd-decisions.md`):
-- **HOST3 = A:** one shared username and password (Caddy basic auth) on both sites. This is not per-user login.
+- **HOST3 = A:** one shared username and password (Caddy basic auth). This is not per-user login. Since decisions PS-17 and PS-18 (2026-12-04) it covers the **restaurant host only**; the customer host is public, with no website password.
 - **HOST5 = backups yes:** database and pictures, with a restore rehearsal (section 9).
 
 **Still open, the owner decides:**
@@ -39,19 +39,20 @@ On the systemd path described in sections 5 to 7, Caddy and the backend run dire
 ## 2. What ends up on the server
 
 ```
-internet --443/80--> Caddy (HTTPS, shared password, static files)
+internet --443/80--> Caddy (HTTPS, static files; shared password on the restaurant host only)
                        |-- /var/www/food-orders/customer    (web build)
                        |-- /var/www/food-orders/restaurant  (web build)
-                       '-- /api/*  -->  backend on 127.0.0.1:3000 (this machine only)
+                       '-- /api/*  -->  backend on 127.0.0.1:3000 (this machine only;
+                                        the customer host forwards only the customer routes)
 backend bundle:  /opt/food-orders/bundle/bin/server        (root-owned, read-only to the service)
 database:        /var/lib/food-orders/orders.db            (service user only, mode 700 folder)
 pictures:        /var/lib/food-orders/images/
 backend secrets: /etc/food-orders/backend.env              (STAFF_ID, STAFF_PASSWORD; mode 600)
-gate secrets:    /etc/caddy/food-orders-auth.env           (demo user + password hash; mode 600)
+gate secrets:    /etc/caddy/food-orders-auth.env           (restaurant gate: user + password hash; mode 600)
 backups:         /var/lib/food-orders/backups/
 ```
 
-Only ports **22 (SSH), 80 and 443** are ever opened. **Port 3000 is never opened**: the backend listens on `127.0.0.1` only (its default; the unit does not set `BIND_ADDRESS`, and for the systemd path you must never add `BIND_ADDRESS=0.0.0.0`; the one exception is inside the Docker image, see section 11a.4). The proxy is what limits request size to 64 KB and adds the password, so nothing may reach the backend around it.
+Only ports **22 (SSH), 80 and 443** are ever opened. **Port 3000 is never opened**: the backend listens on `127.0.0.1` only (its default; the unit does not set `BIND_ADDRESS`, and for the systemd path you must never add `BIND_ADDRESS=0.0.0.0`; the one exception is inside the Docker image, see section 11a.4). The proxy is what limits request size to 64 KB, adds the restaurant password and, on the customer host, lets only the customer routes through, so nothing may reach the backend around it.
 
 ---
 
@@ -151,7 +152,7 @@ caddy version
 systemctl is-active caddy
 ```
 
-**Version note:** `deploy/Caddyfile` was checked on **Caddy 2.6.2**, which uses the directive name `basicauth`. The apt repository may install a newer Caddy. On newer Caddy, `basicauth` still works as a deprecated alias; if `caddy validate` (5.7) complains, rename it to `basic_auth` in your server copy of the Caddyfile. Do not change anything else because of the version.
+**Version note:** `deploy/Caddyfile` was checked on **Caddy 2.6.2** (before the customer allow-list and the removal of the customer password; the current file has not been run through Caddy), which uses the directive name `basicauth`. The apt repository may install a newer Caddy. On newer Caddy, `basicauth` still works as a deprecated alias; if `caddy validate` (5.7) complains, rename it to `basic_auth` in your server copy of the Caddyfile. Do not change anything else because of the version.
 
 Caddy runs as a systemd service as its own user `caddy` and binds 80/443 itself.
 
@@ -253,11 +254,13 @@ Optional shop and bank transfer values (`SHOP_NAME`, `SHOP_ADDRESS`, `SHOP_TAX_C
 
 The images folder is covered by the existing backup (section 9: `images-DATE.tar.gz`). The unit makes it read-only to the service, so the backend can't change the picture. **Whoever can write that folder or change `STATIC_QR_IMAGE` can swap the payee QR so customers pay someone else**: keep it owner-only (mode 700, as in 5.3). The folder is public: it holds only pictures; never point `IMAGES_DIR` at the data folder and never put database backups in it. To change the QR, save the new picture under a **new** file name, change `STATIC_QR_IMAGE` and restart (browsers keep a picture for up to 5 minutes under the same name). Only you can check the picture is the right one, by scanning it with your own banking app (unverified by agents).
 
+**`TRUSTED_PROXIES` on systemd: leave it out** (or set exactly `127.0.0.1,::1`, which is the default). Caddy runs on the same machine and reaches the backend from `127.0.0.1`, so the default is right. The value `172.30.0.10` in `deploy/docker/backend.env.example` is for the **Docker stack only** (the Caddy container's address). Copying it into a systemd `backend.env` would make the backend ignore `X-Forwarded-For`, and every customer would share one rate-limit bucket (20 orders per 10 minutes for all of them). The value is a comma-separated list of plain IP addresses; a range (`10.0.0.0/8`), an address with a port (`1.2.3.4:80`) or any other bad entry makes the backend print `TRUSTED_PROXIES is invalid, using the default` and use the default. After a start, `sudo journalctl -u food-orders-backend -n 30 --no-pager` shows `trusted proxies: 2` (the default is two addresses; the Docker value gives `trusted proxies: 1`).
+
 This staff password is **different** from the shared website password in 5.6. Never commit either, and keep them in a password manager. The file lives on the server only.
 
 ### 5.6 The shared website password (Caddy gate, HOST3)
 
-All of both sites, including `/api/*` and the live stream, sits behind one shared username and password. Make the hash on the VM (the password is typed at a prompt, never on the command line):
+All of the **restaurant** site, including `/api/*` and the live stream, sits behind one shared username and password. The **customer** site has none: it is public on the internet on purpose (PS-17), and the backend protects it (see section 11). Make the hash on the VM (the password is typed at a prompt, never on the command line):
 
 ```bash
 caddy hash-password          # type the password twice; copy the line starting with $2a$
@@ -285,7 +288,7 @@ In the editor, add exactly:
 EnvironmentFile=/etc/caddy/food-orders-auth.env
 ```
 
-Save, then **restart** (not reload) Caddy when you finish 5.7, because environment values are read at start. If both values are unset, every request gets 401 (it fails closed); if only the hash is unset, Caddy refuses to load the file. Use a long random password (20 or more characters, for example `openssl rand -base64 18`): the hash is costly to compute, so many wrong guesses cost the server CPU, and Caddy has no rate limit of its own. Set up `fail2ban` (or an equivalent rate limit) as in 5.9; it is a recommended step, not an option. Careful when you write the filter: normal use produces many harmless 401s (the first request of every visit, before the browser asks for the password; the manifest; an uptime pinger), and the restaurant staff share one network address, so count only 401s that carried an `Authorization` header (Caddy's JSON log shows the header as `REDACTED`), use a high `maxretry`, and whitelist your own and the pinger's addresses. Caddy writes no access log until you add a `log` directive to the Caddyfile. Share the password with viewers by a channel other than this repo.
+Save, then **restart** (not reload) Caddy when you finish 5.7, because environment values are read at start. If both values are unset, every request gets 401 (it fails closed); if only the hash is unset, Caddy refuses to load the file, and because both hosts are in that one file, **that also stops the public customer site**. Use a long random password (20 or more characters, for example `openssl rand -base64 18`): the hash is costly to compute, so many wrong guesses cost the server CPU, and Caddy has no rate limit of its own. Set up `fail2ban` (or an equivalent rate limit) as in 5.9; it is a recommended step, not an option. Careful when you write the filter: normal use produces many harmless 401s (the first request of every visit, before the browser asks for the password; the manifest; an uptime pinger), and the restaurant staff share one network address, so count only 401s that carried an `Authorization` header (Caddy's JSON log shows the header as `REDACTED`), use a high `maxretry`, and whitelist your own and the pinger's addresses. Caddy writes no access log until you add a `log` directive to the Caddyfile. Share the password with viewers by a channel other than this repo.
 
 ### 5.7 The Caddyfile
 
@@ -294,7 +297,7 @@ sudo cp ~/food-orders-src/Caddyfile /etc/caddy/Caddyfile
 sudoedit /etc/caddy/Caddyfile      # replace customer.example.com and restaurant.example.com with your hostnames
 ```
 
-The file also holds the cross-site guard: inside each site's `/api/*` block, a request whose `Sec-Fetch-Site` header is `cross-site` gets **403** (see section 11), the gate password is not forwarded to the backend (`header_up -Authorization`; the `X-Staff-*` headers still pass, including the staff login's `X-Staff-Session`: that is why the session token is its own header and not an `Authorization: Bearer` one, see `docs/staff-session-header-decision.md`), and pages cannot be framed (`X-Frame-Options`). Leave everything else, in particular the `/api/*` block, `request_body { max_size 64KB }`, `flush_interval -1` and automatic HTTPS (never add `auto_https off`). The `root` paths already match section 5.3. Check and start:
+The file also holds the **customer allow-list**: the customer host forwards only the routes the customer app calls (`GET /menu`, `/toppings`, `/payment-info`, `/my-orders`, `/my-orders/stream`, `/images/<name>`, `/orders/<id>/payment-qr`, and `POST /orders`, `/orders/<id>/switch-to-cash`, `/orders/<id>/renew-payment`); every other `/api/` path answers **404 from Caddy** there (the staff routes, `GET /orders` and the staff stream work on the restaurant host only). The list is kept in step by hand with the customer app and the API table in `CLAUDE.md`; a new customer route needs a Caddyfile change too. It also holds the cross-site guard: inside each site's `/api/*` block, a request whose `Sec-Fetch-Site` header is `cross-site` gets **403** (see section 11), the gate password is not forwarded to the backend (`header_up -Authorization`; the `X-Staff-*` headers still pass, including the staff login's `X-Staff-Session`: that is why the session token is its own header and not an `Authorization: Bearer` one, see `docs/staff-session-header-decision.md`), and pages cannot be framed (`X-Frame-Options`). Leave everything else, in particular the `/api/*` block, `request_body { max_size 64KB }`, `flush_interval -1` and automatic HTTPS (never add `auto_https off`). The `root` paths already match section 5.3. Check and start:
 
 ```bash
 sudo systemctl restart caddy
@@ -386,7 +389,7 @@ rsync -a --delete --chmod=D755,F644 -e "ssh -i ~/.ssh/food_orders_vm" build/rest
 
 If either `ls` fails, stop: syncing an empty build with `--delete` would wipe the live site. Mind the trailing `/` on both sides of each line: it means "the contents of this folder". `--delete` removes files on the server that are not in the build, so the target paths must be exactly the two web folders and nothing else.
 
-Static files are read from disk on each request, so a **Caddy reload is not needed** for a web-only release. Reload only after changing the Caddyfile: `sudo systemctl reload caddy` (use `restart` if you changed the gate environment file).
+Static files are read from disk on each request, so a **Caddy reload is not needed** for a web-only release. Reload only after changing the Caddyfile: `sudo systemctl reload caddy` (use `restart` if you changed the gate environment file). **For the public customer site release, the Caddyfile goes last, after the checks in 7.3.**
 
 The first visit after a release may still show the old version for a returning visitor (see the stale `index.html` risk in section 11); tell staff to hard-reload (Ctrl+Shift+R, or close and reopen the tab).
 
@@ -394,7 +397,7 @@ The first visit after a release may still show the old version for a returning v
 
 A schema step runs automatically when the new backend starts, and **cannot be undone**, so take a backup first (`CLAUDE.md` "Storage").
 
-**Steps 9 to 12 run together on the first start** of a backend that hasn't seen them (9: `delivered` becomes `finished`, `ready` becomes `preparing`; 10: the QR-image payment method; 11: the staff sessions table; 12: the order status log). So: dated backup first (step 1 below), taken when no orders are coming in (or stop the service first: `sudo systemctl stop food-orders-backend`), so no order placed after the backup is lost if you have to restore it; and for this release do **7.2 first and the 7.1 web upload only after** the new backend is running (Caddy serves new web files at once, and the new apps don't work against the old backend); then tell staff to hard-reload. A tab opened before doesn't know the new statuses and its staff actions get 400 or 401 until it is reloaded and signed in. Test the upgrade once on a copy of the real `orders.db` first, with the **new** version's `backend/` (the rehearsal in 9.4). No new environment variable is required; `STATIC_QR_IMAGE` (5.5) is optional. Every backend restart signs all staff out (sessions are deleted at each start), so staff sign in again after the update.
+**Steps 9 to 13 run together on the first start** of a backend that hasn't seen them (9: `delivered` becomes `finished`, `ready` becomes `preparing`; 10: the QR-image payment method; 11: the staff sessions table; 12: the order status log; 13: the customer order key column). On a database that already has steps 9 to 12, step 13 runs alone. Step 13 only adds a column and an index; every order placed before it has no key, so only staff can act on it (the customer can't pay or switch it from the phone). So: dated backup first (step 1 below), taken when no orders are coming in (or stop the service first: `sudo systemctl stop food-orders-backend`), so no order placed after the backup is lost if you have to restore it; and for this release do **7.2 first and the 7.1 web upload only after** the new backend is running (Caddy serves new web files at once, and the new apps don't work against the old backend); then tell staff to hard-reload. A tab opened before doesn't know the new statuses and its staff actions get 400 or 401 until it is reloaded and signed in. Test the upgrade once on a copy of the real `orders.db` first, with the **new** version's `backend/` (the rehearsal in 9.4). No new environment variable is required (`STATIC_QR_IMAGE`, 5.5, is optional; `TRUSTED_PROXIES` is not needed on systemd, see 5.5). Every backend restart signs all staff out (sessions are deleted at each start), so staff sign in again after the update.
 
 ```bash
 # 1. On the VM: backup first
@@ -424,19 +427,33 @@ curl -s http://127.0.0.1:3000/menu | head -c 200
 
 **Rollback:** stop the service, `sudo rsync -a --delete /opt/food-orders/bundle.prev/ /opt/food-orders/bundle/`, start it. **This restores the previous program only, not the database.** If the new version already ran a schema step, the older program may not understand the database; restore the backup taken in step 1 (section 9.5).
 
+### 7.3 The public customer site: release order (read before the first release that opens the customer host)
+
+The new Caddyfile **removes the website password from the customer host** and puts the allow-list in front of the backend. Deployed **alone**, or before the new backend, it would open `POST /orders` to the whole internet against an old backend that trusts client prices, has no order keys and no rate limit. So the order is fixed, and the Caddyfile is **last**:
+
+1. **Dated backup** (7.2 step 1), taken when no orders are coming in.
+2. **The new backend** (7.2): schema step 13 runs. `sudo journalctl -u food-orders-backend -n 30 --no-pager` must show the backend started, `staff routes: enabled` and `trusted proxies: 2`. Staff must be able to sign in, so `STAFF_ID` and `STAFF_PASSWORD` must be valid (without them every order list stays empty behind the login screen).
+3. **Both web builds** (7.1), from the same revision as the backend. Staff reload every restaurant tablet (Ctrl+Shift+R) and sign in again.
+4. **Check with the old Caddyfile still live**, so the customer site is still behind the password: sign in to the restaurant site (the order list appears), then on a phone open the customer site (password), place a cash order and see it in the banner; it appears on the restaurant screen; the restaurant status change works.
+5. **Only then** copy the new Caddyfile, check it, and reload: `sudo cp ~/food-orders-src/Caddyfile /etc/caddy/Caddyfile`, edit the hostnames again (5.7), check it with `caddy validate --config /etc/caddy/Caddyfile` (run it with the two `FOOD_ORDERS_AUTH_*` values in its environment, otherwise it complains about the empty hash; **nobody has run this on the shipped file, so it is your first real check**), then `sudo systemctl reload caddy`, `sudo journalctl -u caddy -n 30 --no-pager`. Run the checks in 8 (the customer part of the list).
+
+**Rolling the Caddyfile back** means putting `import demo_gate` back under the customer site's line and reloading Caddy. **Never roll the backend back while the customer host has no password.** An old backend reopens `GET /orders` and the stream, drops the key check and trusts client prices again: put the gate back first, and then roll back **all four together**: the old backend program, the dated backup of the data, and both old web builds.
+
+**One file, two hosts:** if the restaurant gate values are unset, Caddy refuses to load the file (5.6), and that **also stops the public customer host**. Check `FOOD_ORDERS_AUTH_USER` and `FOOD_ORDERS_AUTH_HASH` before every Caddy restart.
+
 ---
 
 ## 8. Checks after setup (owner acceptance)
 
 All of these are **unverified until you do them**:
 
-1. From your laptop: `curl -sI https://customer.example.com/` returns **401** without a login, and **200** with it (`curl -sI -u demo https://customer.example.com/`, which prompts for the password instead of putting it in the command). Same for the restaurant host.
+1. From your laptop: `curl -sI https://customer.example.com/` returns **200** with no password (the customer host is public). `curl -sI https://restaurant.example.com/` returns **401** without a login, and **200** with it (`curl -sI -u demo https://restaurant.example.com/`, which prompts for the password instead of putting it in the command).
 2. `curl -sI http://customer.example.com/` redirects to `https://` (Caddy's default).
 3. On the VM: `ss -ltnp | grep 3000` shows `127.0.0.1:3000` only. **Port 3000 is closed from outside.** From a different network (for example a phone on mobile data, or any other machine): `curl -m 5 http://SERVER_IP:3000/menu` must fail or time out. If it answers, stop and fix the firewall before anything else.
-   An external uptime pinger must **not** get the shared password: a `401` answer already proves Caddy is up, so count 401 as up.
-4. On a phone **on mobile data (not your home wifi)**: open `https://customer.example.com`, enter the shared password, place an order. It shows up live on `https://restaurant.example.com` (open on another device or tab). Browser behaviour with basic auth is unverified: the live stream should reuse the page's credentials, and the service worker and manifest requests may behave differently (section 11).
+   An external uptime pinger must **not** get the shared password: point it at the customer host (200), or count the restaurant host's `401` as up, because it already proves Caddy is up.
+4. On a phone **on mobile data (not your home wifi)**: open `https://customer.example.com` (no password), place an order. It shows up live on `https://restaurant.example.com` (open on another device or tab, signed in with the website password and then the staff login). Browser behaviour with basic auth on the restaurant site is unverified: the live stream should reuse the page's credentials, and the service worker and manifest requests may behave differently (section 11).
 5. Orders survive `sudo systemctl restart food-orders-backend` and a full `sudo reboot` of the VM (the backend and Caddy are enabled, so they come back by themselves).
-6. A staff login works in the restaurant app (the staff ID and password from 5.5, separate from the shared website password).
+6. A staff login works in the restaurant app (the staff ID and password from 5.5, separate from the shared website password). Without a staff session the restaurant app shows no orders at all.
 7. A photo copied to the images folder shows on the menu over HTTPS.
 8. A backup is created and a restore rehearsed (section 9).
 
@@ -447,6 +464,15 @@ All of these are **unverified until you do them**:
 11. One "Chuyển khoản" order end to end, on a phone: the cart offers "Chuyển khoản" (not greyed out); the payment page shows your QR picture and the amount. On the restaurant site, signed in, the order shows "Chưa thanh toán"; "Đã nhận chuyển khoản" asks "Vui lòng kiểm tra nếu đơn hàng đã được thanh toán" and then shows "Đã thanh toán"; "Đánh dấu đã phục vụ" asks the same question (and that it changes the month's report), then gives "Đã phục vụ". **Then cancel the test order** ("Đổi trạng thái" → "Đã hủy"): a "Đã phục vụ" order counts as income in that month's Excel reports. Scanning the QR with your banking app is yours to check (agents can't scan).
 12. Signed in on the restaurant site: a status change ("Đổi trạng thái") and a price or sold-out change work with no password prompt; the month export ("Xuất đơn hàng theo tháng") asks for the staff ID and password.
 13. After `sudo systemctl restart food-orders-backend`, the next staff tap shows the login screen ("Phiên đăng nhập đã hết, vui lòng đăng nhập lại"): every restart signs staff out. Sign in again.
+
+**After the public customer site release (schema step 13, the new Caddyfile).** All unverified until you do them; none of them can be run by an agent:
+
+14. The database reached version 13 (as in check 9, the number is `13`), and the startup line `trusted proxies: 2` is there (systemd).
+15. The staff routes are **404 on the customer host** (Caddy answers, the backend is never reached): `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://customer.example.com/api/staff/login`, and the same for `GET https://customer.example.com/api/orders`, `GET .../api/orders/stream` and `-X PATCH .../api/orders/x`. Each prints `404`. A customer route such as `GET https://customer.example.com/api/menu` is `200`.
+16. A cross-site POST is refused on both hosts: `curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Sec-Fetch-Site: cross-site' https://customer.example.com/api/orders` prints `403`. On the restaurant host send the website password too (`-u demo`, it asks for it), otherwise the `401` comes first. (This guard stops only `Sec-Fetch-Site: cross-site`: see the limits in section 11.)
+17. `curl -sI http://customer.example.com/` redirects with `308` to `https://`. A request to the server's address with an unknown `Host` header (`curl -sI -H 'Host: other.example' https://SERVER_IP/ -k`) serves nothing from your sites.
+18. A customer route on the restaurant host without the website password is `401` (`curl -s -o /dev/null -w '%{http_code}\n' https://restaurant.example.com/api/menu`).
+19. **The client address really arrives (two real addresses).** **Do this when the shop is closed and staff know:** the 21 cash orders ring the chime on the kitchen screen, they use 21 of the 60 orders per 10 minutes that the whole shop shares (cancelling does not give them back), and real customers can get "Too many orders" for those 10 minutes. Place one order from your home wifi and one from a phone on mobile data, then check that the backend sees them as **different** clients. The backend never logs an address, so the check is by effect: from one of them, place 21 orders in 10 minutes; the 21st gets "Too many orders" (cancel the test orders afterwards in the restaurant app: they are real cash orders), and the other connection can still order at the same moment. If **both** are refused together, every customer shares one bucket: `TRUSTED_PROXIES` doesn't match the proxy's address (section 5.5 or 11a.3), or Docker's userland proxy hides the real address (see 11a.10).
 
 ---
 
@@ -547,20 +573,25 @@ Backups you never copied off the VM are lost with it; this is why 9.3 matters.
 
 ## 11. Known risks and weak points (stated plainly)
 
-- **No real authentication.** One shared website password (HOST3) is all that stands between the internet and the apps, and it is shared by everyone who knows it. The customer routes themselves have no login: anyone who passes the gate can read all orders (`GET /orders` and the stream list every order and customer name) and can switch unpaid transfer orders to cash. This matches the accepted risks in `CLAUDE.md`. Real customer accounts are needed before real customers. Prices are also trusted from the client until MENU-DB3.
+- **The customer site is public on the internet, with no password and no customer accounts** (PS-17). What protects it is the backend and Caddy, not a login: each order has a secret **customer key** that only the browser that placed it holds (the customer routes `switch-to-cash`, `renew-payment`, `payment-qr` and `GET /my-orders` need it, so the old risk "anyone who knows an order id can switch all unpaid orders to cash" is gone); `GET /orders` and the live order stream need a **staff session** (customer names are no longer open to anyone who passes a gate); the server takes **prices and names from the menu** (a client can't set its own price); `POST /orders` is **rate-limited** per client address and in total, and unpaid "Chuyển khoản" orders are capped; the Caddy **allow-list** forwards only the customer routes there. What remains: whoever holds a customer key (for example a shared phone, or a script injected into the customer page: the key sits in `localStorage` and no `Content-Security-Policy` is set) can act on that customer's orders; anyone can place fake cash orders within the limits, and about 3 addresses can hold the whole ceiling of 60 orders per 10 minutes so real customers get "Too many orders" (`CLAUDE.md` "Known limitations"). The order id is still chosen by the client.
+- **The restaurant site still relies on one shared website password plus one shared staff login** (PS-18): the website password (HOST3) is shared by everyone who knows it, and the staff login is one account with sessions, not per-person accounts. Real accounts are a later decision.
+- **Per-client limits are only as good as the client address.** The limits (20 orders per 10 minutes per address, 5 unpaid "Chuyển khoản" orders per address, 32 open streams per address) are held in memory, so a backend restart clears them. Everyone on one network (the shop's own wifi, a carrier NAT) shares one bucket, so about 20 attempts from anyone there can block ordering for all of them for up to 10 minutes. If `TRUSTED_PROXIES` doesn't match the real proxy address (5.5 for systemd, 11a.3 for Docker), **every** customer shares one bucket. A request whose peer address is unknown lands in one shared bucket too. Whether the real address arrives for IPv6 and cellular customers in Docker is **unverified** (11a.7 item 9).
+- **A customer who clears the browser storage, uses a private window or changes phone loses sight of their orders** (there is no recovery route; they ask staff). Orders placed before schema step 13 have no key, so only staff can pay or switch them. A lost `POST /orders` reply (the network drops after the server stored the order) also loses the key: the customer never sees that order and a retry with the same id gets 409, so they ask staff.
+- **Caddy has no read-header timeout in 2.6.2**, so a slow-connection attack now works against the public customer host. A `servers { timeouts }` block would be a new Caddyfile directive and is its own task, not done here. Not tested against a real attack.
+- **Only `POST /orders` is rate-limited.** The public GET routes (`/menu`, `/toppings`, `/payment-info`, `/images`, `/my-orders`) and the per-order routes (`renew-payment`, `switch-to-cash`, `payment-qr`) have no per-client limit of their own, and neither has Caddy. The per-order routes are protected only by the 256-bit order key, so guessing one is infeasible, but anyone can generate load, and the stream caps do not cover repeated polling of `GET /my-orders`.
 - **Free tiers can change or be withdrawn.** Prices, limits and regions here are second-hand and dated 2026-11-09. Re-check the official pages periodically.
 - **Single VM, no redundancy.** One machine, one disk. If it dies you are down until you rebuild (section 10). Backups are daily at best; orders since the last backup are lost.
 - **Plain updates by hand.** Security updates for Ubuntu are automatic by default; Caddy, the Dart SDK and the backend's packages are not. Update them on purpose.
 
 Open follow-ups from the reviews of the Caddy config (P2, not blockers for a demo; to do later):
 - **No HSTS yet.** Caddy's `http` to `https` redirect happens before the password check, so the password is never sent over plain `http`, and browsers cache the credentials per origin (scheme included). The real risk is an attacker on the same network stripping the TLS upgrade (SSL-strip) or showing a fake login page on the first visit. Tell viewers to type or bookmark `https://` only, and once certificates work add `header Strict-Transport-Security "max-age=31536000"` to both site blocks.
-- **No rate limit, bcrypt cost 14.** Each wrong password costs the server about a second of CPU, so guessing can also slow the VM down. A long random gate password plus `fail2ban` or an equivalent rate limit (5.9) is a recommended step.
+- **No rate limit in Caddy, bcrypt cost 14 (restaurant host).** Each wrong password costs the server about a second of CPU, so guessing can also slow the VM down. A long random gate password plus `fail2ban` or an equivalent rate limit (5.9) is a recommended step.
 - **`@nocache` does not cover `/` or deep links.** The no-cache header applies to `/index.html` and `/flutter_service_worker.js` only, so a returning visitor may see an old `index.html` after a deploy. A hard reload fixes it.
 - **Manifest and service worker behind basic auth.** The browser may fetch `manifest.json` without credentials and get 401 (the `crossorigin` attribute in `web/index.html`). Harmless for the app itself, may only affect "install as app". Unverified.
-- **Cross-site requests with saved credentials (fixed in the Caddyfile).** After a viewer logs in, their browser keeps the gate credentials, and the backend does not check `Content-Type`. A hostile web page could therefore send a "simple" cross-site `POST` (type `text/plain`, no-cors) to `https://<host>/api/orders` with those credentials attached, and so get past the gate. `deploy/Caddyfile` now answers any `/api/*` request with `Sec-Fetch-Site: cross-site` with **403** before it reaches the backend, and does not forward the `Authorization` header. Tested locally on Caddy 2.6.2 with a stand-in backend (cross-site 403, same-origin and no-header requests pass); not tested with a real browser. Limits: it relies on browsers sending `Sec-Fetch-Site` (current Chrome, Firefox and Safari 16.4 or newer do; an older browser, for example an iPhone that can no longer update past Safari 16.3, sends none and is NOT protected, so do not share the URL with viewers on such devices), and it does not stop a hostile page on a sibling site such as `restaurant.` calling `customer.` as `same-site`; the apps only call their own origin, so refusing `same-site` as well would be a later hardening step. A backend `Content-Type` check remains an optional second layer.
-- **A stale password makes the stream reconnect noisily** (every 2 s, harmless).
+- **Cross-site requests with saved credentials (fixed in the Caddyfile; the guard has limits).** After a staff member logs in to the restaurant site, their browser keeps the gate credentials, and the backend does not check `Content-Type`. A hostile web page could therefore send a "simple" cross-site `POST` (type `text/plain`, no-cors) to `https://<host>/api/orders` with those credentials attached, and so get past the gate. On the customer host there are no credentials to attach, but the same page could still post orders from a visitor's browser. `deploy/Caddyfile` now answers any `/api/*` request with `Sec-Fetch-Site: cross-site` with **403** before it reaches the backend, and does not forward the `Authorization` header. Tested locally on Caddy 2.6.2 with a stand-in backend, on the file as it was **before** the customer allow-list and the removal of the customer password (cross-site 403, same-origin and no-header requests pass); the current files have not been run through Caddy by anyone, and none of it was tested with a real browser. Limits: it relies on browsers sending `Sec-Fetch-Site` (current Chrome, Firefox and Safari 16.4 or newer do; an older browser, for example an iPhone that can no longer update past Safari 16.3, sends none and is NOT protected, so do not share the URL with viewers on such devices), and it does not stop a hostile page on a sibling site such as `restaurant.` calling `customer.` as `same-site`; the apps only call their own origin, so refusing `same-site` as well would be a later hardening step. **On the customer host a browser that sends no `Sec-Fetch-Site` header (for example Safari before 16.4) is not stopped:** a hostile page can still post cash orders from such a visitor's browser. It only uses up that visitor's own order limit, and no credentials are involved. A backend `Content-Type` check remains an optional second layer.
+- **A stale password makes the restaurant stream reconnect noisily** (every 2 s, harmless). The customer app, when its stream is refused (503 or 400), polls `GET /my-orders` every 15 to 30 seconds instead of retrying.
 - **Backup files are mode 600 but unencrypted** and sit on the same disk until you copy them off.
-- **Gate scope:** the cross-site guard covers `/api/*` only; the static pages hold no data. Responses also carry `X-Frame-Options: DENY` and `frame-ancestors 'none'` (no framing); whether the Flutter service worker or any browser behaves oddly with these is unverified.
+- **Gate scope:** the website password covers the restaurant host only (everything it serves, `/api/*` included). The cross-site guard covers `/api/*` only on both hosts; the static pages hold no data. Responses also carry `X-Frame-Options: DENY` and `frame-ancestors 'none'` (no framing); whether the Flutter service worker or any browser behaves oddly with these is unverified.
 - **Not verified on a real server:** every command here, the systemd hardening against the built bundle, ARM versus x86 builds, Oracle's iptables behaviour, and browser behaviour behind the gate.
 - Old problem now fixed, for the record: an earlier `deploy/Caddyfile` rewrote every `/api/*` request to `/index.html`; the `handle` blocks in the current file prevent that.
 
@@ -582,7 +613,7 @@ Docker here is an **alternative** to sections 5.1 to 5.8 and 7.2, not a replacem
 | Backend | built on the VM with `dart build cli`, run by systemd | image built on the VM from `backend/Dockerfile`, run by Compose |
 | Needs on the VM | Caddy and the Dart SDK | Docker Engine only |
 | Data folder | `/var/lib/food-orders/` (user `food-orders`) | `/var/lib/food-orders/data/` (uid 10001) |
-| Secrets | `/etc/food-orders/backend.env`, `/etc/caddy/food-orders-auth.env` | `/etc/food-orders/backend.env`, `/etc/food-orders/caddy.env` |
+| Secrets | `/etc/food-orders/backend.env`, `/etc/caddy/food-orders-auth.env` (restaurant gate) | `/etc/food-orders/backend.env`, `/etc/food-orders/caddy.env` |
 
 Both paths want ports **80 and 443**, so run only one of them on a machine. If you switch, stop and disable the other first (`sudo systemctl disable --now caddy food-orders-backend` for the systemd path) and copy the database and pictures across by hand after a backup. Sections 1 to 4, 6 (DNS), 8 (checks) and 11 apply to both; of section 10 only the lost-VM recipe carries over (the keep-alive paragraph is Oracle-only).
 
@@ -599,7 +630,7 @@ deploy/docker/caddy.env.example     names and fake values for /etc/food-orders/c
 .dockerignore                       the backup build may only see deploy/backup.sh
 ```
 
-`deploy/docker/Caddyfile` is kept in sync **by hand** with `deploy/Caddyfile`. If you change the gate, the cross-site guard or the body limit in one, change the other.
+`deploy/docker/Caddyfile` is kept in sync **by hand** with `deploy/Caddyfile`. If you change the gate, the customer allow-list, the cross-site guard or the body limit in one, change the other.
 
 ### 11a.2 Install Docker Engine (DOCKER8: your job, official repository)
 
@@ -645,10 +676,12 @@ STAFF_PASSWORD=
 # optional: SHOP_NAME, SHOP_TAX_CODE, SHOP_ADDRESS, SHOP_LOCATION, SHOP_REPRESENTATIVE
 # optional: BANK_BIN, BANK_ACCOUNT, BANK_ACCOUNT_NAME, BANK_NAME
 # optional: STATIC_QR_IMAGE   (the payment QR picture's file name, 11a.11)
+TRUSTED_PROXIES=172.30.0.10
 ```
 
 - The example file ships `STAFF_PASSWORD=CHANGE-ME`, which is deliberately too short: if you forget to replace it, the staff routes stay off (403) instead of running with a published password.
 - **Avoid `$` and ` #` (a space then a hash) in the values.** Compose reads `$` as a variable and ` #` as a comment. `openssl rand -hex 12` output is safe. If a value needs a `$`, wrap it in single quotes.
+- **`TRUSTED_PROXIES=172.30.0.10` stays in the file, and must equal the Caddy container's fixed address.** The backend counts orders per client address and believes the `X-Forwarded-For` header only from the proxies listed here. In Docker, Caddy reaches the backend from its own container address, which `deploy/docker/compose.yaml` fixes as `ipv4_address: 172.30.0.10` (subnet `172.30.0.0/24`). If you change the subnet or that address because it collides with a network on your host, change **all three together**: the subnet, the caddy `ipv4_address`, and this line. If they drift apart the backend ignores the header, prints `X-Forwarded-For from an untrusted peer ignored; check TRUSTED_PROXIES` once, and **every customer shares one limit** (20 orders per 10 minutes for all of them together). The value is **one plain IP address, or a comma-separated list**: a range (`172.30.0.0/24`), an address with a port or a space inside is invalid; the backend then prints `TRUSTED_PROXIES is invalid, using the default` and falls back to `127.0.0.1,::1`, which does not match Docker. It is not a secret. Do **not** copy this value to a systemd `backend.env` (5.5).
 - Do **not** set `BIND_ADDRESS`, `ORDERS_DB` or `IMAGES_DIR` here: the image sets them.
 - `env_file` values are visible in `sudo docker inspect`, so keep the `docker` group empty or a very short list.
 
@@ -670,11 +703,11 @@ FOOD_ORDERS_AUTH_HASH='$2a$14$...the line you copied...'
 
 **The `$` in the bcrypt hash:** the hash is wrapped in single quotes. The expectation is that single quotes keep `$` literal in Compose v2 `env_file` and that the file is passed with `env_file:` and never interpolated. This is **unverified** until you run `sudo docker compose -f deploy/docker/compose.yaml config --quiet` (no error; `--quiet` so no value is printed) and log in to the real site with the real password. If login fails with the right password, suspect this first. The gate password here is the shared website password (5.6); the staff password is a different one. Use a long random one (20 or more characters) and set up `fail2ban` or an equivalent as in 5.9 (the Caddy log reaches `docker logs`, not a file, so the jail needs adapting; unverified).
 
-If both Caddy credentials are unset every request gets 401; an unset hostname falls back to the local-only names `localhost` and `restaurant.localhost`, which never ask a public CA for a certificate.
+If both Caddy credentials are unset every request to the **restaurant** host gets 401; if only the hash is unset Caddy refuses to load the file and the public customer host stops too (one file). An unset hostname falls back to the local-only names `localhost` and `restaurant.localhost`, which never ask a public CA for a certificate.
 
 ### 11a.4 `BIND_ADDRESS` inside the container (the one exception)
 
-The backend normally listens on `127.0.0.1` only, and section 2 and the unit file `deploy/food-orders-backend.service` say never to set `BIND_ADDRESS=0.0.0.0`. **For the systemd path that stays true.** In Docker the image sets `BIND_ADDRESS=0.0.0.0` (in `backend/Dockerfile`), because the Caddy container reaches the backend over the private Compose network and cannot reach a loopback-only server. That is safe **only** because the `backend` service in `compose.yaml` has **no `ports:` and no host networking**: nothing outside Docker can reach port 3000. The 64 KB body limit, the shared password and the cross-site guard all live in Caddy, so a published port 3000 would skip all three. **Never add `ports:` to the backend service**, never use `-p 3000:3000` or `docker run -P` on that image, and keep your own override files from doing it.
+The backend normally listens on `127.0.0.1` only, and section 2 and the unit file `deploy/food-orders-backend.service` say never to set `BIND_ADDRESS=0.0.0.0`. **For the systemd path that stays true.** In Docker the image sets `BIND_ADDRESS=0.0.0.0` (in `backend/Dockerfile`), because the Caddy container reaches the backend over the private Compose network and cannot reach a loopback-only server. That is safe **only** because the `backend` service in `compose.yaml` has **no `ports:` and no host networking**: nothing outside Docker can reach port 3000. The 64 KB body limit, the restaurant's shared password, the customer allow-list and the cross-site guard all live in Caddy, so a published port 3000 would skip all of them. **Never add `ports:` to the backend service**, never use `-p 3000:3000` or `docker run -P` on that image, and keep your own override files from doing it.
 
 ### 11a.5 First install
 
@@ -720,7 +753,9 @@ Notes:
 
 **Web-only release (no restart).** Same as 7.1 (build, then the two guarded `rsync` lines to `/var/www/food-orders/...`). Caddy reads the files from read-only mounts of those folders on each request, so nothing is restarted. Tell staff to hard-reload (see 7.1). Unverified: that a mounted folder shows `rsync --delete` changes at once.
 
-**Backend release (only when `backend/` changed).** A new schema step runs when the new backend starts and **cannot be undone**, so **run the backup first, before every backend update**. **Steps 9 to 12 run together on the first start** of a backend that hasn't seen them (as in 7.2): dated backup first, `up -d backend` **before** the new web builds go live (step 4 below) and before anyone reloads, and staff sign in again (every restart ends all staff sessions). Test the upgrade once first on a copy of the real `orders.db` with the **new** version's `backend/` (as in 9.4: copy a backup to your laptop and start that source against it with `ORDERS_DB=`). No new environment variable is required; `STATIC_QR_IMAGE` (11a.11) is optional:
+**Backend release (only when `backend/` changed).** A new schema step runs when the new backend starts and **cannot be undone**, so **run the backup first, before every backend update**. **Steps 9 to 13 run together on the first start** of a backend that hasn't seen them (as in 7.2; on a database with steps 9 to 12, step 13 runs alone): dated backup first, `up -d backend` **before** the new web builds go live (step 4 below) and before anyone reloads, and staff sign in again (every restart ends all staff sessions). Test the upgrade once first on a copy of the real `orders.db` with the **new** version's `backend/` (as in 9.4: copy a backup to your laptop and start that source against it with `ORDERS_DB=`). No new environment variable is required for the schema step (`STATIC_QR_IMAGE`, 11a.11, is optional); `TRUSTED_PROXIES` (11a.3) must be in `backend.env` **before** the customer host is opened to the public, or all customers share one limit.
+
+**The public customer site release has one more rule: the Caddyfile goes last** (the same order as 7.3). The new `deploy/docker/Caddyfile` removes the website password from the customer host. Deployed alone, or before the new backend, it opens `POST /orders` to the internet against an old backend with client prices, no order keys and no limits. So: (1) dated backup, (2) `up -d backend` with `TRUSTED_PROXIES` set, (3) both web builds, then staff reload and sign in, (4) **check with the old Caddyfile still live** (customer site still behind the password): restaurant login shows the orders, a customer cash order appears on the restaurant screen and in the customer's banner, a status change works, (5) **only then** send the new Caddyfile and recreate caddy (`up -d --force-recreate caddy`, see below), and run the checks in 11a.7. Rolling the Caddyfile back means putting `import demo_gate` back under the customer host line. **Never roll the backend back while the customer host has no password** (an old backend reopens the order list and trusts client prices); put the gate back first, then roll back all four together: the old backend, the dated backup, both old web builds.
 
 ```bash
 # 1. On the VM: backup first (11a.8)
@@ -730,7 +765,12 @@ sudo ls -l /var/lib/food-orders/backups
 ```
 
 ```bash
-# 2. On your laptop: send the new source (the three rsync lines of 11a.5).
+# 2. On your laptop: send the new source (the three rsync lines of 11a.5), but
+#    keep the new Caddyfile OUT: add `--exclude docker/Caddyfile` to the rsync
+#    that sends `deploy/` (the pattern is relative to the `deploy/` folder being
+#    sent; the container mounts that file, and a restart or recreate of Caddy
+#    before step 5 would load it early). Do not recreate or restart caddy until
+#    step 5.
 #    NOT the web builds yet: Caddy serves them at once, and new apps against the
 #    old backend break (no staff login, "Chuyển khoản" refused). They go in step 4.
 # 3. On the VM: build (the running backend keeps running), then replace it
@@ -742,6 +782,16 @@ sudo docker compose -f deploy/docker/compose.yaml ps
 # 4. Only when the log shows the backend started: on your laptop, send the web
 #    builds from the SAME revision (the two guarded rsync lines of 7.1), then
 #    tell staff to hard-reload and sign in again.
+# 5. Check the customer flow and the restaurant login with the old Caddyfile
+#    still live. Only then, on your laptop, send the new Caddyfile alone:
+#    rsync -a --chown=root:root --rsync-path="sudo rsync" -e "ssh -i ~/.ssh/food_orders_vm" deploy/docker/Caddyfile SSH_USER@SERVER_IP:/opt/food-orders-src/deploy/docker/Caddyfile
+#    then on the VM validate it with the compose service (it has the same image,
+#    mounts and env file as the running caddy, so the gate values come from
+#    `caddy.env`):
+#    sudo docker compose -f deploy/docker/compose.yaml run --rm --no-deps --entrypoint caddy caddy validate --config /etc/caddy/Caddyfile
+#    (unverified: nobody has run it; a failure here means do NOT recreate caddy),
+#    then recreate caddy:
+#    sudo docker compose -f deploy/docker/compose.yaml up -d --force-recreate caddy
 ```
 
 **Rollback = rebuild the previous revision.** Check out the previous tag or commit on your laptop, send that source (the rsync lines of 11a.5), then `build backend` and `up -d backend` again. **This restores the program only, not the database** (as in 7.2): if the new version already ran a schema step, restore the backup from step 1 (11a.8).
@@ -755,17 +805,20 @@ sudo docker compose -f deploy/docker/compose.yaml ps
 All **unverified until you do them**:
 
 1. `sudo docker compose -f deploy/docker/compose.yaml ps`: `backend` is `healthy`, `caddy` is running, `backup` is not listed (it only runs on request).
-2. Items 1 and 2 of section 8 unchanged: `curl -sI https://customer.example.com/` is **401** without a login and **200** with it (`curl -sI -u demo https://customer.example.com/`), the same for the restaurant host, and `http://` redirects to `https://`. A first start fetches certificates, which needs DNS (6) to be right: `sudo docker compose -f deploy/docker/compose.yaml logs --tail 50 caddy`.
+2. Items 1 and 2 of section 8 unchanged: `curl -sI https://customer.example.com/` is **200** with no password (public), `curl -sI https://restaurant.example.com/` is **401** without a login and **200** with it (`curl -sI -u demo https://restaurant.example.com/`), and `http://` redirects to `https://`. A first start fetches certificates, which needs DNS (6) to be right: `sudo docker compose -f deploy/docker/compose.yaml logs --tail 50 caddy`.
 3. **Port 3000 is closed.** On the VM, `sudo ss -ltnp | grep 3000` must print **nothing** (in the systemd path it showed `127.0.0.1:3000`; here the backend is inside Docker and nothing is published). `sudo docker ps --format '{{.Names}}  {{.Ports}}'` must show the backend with `3000/tcp` and **no** `->` arrow; only `caddy` may show `0.0.0.0:80->80/tcp` and `0.0.0.0:443->443/tcp`. Then, from a **different machine or network** (a phone on mobile data): `curl -m 5 http://SERVER_IP:3000/menu` **must fail or time out**. If it answers, stop everything (`sudo docker compose -f deploy/docker/compose.yaml stop`) and fix the compose file before anything else. Remember that `ufw status` is not proof (11a.2).
 4. Section 8 items 4 and 6 unchanged (phone on mobile data, order appears live, staff login works).
 5. Orders survive `sudo docker compose -f deploy/docker/compose.yaml restart backend` and a full `sudo reboot` (both services have `restart: unless-stopped`, and Docker itself starts at boot: check `systemctl is-enabled docker`).
 6. A photo copied as in 11a.9 shows on the menu over HTTPS.
 7. A backup is created and a restore rehearsed (11a.8).
-8. **After the release with schema steps 9 to 12:** section 8 items 9 to 13, with the Docker paths and commands:
-   - version: `(cd / && sudo -u '#10001' sqlite3 -readonly /var/lib/food-orders/data/orders.db "PRAGMA user_version")` prints `12` (lower: the new backend isn't the one running, check `sudo docker compose -f deploy/docker/compose.yaml ps` and `logs backend`);
+8. **After the release with schema steps 9 to 13:** section 8 items 9 to 13, with the Docker paths and commands:
+   - version: `(cd / && sudo -u '#10001' sqlite3 -readonly /var/lib/food-orders/data/orders.db "PRAGMA user_version")` prints `13` (lower: the new backend isn't the one running, check `sudo docker compose -f deploy/docker/compose.yaml ps` and `logs backend`);
    - startup line: `sudo docker compose -f deploy/docker/compose.yaml logs backend 2>&1 | grep -F 'static QR transfer'` shows `static QR transfer: enabled` (the last line counts; if `STATIC_QR_IMAGE` is set, 11a.11); a `--tail 30` can miss it, the health check logs a request every 30 seconds;
    - the "Chuyển khoản" order (cancel it afterwards, so it stays out of the report), the signed-in status and menu changes, and the export password prompt: as items 11 and 12;
    - restart: after `sudo docker compose -f deploy/docker/compose.yaml restart backend`, staff must sign in again (item 13).
+9. **The public customer site (section 8 items 14 to 19), with the Docker commands.** All unverified:
+   - **The server checklist, in this order:** `sudo docker compose -f deploy/docker/compose.yaml config --quiet` prints nothing; `sudo docker compose -f deploy/docker/compose.yaml logs backend 2>&1 | grep -F 'trusted proxies'` shows `trusted proxies: 1` (not `trusted proxies: 2`, which would mean the default, and no `TRUSTED_PROXIES is invalid` line); `sudo docker network inspect food-orders_default` shows the subnet `172.30.0.0/24` and the caddy container at `172.30.0.10` (the network name starts with the Compose project name, which is the folder name of the compose file unless you set another: if `food-orders_default` isn't found, `sudo docker network ls` lists it); two phones on **different networks** (wifi and mobile data) behave as separate customers (section 8 item 19); `sudo docker compose -f deploy/docker/compose.yaml ps` and `sudo docker ps --format '{{.Names}}  {{.Ports}}'` show only 80 and 443 published.
+   - **Does the real client address reach the backend (IPv6 and cellular)?** In Docker the address Caddy sees can be the Docker network's gateway instead of the customer, which is `172.30.0.1` here: that happens for IPv6 clients when the Docker daemon has no IPv6 support, and it can happen when Docker's userland proxy handles the connection. Check: `sudo docker compose -f deploy/docker/compose.yaml logs --tail 100 caddy` after loading the site from your phone **on mobile data**; the logged client address (turn on a `log` directive in the Caddyfile for the check if the container logs show none) must be the phone's public address, not `172.30.0.1`. If every IPv6 customer shows up as `172.30.0.1`, they all share one limit of 20 orders per 10 minutes. Two options: **publish no AAAA record** for the customer name (only IPv4 customers arrive, and an IPv4 customer's address is normally preserved), or **enable `ip6tables` in the Docker daemon** (`/etc/docker/daemon.json`, a sudo change that is yours to make; follow Docker's own page for the current settings). Which one applies is **unverified**: no agent ran Docker.
 
 ### 11a.8 Backups and restore (DOCKER9, DOCKER10)
 
@@ -843,7 +896,8 @@ Other edits are the same: prefix the `sqlite3` command with `sudo -u '#10001'` a
 - **Port 3000 is never published; Docker bypasses `ufw`.** Said above, repeated because it is the one mistake that removes the protection.
 - **`backend.env` ownership differs:** root-owned for Docker, `food-orders`-owned for systemd. Do not point the systemd unit and Compose at the same file without checking the owner.
 - **Staff login header:** `deploy/docker/Caddyfile` also drops `Authorization` (`header_up -Authorization`) and passes `X-Staff-Session`, as in 5.7; that is why the session token is its own header (`docs/staff-session-header-decision.md`).
-- **The cross-site guard has the same limits as in section 11**, including that a hostile page on a sibling subdomain calls the other host as `same-site` and is not refused.
+- **The cross-site guard has the same limits as in section 11**, including that a hostile page on a sibling subdomain calls the other host as `same-site` and is not refused, and that a browser that sends no `Sec-Fetch-Site` header is not stopped.
+- **Client address and Docker.** The per-client order limit needs the real address of each customer. `TRUSTED_PROXIES` (11a.3) must equal the Caddy container's address, and the check in 11a.7 item 9 shows whether IPv6 and cellular customers really arrive with their own address. Unverified.
 - **`docker` group is root-equivalent**, and `env_file` values show in `docker inspect`.
 - **Logs:** Docker keeps 3 files of 10 MB per container for the backend and Caddy (`compose.yaml`); the backend log holds order ids. The backup job writes to `/var/log/food-orders-backup.log` (cron redirect).
 - **Not verified, all of it:** every command above; that `dart:3.14.0` exists and its Debian release matches `bookworm-slim` for the bundle; the hardening options (`read_only`, `cap_drop`, `tmpfs`, `mem_limit`) against the Dart bundle, SQLite and Caddy 2.6.2; `$` in the bcrypt hash through `env_file`; `sqlite3 .backup` across the bind mount; Docker's firewall rules together with `ufw` and Oracle's `iptables`; the ARM versus x86 image build; browser behaviour behind the gate.
@@ -887,7 +941,7 @@ Placeholders: `SERVER_IP`, `SSH_USER`, `customer.example.com`, `restaurant.examp
 ### 11b.1 Part 1: what runs where (Dockerisation of the three parts)
 
 ```
-internet --443/80--> caddy container  (HTTPS, shared password, static files)
+internet --443/80--> caddy container  (HTTPS, static files; shared password on the restaurant host only)
                        |-- /var/www/food-orders/customer    (read-only mount; web build)
                        |-- /var/www/food-orders/restaurant  (read-only mount; web build)
                        '-- /api/*  -->  backend container, backend:3000 (private Compose network, no published port)
@@ -972,16 +1026,17 @@ Copy commands from the rendered page or from the code blocks, not from raw table
 | 1 | A | The two env files exist, are mode 600 and owned by root | `sudo ls -l /etc/food-orders/` (expect `-rw-------` and `root root` for `backend.env` and `caddy.env`) | they hold the staff password and the gate hash; any other mode leaks them |
 | 2 | A | No placeholder is left in them | `sudo grep -n -e CHANGE-ME -e REPLACE_ME -e example.com /etc/food-orders/backend.env /etc/food-orders/caddy.env` must print **nothing** (it prints the matching lines, so read them in your terminal only; never paste the output anywhere) | `CHANGE-ME` keeps the staff routes off (403); `REPLACE_ME` as the hash means nobody can log in; `example.com` means no real certificate |
 | 3 | A | Staff ID and password follow the rules | ID 1 to 64 printable characters; password **at least 12**, no Vietnamese accents (`openssl rand -hex 12` is safe); no `$` and no ` #` in values (11a.3). The backend log says `staff routes: enabled` after start | too short or invalid: staff routes stay off (403) |
-| 4 | A | The staff password and the gate password are different, and the gate password is long and random | gate: 20 or more characters (`openssl rand -base64 18`); staff: a different value | the gate hash is costly to guess against; mixing them up locks the wrong people out |
+| 4 | A | The staff password and the gate password are different, and the gate password is long and random. **Both gate values (`FOOD_ORDERS_AUTH_USER`, `FOOD_ORDERS_AUTH_HASH`) are set** | gate: 20 or more characters (`openssl rand -base64 18`); staff: a different value | the gate (restaurant host only) hash is costly to guess against; mixing them up locks the wrong people out; with the hash unset Caddy refuses to load the file and the **public customer host stops too** |
 | 5 | A | `CUSTOMER_HOST` and `RESTAURANT_HOST` in `caddy.env` are the real names | `sudo grep -e '^CUSTOMER_HOST=' -e '^RESTAURANT_HOST=' /etc/food-orders/caddy.env` (host names are not secret) | an unset name falls back to `localhost` names (no certificate); a typo asks the certificate authority for the wrong name |
 | 6 | A | DNS already points both names at `SERVER_IP` **before** `up -d` | laptop: `dig +short customer.example.com`, `dig +short restaurant.example.com` (or `nslookup`) must print `SERVER_IP` | Caddy asks for certificates on first start; failed attempts count against rate limits (11b.3) |
+| 7a | A | `TRUSTED_PROXIES=172.30.0.10` is in `backend.env` and matches the caddy `ipv4_address` in `compose.yaml` | `sudo grep '^TRUSTED_PROXIES=' /etc/food-orders/backend.env`; `grep -n 'ipv4_address\|subnet' deploy/docker/compose.yaml`; after start the backend log shows `trusted proxies: 1` (11a.3) | wrong or missing: every customer shares one limit of 20 orders per 10 minutes |
 | 7 | A | The shop and payment settings are the real ones | `SHOP_*` (all five) for the summary report and `STATIC_QR_IMAGE` with its picture in the images folder (11a.11) for "Chuyển khoản", in `backend.env` (11a.3, `CLAUDE.md` "Shop and bank settings"); the log shows `static QR transfer: enabled`. `BANK_*` only serve orders already stored with the suspended QR-with-amount transfer | unset: the summary report answers 503 and the cart offers cash only; a wrong picture sends customers' money to the wrong payee |
 | 8 | B | The Compose file is valid | `cd /opt/food-orders-src && sudo docker compose -f deploy/docker/compose.yaml config --quiet` prints nothing | catches a missing env file or a typo before containers start |
 | 9 | A laptop, B Droplet | The web builds are there and from the intended revision | laptop: `deploy/build.sh` (if not built yet), then `test -f build/customer/index.html && test -f build/restaurant/index.html`; build web and backend from the **same** commit (`git status` clean, `git log -1`). On a **backend update** (11a.6) the new builds go up only after `up -d backend`, so at checklist time the Droplet still shows the previous revision: check its part again after step 4 of 11a.6. Droplet: `ls /var/www/food-orders/customer/index.html /var/www/food-orders/restaurant/index.html` | an empty or missing folder with `rsync --delete` wipes the live site; mixed revisions can break the API contract |
-| 10 | A | **Backend update only:** a dated backup was made first | `sudo docker compose -f deploy/docker/compose.yaml run --rm backup`, then `sudo ls -l /var/lib/food-orders/backups` shows a new pair | schema steps cannot be undone (steps 9 to 12 run on the first start of this version) |
+| 10 | A | **Backend update only:** a dated backup was made first | `sudo docker compose -f deploy/docker/compose.yaml run --rm backup`, then `sudo ls -l /var/lib/food-orders/backups` shows a new pair | schema steps cannot be undone (steps 9 to 13 run on the first start of this version) |
 | 11 | A | At least one backup copy is **off** the Droplet (not on a first install, when no backup exists yet) | laptop: the `rsync` pull of 11a.8, then check `~/food-orders-backups/` | a destroyed Droplet takes its disk and the on-disk backups with it |
 | 12 | A | The data and backups folders exist and belong to uid 10001 | `sudo ls -ldn /var/lib/food-orders/data /var/lib/food-orders/backups` shows `10001 10001` and mode `drwx------` | a missing folder stops the container (on purpose); the wrong owner makes the database read-only or fail |
-| 13 | C | Only 80 and 443 are published; 3000 is not | `sudo docker ps --format '{{.Names}}  {{.Ports}}'`: `backend` shows `3000/tcp` with **no** `->`; `sudo ss -ltn 'sport = :3000'` prints only its header line; from another machine `curl -m 5 http://SERVER_IP:3000/menu` fails or times out (11a.7 item 3) | a published 3000 skips the password, the 64 KB limit and the cross-site guard; `ufw status` is no proof because Docker bypasses it |
+| 13 | C | Only 80 and 443 are published; 3000 is not | `sudo docker ps --format '{{.Names}}  {{.Ports}}'`: `backend` shows `3000/tcp` with **no** `->`; `sudo ss -ltn 'sport = :3000'` prints only its header line; from another machine `curl -m 5 http://SERVER_IP:3000/menu` fails or times out (11a.7 item 3) | a published 3000 skips the restaurant password, the customer allow-list, the 64 KB limit and the cross-site guard; `ufw status` is no proof because Docker bypasses it |
 | 14 | A | Disk space and memory | `df -h /`, `free -m` (and `sudo du -sh /var/lib/food-orders/*`) | a full disk breaks SQLite writes and backups; low memory kills the image build (add swap, 5.4) |
 | 15 | A | The clock is right | `timedatectl` shows `System clock synchronized: yes` | the server clock decides the 5-minute payment expiry and the certificate validity |
 | 16 | A | Known risks are accepted | `caddy:2.6.2` is a **November 2022** release (accepted risk, revisit by 2027-03-01, DOCKER5); `dart:3.14.0`, `debian:bookworm-slim` and the Caddy image are **not pinned by digest** (DOCKER2); the hardening options are unverified (11a.5, 11a.10) | so you know what to look at if a build or start fails |
@@ -990,11 +1045,12 @@ Copy commands from the rendered page or from the code blocks, not from raw table
 **Right after the deployment** (`up -d`, then the checks of 11a.7):
 
 1. `sudo docker compose -f deploy/docker/compose.yaml ps`: `backend` is `healthy`, `caddy` is running.
-2. `curl -sI https://customer.example.com/` is **401** without the gate password and **200** with it (`curl -sI -u demo https://customer.example.com/` asks for the password at a prompt). The same for the restaurant host; `http://` redirects to `https://`.
+2. `curl -sI https://customer.example.com/` is **200** with no password (the customer host is public). `curl -sI https://restaurant.example.com/` is **401** without the gate password and **200** with it (`curl -sI -u demo https://restaurant.example.com/` asks for the password at a prompt); `http://` redirects to `https://`.
 3. A staff-only route answers **401** without the staff headers and works with the staff ID and password (for example the staff login in the restaurant app, or the export dialog).
 4. Place a test order on the customer site (phone on mobile data); it appears **live** on the restaurant site (this is the stream).
 5. `sudo docker compose -f deploy/docker/compose.yaml logs --tail 50 backend` shows `staff routes: enabled` and no errors; `logs --tail 50 caddy` shows no certificate errors.
 6. The port check of row 13 again.
+7. The checks of 11a.7 item 9 (staff routes 404 on the customer host, a cross-site POST 403, `trusted proxies: 1`, two phones on different networks, and the IPv6 / cellular address check). They matter most on a first public release. The release order (backup, new backend, both web builds, check with the **old** Caddyfile, Caddyfile last) is in 11a.6.
 
 ### 11b.3 Part 3: domain setup
 
@@ -1032,7 +1088,7 @@ Copy commands from the rendered page or from the code blocks, not from raw table
 **Confirm HTTPS works:**
 
 ```bash
-curl -sI https://CUSTOMER_HOST/        # expect HTTP/2 401 (no password); with -u demo: 200
+curl -sI https://CUSTOMER_HOST/        # expect HTTP/2 200 (the customer site has no password)
 curl -sI http://CUSTOMER_HOST/         # expect a redirect to https://
 ```
 
@@ -1046,7 +1102,7 @@ curl -sI http://CUSTOMER_HOST/         # expect a redirect to https://
 - **Rate limit:** the authority refuses for a while after repeated failures or too many requests for the same names. The log says so. **Wait; do not repeat `docker compose down -v`** (it deletes the saved certificates and ACME account, which makes this worse). Limits and wait times: check the Let's Encrypt site. Meanwhile you can test with option A or C names you have not used yet.
 - After fixing the cause, `up -d --force-recreate caddy` makes Caddy retry.
 
-**Two different passwords.** The **shared gate password** (Caddy basic auth, `FOOD_ORDERS_AUTH_USER` and the hash in `caddy.env`) is what visitors type to open either site. The **staff ID and password** (`STAFF_ID` and `STAFF_PASSWORD` in `backend.env`) are what the restaurant app sends for staff-only actions (confirm payment, menu edits, export). They are separate values in separate files; do not reuse one for the other.
+**Two different passwords.** The **shared gate password** (Caddy basic auth, `FOOD_ORDERS_AUTH_USER` and the hash in `caddy.env`) is what staff type to open the **restaurant** site; the customer site has none. The **staff ID and password** (`STAFF_ID` and `STAFF_PASSWORD` in `backend.env`) are what the restaurant app sends for staff-only actions (confirm payment, menu edits, export). They are separate values in separate files; do not reuse one for the other.
 
 ### 11b.4 What this section does not verify
 
@@ -1060,7 +1116,12 @@ Everything: creating the Droplet, the sudo user steps, the cloud firewall, Docke
 |---|---|
 | Commands accurate and safe, no secrets in this file | reviewed by the reviewers; **commands not run** |
 | Owner can follow this end to end on a fresh VM | **unverified**, until you complete it |
-| Phone on mobile data reaches the site, asks for the password, order appears live | **unverified** |
+| Phone on mobile data reaches the customer site (no password), the order appears live on the restaurant site | **unverified** |
+| Restaurant site asks for the website password (401 without it, 200 with it) | **unverified** |
+| Customer site opens with no password: `curl -sI https://<customer>/` is 200 | **unverified** |
+| Customer allow-list: the staff routes (`POST /api/staff/login`, `GET /api/orders`, `GET /api/orders/stream`, `PATCH /api/orders/x`) answer 404 on the customer host; a cross-site POST answers 403 on both hosts | **unverified** |
+| Per-client order limit with two phones on different networks (they do not share one bucket); the real client address arrives, also for IPv6 and cellular customers (Docker: not `172.30.0.1` for everyone) | **unverified** |
+| Release order for the public customer site (backup, new backend, both builds, check with the old Caddyfile, Caddyfile last) followed once | **unverified** |
 | Orders survive a service restart and a reboot | **unverified** |
 | Port 3000 closed from outside, 80 redirects to 443 | **unverified** |
 | Backup created and restore rehearsed | **unverified** |

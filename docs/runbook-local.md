@@ -243,7 +243,7 @@ The restaurant app moves orders through these statuses: "Chờ thanh toán" (`aw
 
 **Upgrading to this version** (the order matters):
 1. Stop the backend (Ctrl+C).
-2. Make a dated backup (section 3). Steps 9 to 12 run on the first start and can't be undone.
+2. Make a dated backup (section 3). Steps 9 to 13 run on the first start and can't be undone (step 13 is the customer order key, section 4f).
 3. Start the new backend (section 1) and wait for its startup lines.
 4. **Then** reload both apps (hard refresh). A tab left open from before doesn't know "Đã phục vụ" and hides those orders; its status changes get 400 or 401 until it is reloaded and signed in.
 
@@ -554,11 +554,11 @@ The restaurant app opens on a login screen ("Đăng nhập nhân viên"). Staff 
 **Limits, plainly:**
 - **One shared login for everyone.** There are no per-person accounts. The status-change record (section 3) says which session and device label made a change, not which person.
 - **A lost tablet stays signed in** for up to 16 hours, unless someone presses "Đăng xuất" on it, or you change the staff password and restart the backend (which signs every device out).
-- **The login screen hides nothing from the network.** The orders list (`/api/orders`) and the live stream stay open to anyone who can reach the apps, as before; the login only gates the staff actions.
+- **The order list needs the login now.** `GET /api/orders` and the live order stream answer **401 without a staff session** (and a plain `curl http://customer.local/api/orders` without the `X-Staff-Session` header gets 401). Until staff sign in, the restaurant screen shows only the login page and no orders. The password headers are not accepted for these two routes. On your own machine the dev proxy still forwards every `/api/*` route on `customer.local` too (only the hosted Caddyfile has the customer allow-list, `docs/deploy.md` 5.7).
 - **Plain HTTP on your wifi:** the password and the session token can be captured by someone on the same network. Use a wifi you trust; use HTTPS when hosted.
 - **Anyone on the wifi can keep the login and the export locked** by sending wrong passwords. Signed-in devices keep working; restart the backend (it clears the lock, and also signs everyone out) or wait for it to stop.
 
-**First start of this version:** the `staff_sessions` table is schema step 11. Steps 9 to 12 run together on the first start: stop the backend, make one dated backup (section 3), then start it, then reload the apps (section 3b, "Upgrading to this version").
+**First start of this version:** the `staff_sessions` table is schema step 11. Steps 9 to 13 run together on the first start: stop the backend, make one dated backup (section 3), then start it, then reload the apps (section 3b, "Upgrading to this version").
 
 **Unverified (owner acceptance):** signing in, staying signed in after a reload, the 16-hour expiry and signing in on two devices at once, on your machine and your tablets; agents have not clicked through them.
 
@@ -599,7 +599,35 @@ The restaurant app opens on a login screen ("Đăng nhập nhân viên"). Staff 
 
 **Backups:** the images folder now holds the QR picture: back it up together with `orders.db` (section 3, the `cp -r backend/data/images …` line).
 
-**First start of this version:** steps 9 to 12 run on the first start (9: "Đã phục vụ"; 10: this payment method; 11: staff sessions; 12: the status record) and can't be undone. Stop the backend, make a dated backup, try the upgrade once on a copy of your real `orders.db` (start a backend with `ORDERS_DB=/path/to/copy.db`), then start the real one, **then** reload both apps (a tab left open from before doesn't know "Đã thanh toán" and skips those orders).
+**First start of this version:** steps 9 to 13 run on the first start (9: "Đã phục vụ"; 10: this payment method; 11: staff sessions; 12: the status record) and can't be undone. Stop the backend, make a dated backup, try the upgrade once on a copy of your real `orders.db` (start a backend with `ORDERS_DB=/path/to/copy.db`), then start the real one, **then** reload both apps (a tab left open from before doesn't know "Đã thanh toán" and skips those orders).
+
+---
+
+## 4f. The public customer site: what changes day to day
+
+The customer site on the internet has no website password (the restaurant site still has one, `docs/deploy.md` 5.6). What the owner and staff notice:
+
+**For customers**
+- **Their orders stay on their phone.** After ordering, the customer sees their order (and its status) in the banner at the top of the menu, also after a reload or closing the tab. The phone keeps a secret key for each order in the browser (`localStorage`, at most the last 20 orders); only that browser can see the order or switch it to cash. Once an order is finished or cancelled, the phone forgets its key about 24 hours after the order was **placed** (by the customer's own phone clock); an order placed long ago and finished just now is forgotten at once. The banner never lists ended orders.
+- **A customer who clears the browser data, uses a private window or changes phone no longer sees their orders.** There is no recovery: they ask staff, who see every order. The same happens when the connection drops just as the order was placed (the shop got the order, the phone never got the key): the order is on your screen but not on the customer's phone, and sending the same order again makes a new one. Tell the customer to ask at the counter.
+- **Orders placed before this update** have no key: the customer can't pay or switch them from the phone; staff do it (the buttons on the card).
+- **Prices come from the menu, not from the phone.** If you change a price or mark something sold out while a customer has the cart open, their order is refused with "Thực đơn vừa thay đổi. Vui lòng kiểm tra lại giỏ hàng rồi đặt lại:" and the list of what changed (for example "{name} đã hết"). If the app cannot tell what changed, it shows the shorter text "Thực đơn vừa thay đổi (có món hết hoặc đổi giá). Vui lòng kiểm tra lại giỏ hàng rồi đặt lại." They check the cart and order again. Nothing is wrong.
+- **"Bạn đặt đơn hơi nhanh. Vui lòng thử lại sau ít phút."** (HTTP 429, "too many orders"): one address sent more than 20 orders in 10 minutes, or all customers together reached 60 orders in 10 minutes. **Tell the customer to wait a few minutes and try again, or order at the counter.** If it happens during a normal busy hour, everyone on the shop's own wifi shares one address and one limit of 20 per 10 minutes: ask customers to use mobile data, or raise the numbers (a code change). A phone that was refused is not counted again while it is refused, so waiting does not make it longer.
+- **"Hiện có nhiều đơn chuyển khoản chưa thanh toán. Vui lòng chọn tiền mặt hoặc thử lại sau."** (HTTP 503, "transfer busy"): more than 30 "Chuyển khoản" orders are waiting for payment in total, or more than 5 from one address. **Cancel or move on the unpaid transfer orders on your screen** (a cancel, "Đã nhận chuyển khoản" or "Chuyển sang tiền mặt" frees a place), or ask the customer to pay cash. Cash orders are never refused by this.
+- If the live connection is refused ("too many open streams") the customer's page checks for updates every 15 to 30 seconds instead; nothing to do.
+
+**For staff**
+- **Sign in first.** The restaurant screen shows orders only after the staff login (the order list needs a staff session). After the update, and after every backend restart, every tablet shows the login screen once.
+- **Reload every tablet** (hard refresh, Ctrl+Shift+R) after the update, then sign in. A tablet left open from before gets 401 on the order list and retries every 2 seconds until it is reloaded.
+- **Fake orders can appear** on a public site: a customer's cash order rings the chime like any other. Cancelling a fake order does not free the 60-orders-per-10-minutes ceiling. If real customers get "Bạn đặt đơn hơi nhanh" for a long time, look for a run of fake orders; the backend log has one line, `global order ceiling reached`, at most once per 10 minutes. Restarting the backend clears the counters (they are in memory), and signs staff out. Cancel the fake orders in the restaurant app. **To stop a flood quickly**, put the website password back on the customer host (the rollback in `docs/deploy.md` 7.3, "Rolling the Caddyfile back", or 11a.6 if you use Docker, where you edit the Caddyfile in your repository and send it again, because the copy on the server is overwritten by the next rsync): it is safe once the new backend is running. Customers then get the password prompt on their next request, until you remove it again.
+
+**Before you update (read the step 13 note first)**
+1. The new backend runs **schema step 13** on its first start: it adds one column and one index to `orders`, no existing order changes, and it can't be undone, so make the dated backup first (section 3). On a database that has not seen steps 9 to 12, they all run together.
+2. Order: stop the backend, dated backup, start the new backend, **then** reload the apps. For a **hosted** server the order is longer and the Caddyfile goes last: `docs/deploy.md` 7.3 (or 11a.6 with Docker).
+3. The backend needs a valid `STAFF_ID` and `STAFF_PASSWORD`: without them nobody can sign in and no orders are shown (section 4d).
+4. To go back, never roll back only the program: restore the dated backup and use the old web builds together with the old program. On a hosted server, never roll back while the customer site has no password (`docs/deploy.md` 7.3).
+
+**Unverified (owner acceptance):** all of the above in a real browser and on a real server; agents have not clicked through it. Whether the live connection with the order key works on an iPhone through the proxy is also unverified.
 
 ---
 
@@ -629,7 +657,7 @@ sudo nginx -c $PWD/dev/nginx.conf -p $PWD -s stop
 **Local names on the laptop** (one time): `sudo tee -a /etc/hosts <<< "127.0.0.1  customer.local  restaurant.local"`
 
 **Phones on the same wifi (iOS):**
-- One-time setup is in `CLAUDE.md` → "Mobile access".
+- One-time setup is in the `local-ops` skill (`.claude/skills/local-ops/SKILL.md`, "Mobile access on the same wifi (iOS)") and in the steps below.
 - Port 80 must be open: `sudo ufw allow 80/tcp`.
 - Check from the laptop: `avahi-resolve -n customer.local` should print your LAN address.
 - After changing wifi, restart the mDNS services (section 2).
@@ -688,7 +716,7 @@ Run these from the project folder. `make check` runs them all, in the same order
 
 ## 8. Deploy (CD) status
 
-**Deploy guide:** the step-by-step server guide is `docs/deploy.md` (written, **not yet followed on a real VM, so unverified**). It covers the VM, firewall, Caddy and the shared password, the backend service, DNS, releases and backups. Going to the public internet is covered there; this runbook is for your own machine.
+**Deploy guide:** the step-by-step server guide is `docs/deploy.md` (written, **not yet followed on a real VM, so unverified**). It covers the VM, firewall, Caddy and the restaurant's shared password (the customer site has none), the customer allow-list, the release order for the public customer site, the backend service, DNS, releases and backups. Going to the public internet is covered there; this runbook is for your own machine.
 
 **Docker alternative:** `docs/deploy.md` section 11a ("Running with Docker") describes running Caddy and the backend in containers instead of the systemd setup, using the files in `deploy/docker/` and `backend/Dockerfile`. Status: **files written, not run** (no agent ran Docker; unverified until you do it). Pick one path per machine.
 
@@ -723,6 +751,7 @@ Status (2026-11-23): the first five cards are done (in `docs/tasks/done/`); only
 | `BANK_BIN`, `BANK_ACCOUNT`, `BANK_ACCOUNT_NAME`, `BANK_NAME` | unset (old bank transfer off) | The bank account for the old QR-with-amount transfer (suspended for new orders); all four needed (section 4a). |
 | `STATIC_QR_IMAGE` | unset ("Chuyển khoản" off, cash only) | The file name of your payment QR picture in the images folder (section 4e). |
 | `BIND_ADDRESS` | `127.0.0.1` | Where the backend listens. Keep the default unless you're behind a firewall. |
+| `TRUSTED_PROXIES` | `127.0.0.1,::1` | Whose `X-Forwarded-For` the backend believes, for the per-client order limit. A comma-separated list of plain IP addresses (no range such as `10.0.0.0/8`, no port); one bad entry makes the backend print `TRUSTED_PROXIES is invalid, using the default` and use the default. On your own machine leave it unset: Caddy and nginx run on the same machine. Docker sets it to the Caddy container's address (`docs/deploy.md` 11a.3); on a systemd server leave it out (`docs/deploy.md` 5.5). The startup line `trusted proxies: <count>` shows how many are trusted. |
 
 **Files and folders:**
 
@@ -757,6 +786,7 @@ Status (2026-11-23): the first five cards are done (in `docs/tasks/done/`); only
 - **Order store:** the "storage full" clean-up on real data.
 - **Bank transfer QR:** scanning it with a real banking app (right account and amount), and the 5-minute expiry and renew flow on real phones (section 4a).
 - **Payment QR picture:** scanning it, and the file "Tải mã QR" saves, with your own banking app; whether that download works on an iPhone (section 4e).
+- **Public customer site:** the whole of section 4f on a real server (the allow-list, the per-client limit with two phones, the real client address, the customer's orders on their phone across reloads and a second phone). Nothing in it was run against a real browser or server by an agent.
 - **Staff login:** signing in, the 16-hour session and several devices at once on your tablets (section 4d).
 - **Statuses:** the status picker, the confirmations and re-downloading a report after a status change (section 3b).
 - **Excel reports:** how Excel shows them compared with your sample files (section 4b).
