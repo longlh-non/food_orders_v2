@@ -10,6 +10,8 @@ import 'helpers/l10n_app.dart';
 
 import 'package:food_orders/customer/api/payment_client.dart';
 import 'package:food_orders/customer/pages/cart_page.dart';
+import 'package:food_orders/customer/pages/checkout_confirm_page.dart';
+import 'package:food_orders/customer/pages/menu_page.dart';
 import 'package:food_orders/customer/pages/payment_method_picker.dart';
 import 'package:food_orders/customer/pages/payment_qr_page.dart';
 import 'package:food_orders/customer/pages/static_qr_payment_page.dart';
@@ -126,6 +128,86 @@ void main() {
     PaymentMethod.bank_transfer => 'Chuyển khoản',
   };
 
+  Map<String, Object?> menuJson(
+    String id,
+    String name,
+    num price, {
+    bool available = true,
+    bool allowToppings = true,
+  }) => {
+    'id': id,
+    'name': name,
+    'description': '',
+    'price': price,
+    'category': 'food',
+    'allowToppings': allowToppings,
+    'image': null,
+    'available': available,
+  };
+
+  /// The menu as the cart sees it now: every dish in the cart, available,
+  /// with the same price; toppings only the ones in the cart.
+  List<Object?> cartMenu({required bool toppings}) {
+    final lines = Cart.instance.lines.keys;
+    if (toppings) {
+      final seen = <String>{};
+      return [
+        for (final line in lines)
+          for (final t in line.toppings)
+            if (seen.add(t.id)) {'id': t.id, 'name': t.name, 'price': t.price},
+      ];
+    }
+    final seen = <String>{};
+    return [
+      for (final line in lines)
+        if (seen.add(line.item.id))
+          menuJson(
+            line.item.id,
+            line.item.name,
+            line.item.price,
+            allowToppings: line.item.allowToppings || line.toppings.isNotEmpty,
+          ),
+    ];
+  }
+
+  /// A [MenuState] on a mock server. The first load (the confirmation
+  /// screen's check) always agrees with the cart, so the order is sent; the
+  /// later loads (the reload after a 409) serve [items] and [toppings]
+  /// (null: the cart's menu again). [loads] counts those later `GET /menu`
+  /// calls; [gate] holds them back; [fails] makes them answer 500.
+  MenuState menuServing(
+    List<Map<String, Object?>>? items, {
+    List<Map<String, Object?>> toppings = const [],
+    List<int>? loads,
+    bool fails = false,
+    Completer<void>? gate,
+  }) {
+    var menuCalls = 0;
+    var toppingCalls = 0;
+    return MenuState(
+      OrderApiClient(
+        client: MockClient((request) async {
+          final isMenu = request.url.path == '/api/menu';
+          final first = (isMenu ? menuCalls++ : toppingCalls++) == 0;
+          final Object? served;
+          if (first || items == null) {
+            served = cartMenu(toppings: !isMenu);
+          } else {
+            if (fails) return http.Response('boom', 500);
+            await gate?.future;
+            if (isMenu) loads?.add(1);
+            served = isMenu ? items : toppings;
+          }
+          return http.Response.bytes(
+            utf8.encode(jsonEncode(served)),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      ),
+    );
+  }
+
   /// Opens the cart from a home page (so it can pop), with the repository
   /// talking to [respond]. Returns how many requests were sent.
   Future<List<http.Request>> openCart(
@@ -158,7 +240,9 @@ void main() {
                         staticQr: staticQr,
                       ),
                       offerAmountQr: offerAmountQr,
-                      menuState: menuState,
+                      // The confirmation screen compares the cart with the
+                      // menu: by default one that agrees with the cart.
+                      menuState: menuState ?? menuServing(null),
                     ),
                   ),
                 ),
@@ -177,6 +261,48 @@ void main() {
   }
 
   Finder placeButton() => find.byType(FilledButton);
+
+  /// The confirmation screen's "Thanh toán" (the cart's has the same text).
+  Finder confirmPay() => find.descendant(
+    of: find.byType(CheckoutConfirmPage),
+    matching: find.text('Thanh toán'),
+  );
+
+  /// Taps the cart's "Thanh toán" and waits for the confirmation screen.
+  Future<void> openConfirm(WidgetTester tester) async {
+    await tester.tap(find.text('Thanh toán'));
+    await tester.pumpAndSettle();
+  }
+
+  /// Taps the open confirmation screen's "Thanh toán".
+  Future<void> confirmNow(WidgetTester tester, {bool settle = true}) async {
+    // The list builds lazily: scroll until the button exists.
+    await tester.scrollUntilVisible(
+      confirmPay(),
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(CheckoutConfirmPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(confirmPay());
+    await tester.pump();
+    await tester.tap(confirmPay());
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
+  }
+
+  /// The whole checkout: the cart's "Thanh toán", then the confirmation's.
+  /// [settle] false only pumps once (a request or a spinner is pending).
+  Future<void> checkout(WidgetTester tester, {bool settle = true}) async {
+    await openConfirm(tester);
+    await confirmNow(tester, settle: settle);
+  }
 
   /// Brings the order button fully on screen. The button is the last thing
   /// in the list, so scroll to the end (`ensureVisible` can fall short while
@@ -208,7 +334,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tên của bạn'), findsOneWidget);
     expect(find.text('Tổng cộng: 25.000 VNĐ'), findsOneWidget);
-    await tester.tap(find.text('Đặt hàng'));
+    await tester.tap(find.text('Thanh toán'));
     await tester.pump();
     expect(find.text('Vui lòng nhập tên của bạn'), findsOneWidget);
     expect(Cart.instance.isEmpty, isFalse);
@@ -219,7 +345,7 @@ void main() {
   ) async {
     final sent = await openCart(tester, (r) async => echo(r));
 
-    await tester.tap(find.text('Đặt hàng'));
+    await checkout(tester);
     await tester.pumpAndSettle();
 
     expect(sent, hasLength(1));
@@ -246,7 +372,7 @@ void main() {
     final sent = await openCart(tester, (r) async => echo(r));
     expect(find.text('Tiền mặt'), findsOneWidget);
 
-    await tester.tap(find.text('Đặt hàng'));
+    await checkout(tester);
     await tester.pumpAndSettle();
 
     final posted = body(sent.single);
@@ -279,7 +405,7 @@ void main() {
     final sent = await openCart(tester, (r) async => echo(r));
     await chooseTransfer(tester);
 
-    await tester.tap(find.text('Đặt hàng'));
+    await checkout(tester, settle: false);
     // Not pumpAndSettle: the payment page shows a spinner while it loads.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -340,7 +466,7 @@ void main() {
     expect(picker.enabled, isNot(contains(PaymentMethod.bank_transfer_static)));
 
     await chooseMethod(tester, 'Chuyển khoản');
-    await tester.tap(find.text('Đặt hàng'));
+    await checkout(tester, settle: false);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
@@ -384,7 +510,7 @@ void main() {
       await tester.tap(find.text('Chuyển khoản VietQR'), warnIfMissed: false);
       await tester.pump();
       await chooseMethod(tester, 'Tiền mặt');
-      await tester.tap(find.text('Đặt hàng'));
+      await checkout(tester);
       await tester.pumpAndSettle();
 
       expect(body(sent.single)['paymentMethod'], 'cash');
@@ -435,44 +561,6 @@ void main() {
 
   const cha = Topping(id: 'them-cha', name: 'Thêm chả', price: 5000);
 
-  Map<String, Object?> menuJson(
-    String id,
-    String name,
-    num price, {
-    bool available = true,
-    bool allowToppings = true,
-  }) => {
-    'id': id,
-    'name': name,
-    'description': '',
-    'price': price,
-    'category': 'food',
-    'allowToppings': allowToppings,
-    'image': null,
-    'available': available,
-  };
-
-  /// A [MenuState] on a mock server. [loads] counts the `GET /menu` calls.
-  MenuState menuServing(
-    List<Map<String, Object?>> items, {
-    List<Map<String, Object?>> toppings = const [],
-    List<int>? loads,
-    bool fails = false,
-  }) => MenuState(
-    OrderApiClient(
-      client: MockClient((request) async {
-        if (fails) return http.Response('boom', 500);
-        if (request.url.path == '/api/menu') loads?.add(1);
-        final body = request.url.path == '/api/menu' ? items : toppings;
-        return http.Response.bytes(
-          utf8.encode(jsonEncode(body)),
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        );
-      }),
-    ),
-  );
-
   Future<void> placeAndSettle(WidgetTester tester) async {
     // The list builds lazily: scroll until the button exists first.
     await tester.scrollUntilVisible(
@@ -482,8 +570,7 @@ void main() {
     );
     await tester.ensureVisible(placeButton());
     await tester.pump();
-    await tester.tap(find.text('Đặt hàng'));
-    await tester.pumpAndSettle();
+    await checkout(tester);
   }
 
   // Here the menu page is not mounted, so nothing refreshes the cart after
@@ -637,34 +724,16 @@ void main() {
       tester,
     ) async {
       final gate = Completer<void>();
-      final menu = MenuState(
-        OrderApiClient(
-          client: MockClient((request) async {
-            await gate.future;
-            return http.Response.bytes(
-              utf8.encode(
-                jsonEncode(
-                  request.url.path == '/api/menu'
-                      ? [menuJson('xoi-thit', 'Xôi thịt', 27000)]
-                      : <Object>[],
-                ),
-              ),
-              200,
-              headers: {'content-type': 'application/json; charset=utf-8'},
-            );
-          }),
-        ),
-      );
-      // The menu page's own load, still running when the 409 arrives.
-      unawaited(menu.load());
-      await openCart(
-        tester,
-        (_) async => http.Response('x', 409),
-        menuState: menu,
-      );
-      await tester.tap(find.text('Đặt hàng'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
+      final menu = menuServing([
+        menuJson('xoi-thit', 'Xôi thịt', 27000),
+      ], gate: gate);
+      await openCart(tester, (_) async {
+        // The menu page's own load, still running when the 409 arrives.
+        unawaited(menu.load());
+        return http.Response('x', 409);
+      }, menuState: menu);
+      await checkout(tester, settle: false);
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.text(genericMenuChanged), findsOneWidget);
       expect(tester.widget<FilledButton>(placeButton()).onPressed, isNotNull);
       gate.complete();
@@ -680,22 +749,14 @@ void main() {
       tester,
     ) async {
       final gate = Completer<void>();
-      final menu = MenuState(
-        OrderApiClient(
-          client: MockClient((request) async {
-            await gate.future;
-            return http.Response('[]', 200);
-          }),
-        ),
-      );
+      final menu = menuServing(const [], gate: gate);
       await openCart(
         tester,
         (_) async => http.Response('x', 409),
         menuState: menu,
       );
-      await tester.tap(find.text('Đặt hàng'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
+      await checkout(tester, settle: false);
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.text(genericMenuChanged), findsOneWidget);
       expect(tester.widget<FilledButton>(placeButton()).onPressed, isNotNull);
       gate.complete();
@@ -829,6 +890,7 @@ void main() {
         await showButton(tester);
         await tester.tap(placeButton());
         await tester.pumpAndSettle();
+        await confirmNow(tester);
         final failure = tester.getRect(find.textContaining(first));
         expect(failure.top, greaterThanOrEqualTo(0));
         expect(failure.top, lessThanOrEqualTo(800));
@@ -858,7 +920,7 @@ void main() {
     ) async {
       final sent = await openCart(tester, (_) => respond());
 
-      await tester.tap(find.text('Đặt hàng'));
+      await checkout(tester);
       await tester.pumpAndSettle();
 
       expect(sent, hasLength(1));
@@ -886,12 +948,14 @@ void main() {
     final answer = Completer<http.Response>();
     final sent = await openCart(tester, (_) => answer.future);
 
-    await tester.tap(find.text('Đặt hàng'));
-    await tester.pump();
+    await checkout(tester, settle: false);
+    await tester.pump(const Duration(milliseconds: 500));
 
+    // The confirmation has closed; the spinner is on the cart's button.
+    expect(find.byType(CheckoutConfirmPage), findsNothing);
     expect(tester.widget<FilledButton>(placeButton()).onPressed, isNull);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text('Đặt hàng'), findsNothing);
+    expect(find.text('Thanh toán'), findsNothing);
     await tester.tap(placeButton(), warnIfMissed: false);
     await tester.pump();
     expect(sent, hasLength(1));
@@ -899,7 +963,7 @@ void main() {
 
     answer.complete(http.Response('Internal Server Error', 500));
     await tester.pumpAndSettle();
-    expect(find.text('Đặt hàng'), findsOneWidget);
+    expect(find.text('Thanh toán'), findsOneWidget);
     expect(tester.widget<FilledButton>(placeButton()).onPressed, isNotNull);
   });
 
@@ -912,11 +976,11 @@ void main() {
       return calls == 1 ? http.Response('bad', 400) : echo(r);
     });
 
-    await tester.tap(find.text('Đặt hàng'));
+    await checkout(tester);
     await tester.pumpAndSettle();
     expect(find.byType(CartPage), findsOneWidget);
 
-    await tester.tap(find.text('Đặt hàng'));
+    await checkout(tester);
     await tester.pumpAndSettle();
 
     expect(sent, hasLength(2));
@@ -965,8 +1029,8 @@ void main() {
       return answer.future;
     });
 
-    await tester.tap(find.text('Đặt hàng'));
-    await tester.pump();
+    await checkout(tester, settle: false);
+    await tester.pump(const Duration(milliseconds: 500));
     await goBack(tester);
     await tester.pumpAndSettle();
     expect(find.byType(CartPage), findsNothing);
@@ -1009,7 +1073,10 @@ void main() {
                 .copyWith(textScaler: TextScaler.linear(scale)),
             child: child!,
           ),
-          home: CartPage(paymentClient: paymentClient()),
+          home: CartPage(
+            paymentClient: paymentClient(),
+            menuState: menuServing(null),
+          ),
         ),
       );
       // At large text the form is below the fold and not built yet: scroll
@@ -1031,6 +1098,7 @@ void main() {
       await showButton(tester);
       await tester.tap(placeButton());
       await tester.pumpAndSettle();
+      await confirmNow(tester);
       // No scrolling: the failure line is on screen right after the tap.
       final failure = tester.getRect(
         find.text('Không thể đặt hàng. Vui lòng thử lại.'),
@@ -1069,6 +1137,7 @@ void main() {
           ),
           home: CartPage(
             paymentClient: paymentClient(staticQr: enabled ? 'qr.png' : null),
+            menuState: menuServing(null),
           ),
         ),
       );
@@ -1099,6 +1168,7 @@ void main() {
       await showButton(tester);
       await tester.tap(placeButton());
       await tester.pumpAndSettle();
+      await confirmNow(tester);
 
       expect(tester.takeException(), isNull);
       final failure = tester.getRect(
@@ -1135,7 +1205,7 @@ void main() {
 
     await tester.ensureVisible(placeButton());
     await tester.pump();
-    await tester.tap(find.text('Đặt hàng'));
+    await tester.tap(find.text('Thanh toán'));
     await tester.pumpAndSettle();
 
     expect(sent, isEmpty);
@@ -1161,7 +1231,7 @@ void main() {
     await tester.enterText(find.byType(TextField), '');
     await tester.ensureVisible(placeButton());
     await tester.pump();
-    await tester.tap(find.text('Đặt hàng'));
+    await tester.tap(find.text('Thanh toán'));
     await tester.pump();
     expect(find.text(promptText), findsOneWidget);
     expect(find.text('Vui lòng nhập tên của bạn'), findsOneWidget);
@@ -1174,7 +1244,7 @@ void main() {
     await openCart(tester, (r) async => echo(r), method: null);
     await tester.ensureVisible(placeButton());
     await tester.pump();
-    await tester.tap(find.text('Đặt hàng'));
+    await tester.tap(find.text('Thanh toán'));
     await tester.pump();
     expect(find.text(promptText), findsOneWidget);
 
@@ -1273,13 +1343,13 @@ void main() {
 
       await tester.ensureVisible(placeButton());
       await tester.pump();
-      await tester.tap(find.text('Đặt hàng'));
+      await tester.tap(find.text('Thanh toán'));
       await tester.pump();
       expect(find.text(promptText), findsOneWidget);
       expect(sent, isEmpty);
 
       await chooseMethod(tester, 'Tiền mặt');
-      await tester.tap(find.text('Đặt hàng'));
+      await checkout(tester);
       await tester.pumpAndSettle();
       expect(body(sent.single)['paymentMethod'], 'cash');
       expect(body(sent.single)['status'], 'preparing');
@@ -1352,7 +1422,6 @@ void main() {
         paymentMethodLabel(l10n, PaymentMethod.bank_transfer_static),
         l10n.customerTransferOff,
       ];
-      Rect? cashRect;
       Rect? transferRect;
       for (final label in texts.take(2)) {
         await tester.scrollUntilVisible(
@@ -1374,7 +1443,6 @@ void main() {
         );
         expect(paragraph.didExceedMaxLines, isFalse);
         expect(paragraph.size.width, lessThanOrEqualTo(card.width));
-        if (label == texts[0]) cashRect = card;
         if (label == texts[1]) transferRect = card;
       }
       // The reason is in the transfer card, whole.
@@ -1384,9 +1452,15 @@ void main() {
       final reasonRect = tester.getRect(reason);
       expect(transferRect!.contains(reasonRect.topLeft), isTrue);
       expect(transferRect.contains(reasonRect.bottomRight), isTrue);
-      // At x2.0 the cards are stacked, cash first.
-      expect(cashRect!.left, transferRect.left);
-      expect(cashRect.bottom, lessThanOrEqualTo(transferRect.top));
+      // At x2.0 the cards are stacked, cash first. Both rects are read at
+      // the same scroll position (the ones above were read at different
+      // positions, which only agreed while the list's length did).
+      await tester.ensureVisible(find.text(texts[0]));
+      await tester.pumpAndSettle();
+      final cashNow = tester.getRect(cardOf(texts[0]));
+      final transferNow = tester.getRect(cardOf(texts[1]));
+      expect(cashNow.left, transferNow.left);
+      expect(cashNow.bottom, lessThanOrEqualTo(transferNow.top));
       expect(tester.takeException(), isNull);
     });
   }
@@ -1407,5 +1481,708 @@ void main() {
     expect(cash.height, transfer.height);
     expect(cash.right, lessThan(transfer.left));
     expect(tester.takeException(), isNull);
+  });
+
+  // ---- the confirmation screen ----
+
+  const trung = Topping(
+    id: 'them-trung',
+    name: 'Thêm trứng tráng',
+    price: 4000,
+  );
+  const traDa = MenuItem(
+    id: 'tra-da',
+    name: 'Trà đá',
+    description: '',
+    price: 4000,
+    allowToppings: false,
+  );
+
+  /// The cart of the confirmation tests: 2 x Xôi thịt with two toppings
+  /// (34.000 each) and 1 x Trà đá. Total 72.000.
+  void fillCart() {
+    Cart.instance
+      ..clear()
+      ..add(xoiThit, toppings: [cha, trung])
+      ..add(xoiThit, toppings: [cha, trung])
+      ..add(traDa);
+  }
+
+  /// A menu that always serves [items] and [toppings] as they are.
+  MenuState menuFixed(
+    List<Map<String, Object?>> items, {
+    List<Map<String, Object?>> toppings = const [],
+  }) => MenuState(
+    OrderApiClient(
+      client: MockClient(
+        (request) async => http.Response.bytes(
+          utf8.encode(
+            jsonEncode(request.url.path == '/api/menu' ? items : toppings),
+          ),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      ),
+    ),
+  );
+
+  /// What the cart of [fillCart] agrees with.
+  List<Map<String, Object?>> sameMenu({
+    num xoiPrice = 25000,
+    bool xoiAvailable = true,
+  }) => [
+    menuJson('xoi-thit', 'Xôi thịt', xoiPrice, available: xoiAvailable),
+    menuJson('tra-da', 'Trà đá', 4000, allowToppings: false),
+  ];
+
+  const sameToppings = [
+    {'id': 'them-cha', 'name': 'Thêm chả', 'price': 5000},
+    {'id': 'them-trung', 'name': 'Thêm trứng tráng', 'price': 4000},
+  ];
+
+  Finder inConfirm(String text) => find.descendant(
+    of: find.byType(CheckoutConfirmPage),
+    matching: find.text(text),
+  );
+
+  /// Mounts a home page and pushes the confirmation screen on it; the
+  /// popped result lands in the returned list.
+  Future<List<bool?>> pumpConfirm(
+    WidgetTester tester, {
+    required MenuState menu,
+    Locale locale = const Locale('vi'),
+    double scale = 1.0,
+    PaymentMethod method = PaymentMethod.cash,
+    String name = 'An',
+  }) async {
+    final results = <bool?>[];
+    await tester.pumpWidget(
+      l10nApp(
+        locale: locale,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
+        home: const Scaffold(body: Text('home')),
+      ),
+    );
+    unawaited(
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push<bool>(
+            MaterialPageRoute<bool>(
+              builder: (_) => CheckoutConfirmPage(
+                customerName: name,
+                method: method,
+                menuState: menu,
+              ),
+            ),
+          )
+          .then(results.add),
+    );
+    await tester.pumpAndSettle();
+    return results;
+  }
+
+  group('the confirmation screen', () {
+    testWidgets('opens with the order and the method, and sends nothing', (
+      tester,
+    ) async {
+      final sent = await openCart(tester, (r) async => echo(r));
+      fillCart();
+      await tester.pump();
+      final cartTotal = 'Tổng cộng: 72.000 VNĐ';
+      expect(find.text(cartTotal), findsOneWidget);
+
+      await openConfirm(tester);
+
+      expect(find.byType(CheckoutConfirmPage), findsOneWidget);
+      expect(inConfirm('Xác nhận đơn hàng'), findsOneWidget);
+      expect(inConfirm('Tên: An'), findsOneWidget);
+      expect(inConfirm('2 × Xôi thịt'), findsOneWidget);
+      expect(inConfirm('1 × Trà đá'), findsOneWidget);
+      expect(inConfirm('+ Thêm chả   + Thêm trứng tráng'), findsOneWidget);
+      expect(inConfirm('34.000 VNĐ / món'), findsOneWidget);
+      expect(inConfirm('4.000 VNĐ / món'), findsOneWidget);
+      expect(inConfirm(cartTotal), findsOneWidget);
+      expect(inConfirm('Phương thức thanh toán'), findsOneWidget);
+      expect(inConfirm('Tiền mặt'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(CheckoutConfirmPage),
+          matching: find.byIcon(paymentMethodIcon(PaymentMethod.cash)),
+        ),
+        findsOneWidget,
+      );
+      expect(inConfirm('Quay lại để chỉnh sửa đơn'), findsOneWidget);
+      // No permanent "estimated price" note (PAYUI14).
+      expect(find.textContaining('ước tính'), findsNothing);
+      expect(sent, isEmpty);
+      expect(MyOrders.instance.ids, isEmpty);
+    });
+
+    testWidgets('shows the transfer label and icon', (tester) async {
+      final sent = await openCart(
+        tester,
+        (r) async => echo(r),
+        method: PaymentMethod.bank_transfer_static,
+      );
+      await openConfirm(tester);
+      expect(inConfirm('Chuyển khoản VietQR'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(CheckoutConfirmPage),
+          matching: find.byIcon(
+            paymentMethodIcon(PaymentMethod.bank_transfer_static),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(sent, isEmpty);
+    });
+
+    for (final viaAppBar in [false, true]) {
+      testWidgets(
+        'back (${viaAppBar ? 'app bar arrow' : 'the button'}) keeps lines, '
+        'name and method, and sends nothing',
+        (tester) async {
+          final handle = tester.ensureSemantics();
+          final sent = await openCart(
+            tester,
+            (r) async => echo(r),
+            method: PaymentMethod.bank_transfer_static,
+          );
+          fillCart();
+          await tester.pump();
+          await openConfirm(tester);
+
+          if (viaAppBar) {
+            await goBack(tester);
+          } else {
+            await tester.tap(inConfirm('Quay lại để chỉnh sửa đơn'));
+          }
+          await tester.pumpAndSettle();
+
+          expect(find.byType(CheckoutConfirmPage), findsNothing);
+          expect(find.byType(CartPage), findsOneWidget);
+          expect(Cart.instance.lines.values, [2, 1]);
+          expect(find.widgetWithText(TextField, 'An'), findsOneWidget);
+          await tester.ensureVisible(find.text('Chuyển khoản VietQR'));
+          expect(
+            tester.getSemantics(find.text('Chuyển khoản VietQR')),
+            isSemantics(isSelected: true, isButton: true),
+          );
+          expect(sent, isEmpty);
+          expect(MyOrders.instance.ids, isEmpty);
+          handle.dispose();
+        },
+      );
+    }
+
+    testWidgets('confirming a cash order posts the same body as before', (
+      tester,
+    ) async {
+      final sent = await openCart(tester, (r) async => echo(r));
+      fillCart();
+      await tester.pump();
+      await checkout(tester);
+
+      final posted = body(sent.single);
+      expect(posted['customerName'], 'An');
+      expect(posted['status'], 'preparing');
+      expect(posted['paymentMethod'], 'cash');
+      expect(posted.containsKey('paymentDueAt'), isFalse);
+      final items = posted['items'] as List;
+      expect(items, hasLength(2));
+      expect((items[0] as Map)['id'], 'xoi-thit');
+      expect((items[0] as Map)['quantity'], 2);
+      expect(
+        ((items[0] as Map)['toppings'] as List).map((t) => (t as Map)['id']),
+        ['them-cha', 'them-trung'],
+      );
+      expect((items[1] as Map)['id'], 'tra-da');
+      expect(find.text('Đặt hàng thành công, An!'), findsOneWidget);
+      // The server agrees with the confirmed total: no explanation.
+      expect(find.textContaining('khác'), findsNothing);
+      expect(Cart.instance.isEmpty, isTrue);
+      expect(find.byType(CartPage), findsNothing);
+    });
+
+    testWidgets('a double tap on "Thanh toán" sends one order and pops once', (
+      tester,
+    ) async {
+      final sent = await openCart(tester, (r) async => echo(r));
+      await openConfirm(tester);
+      await tester.tap(confirmPay());
+      await tester.tap(confirmPay(), warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(sent, hasLength(1));
+      expect(MyOrders.instance.ids, hasLength(1));
+      // Only the confirmation and the cart left: the home page is still here.
+      expect(find.text('open cart'), findsOneWidget);
+      expect(find.byType(CartPage), findsNothing);
+      expect(find.byType(CheckoutConfirmPage), findsNothing);
+    });
+
+    testWidgets('a double tap on the cart button opens one confirmation', (
+      tester,
+    ) async {
+      await openCart(tester, (r) async => echo(r));
+      final button = tester.widget<FilledButton>(placeButton());
+      // Two calls before any frame, like a fast double tap.
+      button.onPressed!();
+      button.onPressed!();
+      await tester.pumpAndSettle();
+      expect(find.byType(CheckoutConfirmPage), findsOneWidget);
+      await tester.tap(inConfirm('Quay lại để chỉnh sửa đơn'));
+      await tester.pumpAndSettle();
+      // One page was pushed, so one back lands on the cart.
+      expect(find.byType(CartPage), findsOneWidget);
+    });
+
+    testWidgets('taps on the page while it slides out change nothing', (
+      tester,
+    ) async {
+      // The server answers late, so the cart still holds its lines while
+      // the page slides out and its buttons are still drawn.
+      final answer = Completer<void>();
+      final sent = await openCart(tester, (r) async {
+        await answer.future;
+        return echo(r);
+      });
+      await openConfirm(tester);
+      await tester.tap(confirmPay());
+      // The menu check finishes and the pop animation starts; the page is
+      // still drawn for a few more frames.
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(CheckoutConfirmPage), findsOneWidget);
+      // The navigator ignores pointers on a leaving page, so taps never
+      // arrive; call the buttons' handlers directly, as a stray event would.
+      final onPage = find.descendant(
+        of: find.byType(CheckoutConfirmPage),
+        matching: find.byType(FilledButton),
+      );
+      final back = find.descendant(
+        of: find.byType(CheckoutConfirmPage),
+        matching: find.byType(OutlinedButton),
+      );
+      await tester.tap(onPage, warnIfMissed: false);
+      await tester.tap(back, warnIfMissed: false);
+      tester.widget<FilledButton>(onPage).onPressed!();
+      tester.widget<OutlinedButton>(back).onPressed!();
+      await tester.pump();
+      answer.complete();
+      await tester.pumpAndSettle();
+
+      expect(sent, hasLength(1));
+      expect(find.text('open cart'), findsOneWidget);
+      expect(find.byType(CartPage), findsNothing);
+    });
+
+    testWidgets('a failure lands on the cart; confirming again sends a new '
+        'order', (tester) async {
+      var calls = 0;
+      final sent = await openCart(tester, (r) async {
+        calls++;
+        return calls == 1
+            ? http.Response('Internal Server Error', 500)
+            : echo(r);
+      });
+      await checkout(tester);
+      expect(find.byType(CartPage), findsOneWidget);
+      expect(find.byType(CheckoutConfirmPage), findsNothing);
+      expect(
+        find.text('Không thể đặt hàng. Vui lòng thử lại.'),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(TextField, 'An'), findsOneWidget);
+      expect(MyOrders.instance.ids, isEmpty);
+
+      // The next tap goes through the confirmation again (PAYUI13).
+      await openConfirm(tester);
+      expect(find.byType(CheckoutConfirmPage), findsOneWidget);
+      expect(sent, hasLength(1));
+      await confirmNow(tester);
+      expect(sent, hasLength(2));
+      expect(body(sent[0])['id'], isNot(body(sent[1])['id']));
+      expect(find.byType(CartPage), findsNothing);
+    });
+
+    testWidgets('an empty cart: the empty text, no "Thanh toán", back works', (
+      tester,
+    ) async {
+      await openCart(tester, (r) async => echo(r));
+      await openConfirm(tester);
+      Cart.instance.clear();
+      await tester.pump();
+      expect(inConfirm('Giỏ hàng trống.'), findsOneWidget);
+      expect(confirmPay(), findsNothing);
+      await tester.tap(inConfirm('Quay lại để chỉnh sửa đơn'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CheckoutConfirmPage), findsNothing);
+    });
+
+    for (final locale in [
+      const Locale('vi'),
+      const Locale('lo'),
+      const Locale('ja'),
+    ]) {
+      testWidgets('fits at 360 px, text x2.0, ${locale.languageCode}, also '
+          'with the list of changes', (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        fillCart();
+        // A price change and a sold-out item: the longest explanation.
+        final menu = menuFixed([
+          menuJson('xoi-thit', 'Xôi thịt', 27000),
+          menuJson('tra-da', 'Trà đá', 4000, available: false),
+        ], toppings: sameToppings);
+        await pumpConfirm(
+          tester,
+          menu: menu,
+          locale: locale,
+          scale: 2.0,
+          method: PaymentMethod.bank_transfer_static,
+          name: 'Nguyễn Thị Minh Anh Thư Nguyễn Thị Minh Anh Thư',
+        );
+        final page = find.byType(CheckoutConfirmPage);
+        final list = find
+            .descendant(of: page, matching: find.byType(Scrollable))
+            .first;
+
+        void expectButtonsWhole(WidgetTester tester) {
+          for (final type in [FilledButton, OutlinedButton]) {
+            final button = tester.getRect(find.byType(type));
+            expect(button.left, greaterThanOrEqualTo(0));
+            expect(button.right, lessThanOrEqualTo(360));
+            expect(button.top, greaterThanOrEqualTo(0));
+            expect(button.bottom, lessThanOrEqualTo(800));
+            final label = tester.getRect(
+              find.descendant(
+                of: find.byType(type),
+                matching: find.byType(Text),
+              ),
+            );
+            expect(label.left, greaterThanOrEqualTo(button.left));
+            expect(label.right, lessThanOrEqualTo(button.right));
+            expect(label.top, greaterThanOrEqualTo(button.top));
+            expect(label.bottom, lessThanOrEqualTo(button.bottom));
+          }
+        }
+
+        await tester.drag(list, const Offset(0, -5000));
+        await tester.pumpAndSettle();
+        expectButtonsWhole(tester);
+
+        // Tap "pay": the list of changes appears above the buttons.
+        await tester.tap(find.byType(FilledButton));
+        await tester.pumpAndSettle();
+        await tester.drag(list, const Offset(0, -5000));
+        await tester.pumpAndSettle();
+        expect(find.byType(CheckoutConfirmPage), findsOneWidget);
+        expectButtonsWhole(tester);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  // ---- PAYUI14: say why the final price is different ----
+
+  group('a difference between the cart and the menu', () {
+    final changedPriceLine = '• giá Xôi thịt đổi từ 25.000 VNĐ → 27.000 VNĐ';
+
+    testWidgets('a changed price: shown, with the new total; nothing leaves '
+        'until the second tap', (tester) async {
+      fillCart();
+      final menu = menuFixed(sameMenu(xoiPrice: 27000), toppings: sameToppings);
+      final results = await pumpConfirm(tester, menu: menu);
+      expect(inConfirm('Tổng cộng: 72.000 VNĐ'), findsOneWidget);
+
+      await tester.tap(confirmPay());
+      await tester.pumpAndSettle();
+
+      expect(results, isEmpty, reason: 'nothing is sent yet');
+      expect(
+        inConfirm('Giá hoặc món trong đơn vừa thay đổi so với lúc bạn chọn:'),
+        findsOneWidget,
+      );
+      expect(inConfirm(changedPriceLine), findsOneWidget);
+      // 2 x (27.000 + 9.000) + 4.000 = 76.000.
+      expect(
+        inConfirm('Tổng mới: 76.000 VNĐ. Vui lòng xem lại rồi xác nhận lại.'),
+        findsOneWidget,
+      );
+      expect(inConfirm('Tổng cộng: 76.000 VNĐ'), findsOneWidget);
+
+      await tester.tap(confirmPay());
+      await tester.pumpAndSettle();
+      expect(results, [true]);
+    });
+
+    testWidgets('a sold-out item: named, removed from the order, the other '
+        'line stays', (tester) async {
+      fillCart();
+      final menu = menuFixed(
+        sameMenu(xoiAvailable: false),
+        toppings: sameToppings,
+      );
+      final results = await pumpConfirm(tester, menu: menu);
+      await tester.tap(confirmPay());
+      await tester.pumpAndSettle();
+
+      expect(results, isEmpty);
+      expect(inConfirm('• Xôi thịt đã hết'), findsOneWidget);
+      expect(inConfirm('1 × Trà đá'), findsOneWidget);
+      expect(inConfirm('2 × Xôi thịt'), findsNothing);
+      expect(
+        inConfirm('Tổng mới: 4.000 VNĐ. Vui lòng xem lại rồi xác nhận lại.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('every dish gone: the explanation stays above the empty '
+        'text', (tester) async {
+      fillCart();
+      final menu = menuFixed([menuJson('che', 'Chè', 15000)]);
+      final results = await pumpConfirm(tester, menu: menu);
+      await tester.tap(confirmPay());
+      await tester.pumpAndSettle();
+      expect(results, isEmpty);
+      expect(inConfirm('• Xôi thịt đã hết'), findsOneWidget);
+      expect(inConfirm('• Trà đá đã hết'), findsOneWidget);
+      expect(inConfirm('Giỏ hàng trống.'), findsOneWidget);
+      expect(confirmPay(), findsNothing);
+    });
+
+    testWidgets('a removed topping: named; its line leaves the order, the '
+        'total follows', (tester) async {
+      fillCart();
+      final menu = menuFixed(sameMenu(), toppings: [sameToppings.first]);
+      final results = await pumpConfirm(tester, menu: menu);
+      await tester.tap(confirmPay());
+      await tester.pumpAndSettle();
+
+      expect(results, isEmpty);
+      expect(inConfirm('• Thêm trứng tráng không còn'), findsOneWidget);
+      // The line with the gone topping is dropped (the server would refuse
+      // it); only the Trà đá is left.
+      expect(inConfirm('2 × Xôi thịt'), findsNothing);
+      expect(inConfirm('1 × Trà đá'), findsOneWidget);
+      expect(
+        inConfirm('Tổng mới: 4.000 VNĐ. Vui lòng xem lại rồi xác nhận lại.'),
+        findsOneWidget,
+      );
+      expect(Cart.instance.total, 4000);
+    });
+
+    testWidgets('a dish that no longer takes toppings: named, the toppings '
+        'leave, the dish stays, the total follows', (tester) async {
+      fillCart();
+      final menu = menuFixed([
+        menuJson('xoi-thit', 'Xôi thịt', 25000, allowToppings: false),
+        menuJson('tra-da', 'Trà đá', 4000, allowToppings: false),
+      ], toppings: sameToppings);
+      final results = await pumpConfirm(tester, menu: menu);
+      await tester.tap(confirmPay());
+      await tester.pumpAndSettle();
+
+      expect(results, isEmpty);
+      expect(inConfirm('• Thêm chả không còn'), findsOneWidget);
+      expect(inConfirm('2 × Xôi thịt'), findsOneWidget);
+      expect(inConfirm('+ Thêm chả'), findsNothing);
+      // 2 x 25.000 + 4.000 = 54.000, and the page shows the same.
+      expect(
+        inConfirm('Tổng mới: 54.000 VNĐ. Vui lòng xem lại rồi xác nhận lại.'),
+        findsOneWidget,
+      );
+      expect(inConfirm('Tổng cộng: 54.000 VNĐ'), findsOneWidget);
+      expect(Cart.instance.total, 54000);
+
+      // Nothing is left to differ: the second tap goes through.
+      await tester.tap(confirmPay());
+      await tester.pumpAndSettle();
+      expect(results, [true]);
+    });
+
+    testWidgets('through the cart: a dish that no longer takes toppings is '
+        'sent without them', (tester) async {
+      final menu = menuFixed([
+        menuJson('xoi-thit', 'Xôi thịt', 25000, allowToppings: false),
+        menuJson('tra-da', 'Trà đá', 4000, allowToppings: false),
+      ], toppings: sameToppings);
+      final sent = await openCart(
+        tester,
+        (r) async => echo(r),
+        menuState: menu,
+      );
+      fillCart();
+      await tester.pump();
+      await openConfirm(tester);
+      await confirmNow(tester);
+      expect(sent, isEmpty);
+      await confirmNow(tester);
+
+      expect(sent, hasLength(1));
+      final items = body(sent.single)['items'] as List;
+      expect(items, hasLength(2));
+      final xoi = items.first as Map;
+      expect(xoi['id'], 'xoi-thit');
+      expect(xoi['quantity'], 2);
+      expect(xoi['toppings'] ?? const [], isEmpty);
+      expect(find.text('Đặt hàng thành công, An!'), findsOneWidget);
+    });
+
+    testWidgets('the menu page refreshing the cart first does not hide the '
+        'change (the cart is read before the load)', (tester) async {
+      var menuCalls = 0;
+      final menu = MenuState(
+        OrderApiClient(
+          client: MockClient((request) async {
+            final isMenu = request.url.path == '/api/menu';
+            if (isMenu) menuCalls++;
+            // The first load agrees with the cart; later ones cost more.
+            final served = isMenu
+                ? sameMenu(xoiPrice: menuCalls > 1 ? 27000 : 25000)
+                : sameToppings;
+            return http.Response.bytes(
+              utf8.encode(jsonEncode(served)),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }),
+        ),
+      );
+      await menu.load();
+      await tester.pumpWidget(l10nApp(home: MenuPage(state: menu)));
+      await tester.pump();
+      fillCart();
+      final results = <bool?>[];
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .push<bool>(
+              MaterialPageRoute<bool>(
+                builder: (_) => CheckoutConfirmPage(
+                  customerName: 'An',
+                  method: PaymentMethod.cash,
+                  menuState: menu,
+                ),
+              ),
+            )
+            .then(results.add),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(confirmPay());
+      await tester.pumpAndSettle();
+
+      expect(menuCalls, 2);
+      expect(results, isEmpty, reason: 'the change must be shown, not sent');
+      expect(inConfirm(changedPriceLine), findsOneWidget);
+      expect(inConfirm('Tổng cộng: 76.000 VNĐ'), findsOneWidget);
+      // The menu page's own note would repeat it: it is hidden.
+      expect(find.textContaining('đã thay đổi.'), findsNothing);
+    });
+
+    testWidgets('no difference: no message, the screen closes with true', (
+      tester,
+    ) async {
+      fillCart();
+      final menu = menuFixed(sameMenu(), toppings: sameToppings);
+      final results = await pumpConfirm(tester, menu: menu);
+      await tester.tap(confirmPay());
+      await tester.pumpAndSettle();
+      expect(results, [true]);
+      expect(find.textContaining('vừa thay đổi'), findsNothing);
+      expect(Cart.instance.total, 72000);
+    });
+
+    testWidgets('a menu that cannot be loaded does not block paying', (
+      tester,
+    ) async {
+      fillCart();
+      final menu = menuServing(const [], fails: true);
+      await menu.load(); // the first load always works in this helper
+      await menu.load();
+      final results = await pumpConfirm(tester, menu: menu);
+      await tester.tap(confirmPay());
+      await tester.pumpAndSettle();
+      expect(results, [true]);
+    });
+
+    testWidgets('through the cart: a changed price asks again, then sends '
+        'the new price', (tester) async {
+      final menu = menuFixed(sameMenu(xoiPrice: 27000), toppings: sameToppings);
+      final sent = await openCart(
+        tester,
+        (r) async => echo(r),
+        menuState: menu,
+      );
+      fillCart();
+      await tester.pump();
+      await openConfirm(tester);
+      await confirmNow(tester);
+      expect(sent, isEmpty, reason: 'the difference is shown first');
+      expect(find.byType(CheckoutConfirmPage), findsOneWidget);
+      expect(find.text(changedPriceLine), findsOneWidget);
+
+      await confirmNow(tester);
+      expect(sent, hasLength(1));
+      final first = (body(sent.single)['items'] as List).first as Map;
+      expect(first['price'], 27000);
+      expect(find.text('Đặt hàng thành công, An!'), findsOneWidget);
+      // What was confirmed is what the server charged: no extra message.
+      expect(find.textContaining('khác'), findsNothing);
+    });
+
+    testWidgets('after the order: a server total that differs is explained '
+        '(cash)', (tester) async {
+      final sent = await openCart(tester, (r) async {
+        final stored = body(r);
+        // The menu changed in the last seconds: the server's price wins.
+        ((stored['items'] as List).first as Map)['price'] = 30000;
+        stored['customerKey'] = 'k0123456789abcdefghijklmnopqrstuvwxyzABCD_-';
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(stored)),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+      await checkout(tester);
+      expect(sent, hasLength(1));
+      expect(find.text('Đặt hàng thành công, An!'), findsOneWidget);
+      // The thank-you goes first (4 s), then the explanation.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        find.text(
+          'Thực đơn vừa đổi nên tổng tiền cuối cùng là 30.000 VNĐ, khác '
+          '25.000 VNĐ bạn đã xác nhận.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('after the order: the same explanation over the transfer '
+        'page', (tester) async {
+      await openCart(tester, (r) async {
+        final stored = body(r);
+        ((stored['items'] as List).first as Map)['price'] = 30000;
+        stored['customerKey'] = 'k0123456789abcdefghijklmnopqrstuvwxyzABCD_-';
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(stored)),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }, method: PaymentMethod.bank_transfer_static);
+      await checkout(tester, settle: false);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(StaticQrPaymentPage), findsOneWidget);
+      expect(find.textContaining('khác 25.000 VNĐ'), findsOneWidget);
+    });
   });
 }

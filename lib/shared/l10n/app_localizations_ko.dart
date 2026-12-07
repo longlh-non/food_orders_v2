@@ -344,9 +344,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get customerOrderFailed => '주문할 수 없습니다. 다시 시도해 주세요.';
 
   @override
-  String get customerPlaceOrder => '주문하기';
-
-  @override
   String get customerTransferOff => '계좌 이체가 켜져 있지 않습니다';
 
   @override
@@ -629,6 +626,19 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String customerConfirmLine(int quantity, String name) {
     return '$quantity × $name';
+  }
+
+  @override
+  String get customerConfirmChangedTitle => '선택하신 뒤 주문의 가격 또는 상품이 변경되었습니다:';
+
+  @override
+  String customerConfirmChangedTotal(String total) {
+    return '새 합계: $total. 확인하신 후 다시 확정해 주세요.';
+  }
+
+  @override
+  String customerOrderTotalDiffers(String total, String confirmed) {
+    return '메뉴가 방금 변경되어 최종 합계는 확인하신 $confirmed이(가) 아니라 $total입니다.';
   }
 
   @override

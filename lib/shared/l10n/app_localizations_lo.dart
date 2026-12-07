@@ -349,9 +349,6 @@ class AppLocalizationsLo extends AppLocalizations {
   String get customerOrderFailed => 'ບໍ່ສາມາດສັ່ງຊື້ໄດ້. ກະລຸນາລອງໃໝ່.';
 
   @override
-  String get customerPlaceOrder => 'ສັ່ງຊື້';
-
-  @override
   String get customerTransferOff => 'ການໂອນເງິນຍັງບໍ່ໄດ້ເປີດໃຊ້';
 
   @override
@@ -643,6 +640,20 @@ class AppLocalizationsLo extends AppLocalizations {
   @override
   String customerConfirmLine(int quantity, String name) {
     return '$quantity × $name';
+  }
+
+  @override
+  String get customerConfirmChangedTitle =>
+      'ລາຄາ ຫຼື ລາຍການໃນອໍເດີຂອງທ່ານປ່ຽນແປງຕັ້ງແຕ່ທ່ານເລືອກ:';
+
+  @override
+  String customerConfirmChangedTotal(String total) {
+    return 'ຍອດລວມໃໝ່: $total. ກະລຸນາກວດເບິ່ງ ແລ້ວຢືນຢັນອີກຄັ້ງ.';
+  }
+
+  @override
+  String customerOrderTotalDiffers(String total, String confirmed) {
+    return 'ເມນູຫາກໍປ່ຽນແປງ ດັ່ງນັ້ນຍອດລວມສຸດທ້າຍແມ່ນ $total ບໍ່ແມ່ນ $confirmed ທີ່ທ່ານຢືນຢັນ.';
   }
 
   @override

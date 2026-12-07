@@ -483,10 +483,6 @@
   "@customerOrderFailed": {
     "description": "Cart page: the order could not be sent."
   },
-  "customerPlaceOrder": "Đặt hàng",
-  "@customerPlaceOrder": {
-    "description": "Cart page: the order button."
-  },
   "customerTransferOff": "Chuyển khoản chưa được bật",
   "@customerTransferOff": {
     "description": "Cart page: bank transfer is not set up on the server."
@@ -896,6 +892,31 @@
         "type": "int"
       },
       "name": {
+        "type": "String"
+      }
+    }
+  },
+  "customerConfirmChangedTitle": "Giá hoặc món trong đơn vừa thay đổi so với lúc bạn chọn:",
+  "@customerConfirmChangedTitle": {
+    "description": "Cart confirmation screen: heading above the list of what changed in the menu since the customer chose, shown after they tap Pay and before anything is sent. Ends with a colon; the lines follow (same lines as the 409 list)."
+  },
+  "customerConfirmChangedTotal": "Tổng mới: {total}. Vui lòng xem lại rồi xác nhận lại.",
+  "@customerConfirmChangedTotal": {
+    "description": "Cart confirmation screen: the new total after the changes, {total} already formatted as a price. Asks the customer to review and confirm again; nothing has been sent yet.",
+    "placeholders": {
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "customerOrderTotalDiffers": "Thực đơn vừa đổi nên tổng tiền cuối cùng là {total}, khác {confirmed} bạn đã xác nhận.",
+  "@customerOrderTotalDiffers": {
+    "description": "Shown in a SnackBar after the order was accepted when the server's total ({total}) differs from the total the customer confirmed ({confirmed}) because the menu changed in the last seconds. Both already formatted as prices.",
+    "placeholders": {
+      "total": {
+        "type": "String"
+      },
+      "confirmed": {
         "type": "String"
       }
     }

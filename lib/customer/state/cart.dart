@@ -100,8 +100,12 @@ class Cart extends ChangeNotifier {
   /// Swaps every line's dish and toppings for their freshly loaded versions
   /// after the menu reloads (new price or name, same id), keeping quantities.
   /// A line whose dish **or** any of whose toppings is no longer on the menu
-  /// is removed. Returns how many lines were removed and how many changed
-  /// price, so the page can tell the customer.
+  /// is removed. A dish that no longer takes toppings (`allowToppings` now
+  /// false) keeps its line **without** the toppings: the server would refuse
+  /// the toppings (409), but the dish itself is still orderable, so the
+  /// customer keeps it (merged into the plain line if there is one). Returns
+  /// how many lines were removed and how many changed price, so the page can
+  /// tell the customer.
   ///
   /// Needed because a Map keeps its original key: without this, a line would
   /// keep the old prices.
@@ -126,7 +130,10 @@ class Cart extends ChangeNotifier {
         removed++;
         continue;
       }
-      final fresh = CartLine(item, lineToppings);
+      final fresh = CartLine(
+        item,
+        item.allowToppings ? lineToppings : const [],
+      );
       if (fresh.unitPrice != line.unitPrice) repriced++;
       updated[fresh] = (updated[fresh] ?? 0) + quantity;
     }

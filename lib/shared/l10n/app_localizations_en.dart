@@ -364,9 +364,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not place your order. Please try again.';
 
   @override
-  String get customerPlaceOrder => 'Place order';
-
-  @override
   String get customerTransferOff => 'Bank transfer is not turned on';
 
   @override
@@ -661,6 +658,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String customerConfirmLine(int quantity, String name) {
     return '$quantity × $name';
+  }
+
+  @override
+  String get customerConfirmChangedTitle =>
+      'Prices or items in your order changed since you chose them:';
+
+  @override
+  String customerConfirmChangedTotal(String total) {
+    return 'New total: $total. Please review and confirm again.';
+  }
+
+  @override
+  String customerOrderTotalDiffers(String total, String confirmed) {
+    return 'The menu just changed, so the final total is $total, not the $confirmed you confirmed.';
   }
 
   @override

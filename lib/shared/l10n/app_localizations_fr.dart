@@ -370,9 +370,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de passer la commande. Veuillez réessayer.';
 
   @override
-  String get customerPlaceOrder => 'Commander';
-
-  @override
   String get customerTransferOff => 'Le virement bancaire n’est pas activé';
 
   @override
@@ -674,6 +671,20 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String customerConfirmLine(int quantity, String name) {
     return '$quantity × $name';
+  }
+
+  @override
+  String get customerConfirmChangedTitle =>
+      'Les prix ou articles de votre commande ont changé depuis votre choix :';
+
+  @override
+  String customerConfirmChangedTotal(String total) {
+    return 'Nouveau total : $total. Veuillez vérifier puis confirmer à nouveau.';
+  }
+
+  @override
+  String customerOrderTotalDiffers(String total, String confirmed) {
+    return 'Le menu vient de changer, le total final est donc $total et non les $confirmed que vous avez confirmés.';
   }
 
   @override

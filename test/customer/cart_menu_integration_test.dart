@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_orders/customer/pages/cart_page.dart';
+import 'package:food_orders/customer/pages/checkout_confirm_page.dart';
 import 'package:food_orders/customer/pages/menu_page.dart';
 import 'package:food_orders/customer/state/cart.dart';
 import 'package:food_orders/customer/state/menu_state.dart';
@@ -73,13 +74,22 @@ void main() {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
-    MyOrders.instance.setApiForTest(
-      OrderApiClient(client: MockClient((_) async => http.Response('x', 409))),
-    );
     final served = [
       menuJson('xoi-thit', 'Xôi thịt', 25000),
       menuJson('che', 'Chè', 15000),
     ];
+    // The menu changes at the moment the server refuses the order (after the
+    // confirmation screen's own check saw the unchanged menu).
+    MyOrders.instance.setApiForTest(
+      OrderApiClient(
+        client: MockClient((_) async {
+          served
+            ..clear()
+            ..addAll(after);
+          return http.Response('x', 409);
+        }),
+      ),
+    );
     final menu = menuServing(served);
     await menu.load();
     inCart.forEach(Cart.instance.add);
@@ -94,10 +104,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // From now on the menu is the changed one.
-    served
-      ..clear()
-      ..addAll(after);
     await tester.enterText(find.byType(TextField), 'An');
     await tester.ensureVisible(find.text('Tiền mặt'));
     await tester.pump();
@@ -105,7 +111,15 @@ void main() {
     await tester.pump();
     await tester.ensureVisible(find.byType(FilledButton));
     await tester.pump();
-    await tester.tap(find.text('Đặt hàng'));
+    await tester.tap(find.text('Thanh toán'));
+    await tester.pumpAndSettle();
+    final pay = find.descendant(
+      of: find.byType(CheckoutConfirmPage),
+      matching: find.text('Thanh toán'),
+    );
+    await tester.ensureVisible(pay);
+    await tester.pump();
+    await tester.tap(pay);
     await tester.pumpAndSettle();
   }
 

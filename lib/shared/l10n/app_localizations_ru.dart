@@ -369,9 +369,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось оформить заказ. Попробуйте ещё раз.';
 
   @override
-  String get customerPlaceOrder => 'Оформить заказ';
-
-  @override
   String get customerTransferOff => 'Банковский перевод не включён';
 
   @override
@@ -666,6 +663,20 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String customerConfirmLine(int quantity, String name) {
     return '$quantity × $name';
+  }
+
+  @override
+  String get customerConfirmChangedTitle =>
+      'Цены или позиции в вашем заказе изменились с момента выбора:';
+
+  @override
+  String customerConfirmChangedTotal(String total) {
+    return 'Новая сумма: $total. Пожалуйста, проверьте и подтвердите ещё раз.';
+  }
+
+  @override
+  String customerOrderTotalDiffers(String total, String confirmed) {
+    return 'Меню только что изменилось, поэтому итоговая сумма — $total, а не $confirmed, которую вы подтвердили.';
   }
 
   @override

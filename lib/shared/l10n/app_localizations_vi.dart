@@ -352,9 +352,6 @@ class AppLocalizationsVi extends AppLocalizations {
   String get customerOrderFailed => 'Không thể đặt hàng. Vui lòng thử lại.';
 
   @override
-  String get customerPlaceOrder => 'Đặt hàng';
-
-  @override
   String get customerTransferOff => 'Chuyển khoản chưa được bật';
 
   @override
@@ -650,6 +647,20 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String customerConfirmLine(int quantity, String name) {
     return '$quantity × $name';
+  }
+
+  @override
+  String get customerConfirmChangedTitle =>
+      'Giá hoặc món trong đơn vừa thay đổi so với lúc bạn chọn:';
+
+  @override
+  String customerConfirmChangedTotal(String total) {
+    return 'Tổng mới: $total. Vui lòng xem lại rồi xác nhận lại.';
+  }
+
+  @override
+  String customerOrderTotalDiffers(String total, String confirmed) {
+    return 'Thực đơn vừa đổi nên tổng tiền cuối cùng là $total, khác $confirmed bạn đã xác nhận.';
   }
 
   @override

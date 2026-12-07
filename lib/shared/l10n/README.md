@@ -171,8 +171,8 @@ key, so `paymentBankTransferStatic` (shown by the restaurant) is unchanged;
 
 `customerCheckoutButton` and `customerConfirmPay` are both "Thanh toán" in `vi`
 on purpose (separate keys so a language can tell them apart). No existing key
-said the same, so none was reused for them; `customerPlaceOrder` stays until
-`checkout-confirm-page` removes it.
+said the same, so none was reused for them; `customerPlaceOrder` was removed
+by `checkout-confirm-page` (see the next section).
 
 - `vi`: agent drafts using the owner's words from the request, awaiting
   owner acceptance.
@@ -181,6 +181,26 @@ said the same, so none was reused for them; `customerPlaceOrder` stays until
   **unverified**. Formal register in `de` and `es`, natural short text in the
   others; "VietQR" is kept as written. No plural messages. The `×` in
   `customerConfirmLine` is plain text.
+
+## Price or item changed before paying (checkout-confirm-page, PAYUI14)
+
+3 keys were added to all 10 files: `customerConfirmChangedTitle` (a heading
+ending in a colon; the same bullet lines as the 409 list follow it),
+`customerConfirmChangedTotal` (`{total}`, already formatted with `formatVnd`)
+and `customerOrderTotalDiffers` (`{total}` is the server's total, `{confirmed}`
+the one the customer confirmed; both already formatted). The first two are
+shown on the confirmation screen when the menu changed since the customer chose
+(owner decision PAYUI14, 2026-12-06: no permanent note, explain only a real
+difference); the third is a SnackBar after the order was accepted at a different
+total. The per-line texts are the existing `customerChangeSoldOut`,
+`customerChangePrice` and `customerChangeToppingGone`. `customerPlaceOrder`
+("Đặt hàng") was removed from all 10 files (PAYUI15): nothing uses it.
+
+- `vi`: agent drafts, awaiting owner acceptance.
+- `en`: drafted.
+- `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
+  **unverified**. Formal register in `de` and `es`. No plural messages; no
+  apostrophes (so no ICU quoting issue in `fr`).
 
 ## Enlarged QR view and saving the QR to the phone (qr-viewer-l10n-strings)
 

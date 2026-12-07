@@ -372,9 +372,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'Die Bestellung konnte nicht aufgegeben werden. Bitte erneut versuchen.';
 
   @override
-  String get customerPlaceOrder => 'Bestellen';
-
-  @override
   String get customerTransferOff => 'Banküberweisung ist nicht aktiviert';
 
   @override
@@ -675,6 +672,20 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String customerConfirmLine(int quantity, String name) {
     return '$quantity × $name';
+  }
+
+  @override
+  String get customerConfirmChangedTitle =>
+      'Preise oder Artikel in Ihrer Bestellung haben sich seit Ihrer Auswahl geändert:';
+
+  @override
+  String customerConfirmChangedTotal(String total) {
+    return 'Neue Summe: $total. Bitte prüfen Sie die Bestellung und bestätigen Sie erneut.';
+  }
+
+  @override
+  String customerOrderTotalDiffers(String total, String confirmed) {
+    return 'Die Speisekarte hat sich gerade geändert, daher beträgt die Endsumme $total statt der bestätigten $confirmed.';
   }
 
   @override

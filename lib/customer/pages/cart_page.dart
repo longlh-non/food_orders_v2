@@ -12,6 +12,7 @@ import '../state/cart.dart';
 import '../state/menu_changes.dart';
 import '../state/menu_state.dart';
 import '../state/my_orders.dart';
+import 'checkout_confirm_page.dart';
 import 'payment_method_picker.dart';
 import 'payment_qr_page.dart';
 import 'static_qr_payment_page.dart';
@@ -68,6 +69,10 @@ class _CartPageState extends State<CartPage> {
   /// True while an order is on its way to the server: the button is
   /// disabled and shows a spinner, which also stops a double tap.
   var _sending = false;
+
+  /// True while the confirmation screen is open (a second tap on the button
+  /// must not push another one).
+  var _confirming = false;
 
   /// Why the last try failed (null: it didn't): shows the error under the
   /// total. Shown inline, not as a SnackBar, because a SnackBar would cover
@@ -155,29 +160,30 @@ class _CartPageState extends State<CartPage> {
     super.dispose();
   }
 
-  /// Checks the name, builds the order and sends it to the server, then waits
-  /// for the answer. On failure it keeps the cart and shows an error line.
-  /// On success it tracks the id in [MyOrders] and empties the cart. A
-  /// transfer order then replaces this page with its payment page
-  /// ([StaticQrPaymentPage] for the no-amount transfer); a cash
-  /// order shows a thank-you SnackBar and closes the page.
-  Future<void> _placeOrder() async {
-    final cart = Cart.instance;
+  /// Shows the "choose a payment method" prompt and clears the choice.
+  void _promptForMethod() {
+    setState(() {
+      _chooseFirst = true;
+      _method = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _chooseKey.currentContext;
+      if (mounted && target != null) Scrollable.ensureVisible(target);
+    });
+  }
+
+  /// The checkout button: checks the method and the name, then opens the
+  /// confirmation screen. Nothing is sent until the customer confirms there;
+  /// going back leaves the cart, the name and the method as they were.
+  Future<void> _checkout() async {
+    // A fast double tap must not push two confirmation screens.
+    if (_confirming) return;
     final name = _nameController.text.trim();
     final chosen = _method;
     final method = chosen != null && _isOffered(chosen) ? chosen : null;
     // Both checks run on one tap, so a missing name and a missing method are
     // both shown.
-    if (method == null) {
-      setState(() {
-        _chooseFirst = true;
-        _method = null;
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final target = _chooseKey.currentContext;
-        if (mounted && target != null) Scrollable.ensureVisible(target);
-      });
-    }
+    if (method == null) _promptForMethod();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -186,7 +192,43 @@ class _CartPageState extends State<CartPage> {
       );
       return;
     }
-    if (method == null || cart.isEmpty) return;
+    if (method == null || Cart.instance.isEmpty) return;
+    _confirming = true;
+    final bool? confirmed;
+    try {
+      confirmed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (_) => CheckoutConfirmPage(
+            customerName: name,
+            method: method,
+            menuState: widget.menuState,
+          ),
+        ),
+      );
+    } finally {
+      _confirming = false;
+    }
+    if (confirmed != true || !mounted || _sending) return;
+    await _placeOrder(name, method);
+  }
+
+  /// Builds the order and sends it to the server, then waits for the answer.
+  /// On failure it keeps the cart and shows an error line. On success it
+  /// tracks the id in [MyOrders] and empties the cart. A transfer order then
+  /// replaces this page with its payment page ([StaticQrPaymentPage] for the
+  /// no-amount transfer); a cash order shows a thank-you SnackBar and closes
+  /// the page. If the server's total differs from the one the customer
+  /// confirmed, a SnackBar says so (owner decision PAYUI14).
+  Future<void> _placeOrder(String name, PaymentMethod method) async {
+    final cart = Cart.instance;
+    // The method may have been switched off while the confirmation was open:
+    // ask again rather than fall back to cash silently.
+    if (!_isOffered(method)) {
+      _promptForMethod();
+      return;
+    }
+    if (cart.isEmpty) return;
+    final confirmedTotal = cart.total;
 
     // A new order (and id) per tap: a failed one never reached the server or
     // was rejected, so a retry starts fresh.
@@ -250,7 +292,33 @@ class _CartPageState extends State<CartPage> {
     if (!mounted) return;
     _nameController.clear();
     setState(() => _sending = false);
+    // The server priced the order from its own menu; say so if that is not
+    // the total the customer confirmed. The SnackBar lives in the app's
+    // messenger, so it stays over the next screen.
+    final placed = MyOrders.instance.orders.where((o) => o.id == order.id);
+    final differs = placed.isNotEmpty && placed.first.total != confirmedTotal;
+    void explainTotal({bool replaceCurrent = false}) {
+      if (!differs) return;
+      final messenger = ScaffoldMessenger.of(context);
+      // Over the transfer page nothing else is worth keeping on screen; on
+      // the cash path the thank-you comes first and this one queues behind.
+      if (replaceCurrent) messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          showCloseIcon: true,
+          duration: const Duration(seconds: 10),
+          content: Text(
+            AppLocalizations.of(context)!.customerOrderTotalDiffers(
+              formatVnd(placed.first.total),
+              formatVnd(confirmedTotal),
+            ),
+          ),
+        ),
+      );
+    }
+
     if (transfer) {
+      explainTotal(replaceCurrent: true);
       // Hand over to the payment page, replacing the cart (it is empty now).
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
@@ -268,6 +336,7 @@ class _CartPageState extends State<CartPage> {
         ),
       ),
     );
+    explainTotal();
     Navigator.of(context).pop();
   }
 
@@ -403,7 +472,7 @@ class _CartPageState extends State<CartPage> {
               _paymentChoice(l10n),
               const SizedBox(height: 12),
               // Total above a full-width button (not side by side): at large
-              // text "Đặt hàng" alone is wider than a phone.
+              // text "Thanh toán" alone is wider than a phone.
               Text(
                 l10n.customerCartTotal(formatVnd(cart.total)),
                 style: Theme.of(context).textTheme.titleLarge,
@@ -411,13 +480,13 @@ class _CartPageState extends State<CartPage> {
               const SizedBox(height: 12),
               if (_failure != null) _failureBlock(context, l10n),
               FilledButton(
-                onPressed: _sending ? null : _placeOrder,
+                onPressed: _sending ? null : _checkout,
                 child: _sending
                     ? const SizedBox.square(
                         dimension: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : Text(l10n.customerPlaceOrder),
+                    : Text(l10n.customerCheckoutButton),
               ),
             ],
           );

@@ -344,9 +344,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get customerOrderFailed => '无法下单，请重试。';
 
   @override
-  String get customerPlaceOrder => '下单';
-
-  @override
   String get customerTransferOff => '尚未开通银行转账';
 
   @override
@@ -625,6 +622,19 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String customerConfirmLine(int quantity, String name) {
     return '$quantity × $name';
+  }
+
+  @override
+  String get customerConfirmChangedTitle => '您订单中的价格或商品在您选择之后发生了变化：';
+
+  @override
+  String customerConfirmChangedTotal(String total) {
+    return '新的总计：$total。请检查后再次确认。';
+  }
+
+  @override
+  String customerOrderTotalDiffers(String total, String confirmed) {
+    return '菜单刚刚发生变化，因此最终总计为 $total，而不是您确认的 $confirmed。';
   }
 
   @override

@@ -267,8 +267,8 @@ void main() {
     ) async {
       Cart.instance.add(item);
       for (final (locale, button, message) in [
-        (const Locale('vi'), 'Đặt hàng', 'Vui lòng nhập tên của bạn'),
-        (const Locale('en'), 'Place order', 'Please enter your name'),
+        (const Locale('vi'), 'Thanh toán', 'Vui lòng nhập tên của bạn'),
+        (const Locale('en'), 'Checkout', 'Please enter your name'),
       ]) {
         await tester.pumpWidget(
           l10nApp(

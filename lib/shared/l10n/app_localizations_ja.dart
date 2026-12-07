@@ -345,9 +345,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get customerOrderFailed => '注文できませんでした。もう一度お試しください。';
 
   @override
-  String get customerPlaceOrder => '注文する';
-
-  @override
   String get customerTransferOff => '銀行振込は有効になっていません';
 
   @override
@@ -629,6 +626,19 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String customerConfirmLine(int quantity, String name) {
     return '$quantity × $name';
+  }
+
+  @override
+  String get customerConfirmChangedTitle => 'ご注文内の価格または商品が、選択後に変更されました：';
+
+  @override
+  String customerConfirmChangedTotal(String total) {
+    return '新しい合計：$total。内容をご確認のうえ、もう一度確定してください。';
+  }
+
+  @override
+  String customerOrderTotalDiffers(String total, String confirmed) {
+    return 'メニューが変更されたため、最終的な合計は、確認された $confirmed ではなく $total です。';
   }
 
   @override

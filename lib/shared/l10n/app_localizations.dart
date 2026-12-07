@@ -690,12 +690,6 @@ abstract class AppLocalizations {
   /// **'Không thể đặt hàng. Vui lòng thử lại.'**
   String get customerOrderFailed;
 
-  /// Cart page: the order button.
-  ///
-  /// In vi, this message translates to:
-  /// **'Đặt hàng'**
-  String get customerPlaceOrder;
-
   /// Cart page: bank transfer is not set up on the server.
   ///
   /// In vi, this message translates to:
@@ -1211,6 +1205,24 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'{quantity} × {name}'**
   String customerConfirmLine(int quantity, String name);
+
+  /// Cart confirmation screen: heading above the list of what changed in the menu since the customer chose, shown after they tap Pay and before anything is sent. Ends with a colon; the lines follow (same lines as the 409 list).
+  ///
+  /// In vi, this message translates to:
+  /// **'Giá hoặc món trong đơn vừa thay đổi so với lúc bạn chọn:'**
+  String get customerConfirmChangedTitle;
+
+  /// Cart confirmation screen: the new total after the changes, {total} already formatted as a price. Asks the customer to review and confirm again; nothing has been sent yet.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tổng mới: {total}. Vui lòng xem lại rồi xác nhận lại.'**
+  String customerConfirmChangedTotal(String total);
+
+  /// Shown in a SnackBar after the order was accepted when the server's total ({total}) differs from the total the customer confirmed ({confirmed}) because the menu changed in the last seconds. Both already formatted as prices.
+  ///
+  /// In vi, this message translates to:
+  /// **'Thực đơn vừa đổi nên tổng tiền cuối cùng là {total}, khác {confirmed} bạn đã xác nhận.'**
+  String customerOrderTotalDiffers(String total, String confirmed);
 
   /// Payment page: short line under the QR picture, also the tap target's semantics hint. The QR opens in an enlarged view when tapped.
   ///
