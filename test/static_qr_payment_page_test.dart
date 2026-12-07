@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_orders/customer/api/payment_client.dart';
+import 'package:food_orders/customer/download/image_save.dart' show SaveOutcome;
 import 'package:food_orders/customer/pages/static_qr_payment_page.dart';
 import 'package:food_orders/customer/state/my_orders.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
@@ -70,7 +71,7 @@ const testOrderKey = 'k0123456789abcdefghijklmnopqrstuvwxyzABCD_-';
 void main() {
   late List<String> imageUrls;
   late List<(String, String)> saves;
-  late bool saveResult;
+  late SaveOutcome saveResult;
   late int infoCalls;
   late Future<http.Response> Function() onInfo;
   late List<http.Request> posts;
@@ -81,7 +82,7 @@ void main() {
   setUp(() {
     imageUrls = [];
     saves = [];
-    saveResult = true;
+    saveResult = SaveOutcome.shared;
     infoCalls = 0;
     onInfo = () async =>
         json({'transferEnabled': false, 'staticQrImage': 'qr-shop.png'});
@@ -183,6 +184,7 @@ void main() {
             saves.add((url, name));
             return saveResult;
           },
+          prepareImage: (_, _) async {},
           copyText: copy,
           imageProvider:
               provider ??
@@ -215,7 +217,7 @@ void main() {
       expect(find.text(message), findsOneWidget);
       expect(imageUrls, isNotEmpty);
       expect(imageUrls.toSet(), {'/api/images/qr-shop.png'});
-      expect(imageUrls.single, OrderApiClient.imageUrlForName('qr-shop.png'));
+      expect(imageUrls.first, OrderApiClient.imageUrlForName('qr-shop.png'));
       final image = tester.widget<Image>(find.byType(Image));
       expect(image.fit, BoxFit.contain);
       expect(image.semanticLabel, 'Mã QR chuyển khoản của quán');
@@ -373,7 +375,7 @@ void main() {
       expect(saves, [('/api/images/qr-shop.png', 'qr-shop.png')]);
       expect(find.text('Không tải xuống được mã QR'), findsNothing);
 
-      saveResult = false;
+      saveResult = SaveOutcome.failed;
       await tester.tap(downloadButton());
       await tester.pump();
       expect(saves, hasLength(2));

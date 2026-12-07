@@ -10,13 +10,16 @@ import '../../shared/money.dart';
 import '../api/payment_client.dart';
 import '../clipboard/copy_text.dart' as clipboard;
 import '../download/image_download.dart' as download;
+import '../download/image_save.dart' as image_save;
 import '../state/my_orders.dart';
 import '../static_transfer_note.dart';
+import 'qr_image_viewer_page.dart';
 
-/// Saves the picture at a same-origin `/api/images/<file>` address under
-/// [fileName]; false when nothing was saved. The app uses
-/// `image_download.dart`; tests pass a fake.
-typedef SaveImage = Future<bool> Function(String imageUrl, String fileName);
+export 'qr_image_viewer_page.dart' show SaveImage;
+
+/// Fetches and checks the picture ahead of the tap, so the share menu can
+/// open at once. The app uses `image_save.dart`; tests pass a fake.
+typedef PrepareImage = Future<void> Function(String imageUrl, String fileName);
 
 /// Puts [text] on the clipboard; false when it couldn't. The app uses
 /// `copy_text.dart` (with the `http://` fallback); tests pass a fake.
@@ -46,6 +49,8 @@ class StaticQrPaymentPage extends StatefulWidget {
     this.paymentClient,
     this.canSaveImage,
     this.saveImage,
+    this.prepareImage,
+    this.canShareFiles,
     this.copyText,
     this.imageProvider,
   });
@@ -59,8 +64,17 @@ class StaticQrPaymentPage extends StatefulWidget {
   /// answer (web only).
   final bool? canSaveImage;
 
-  /// Saves the picture. Defaults to the browser download.
+  /// Saves the picture (share menu, else download). Defaults to
+  /// `image_save.dart`'s `saveImage`.
   final SaveImage? saveImage;
+
+  /// Prepares the picture once it is shown. Defaults to `image_save.dart`.
+  final PrepareImage? prepareImage;
+
+  /// Whether the browser can share files (for the hint under the button).
+  /// Defaults to the save module's `canShareFiles` (true only on a secure page
+  /// whose browser has `navigator.canShare`).
+  final bool? canShareFiles;
 
   /// Copies the transfer note. Defaults to `copy_text.dart`.
   final CopyText? copyText;
@@ -94,6 +108,9 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
 
   /// Bumped by Retry, so the picture is fetched again.
   int _attempt = 0;
+
+  /// The attempt whose picture has been drawn (tappable, prepared).
+  int? _loadedAttempt;
 
   /// Drops answers of info requests that were replaced meanwhile.
   int _infoToken = 0;
@@ -188,24 +205,48 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
     });
   }
 
-  Future<void> _download(String url, String fileName) async {
-    final save = widget.saveImage ?? download.saveImageFile;
-    bool ok;
+  Future<image_save.SaveOutcome> _save(String url, String fileName) async {
+    final save = widget.saveImage ?? image_save.saveImage;
     try {
-      ok = await save(url, fileName);
+      return await save(url, fileName);
     } on Object {
-      ok = false;
+      return image_save.SaveOutcome.failed;
     }
-    if (ok || !mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.of(context)!.paymentStaticDownloadFailed,
-          ),
+  }
+
+  /// Called once the picture has been drawn (during a build, so the work
+  /// waits for the end of the frame): makes it tappable and prepares it for
+  /// saving, once per attempt.
+  void _onPictureShown(String url, bool offerSave) {
+    final attempt = _attempt;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _loadedAttempt == attempt || attempt != _attempt) return;
+      setState(() => _loadedAttempt = attempt);
+      final name = _imageName;
+      if (offerSave && name != null) {
+        final prepare = widget.prepareImage ?? image_save.prepareImage;
+        // The result doesn't matter: a failed prepare is retried by the save.
+        unawaited(
+          Future<void>.sync(() => prepare(url, name)).catchError((Object _) {}),
+        );
+      }
+    });
+  }
+
+  void _openViewer(String url, bool offerSave) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => QrImageViewerPage(
+          url: url,
+          fileName: _imageName!,
+          imageProvider: widget.imageProvider ?? NetworkImage.new,
+          canSave: offerSave,
+          save: _save,
+          canShareFiles: widget.canShareFiles ?? image_save.canShareFiles,
         ),
-      );
+      ),
+    );
   }
 
   /// Copies only the items text. When every way of copying fails, the page
@@ -366,13 +407,15 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
           style: theme.textTheme.titleMedium,
         ),
         const SizedBox(height: 16),
-        _qrArea(context, l10n, url),
+        _qrArea(context, l10n, url, showDownload),
         if (showDownload) ...[
           const SizedBox(height: 8),
-          FilledButton.icon(
-            onPressed: () => _download(url, _imageName!),
-            icon: const Icon(Icons.download),
-            label: Text(l10n.paymentStaticDownload),
+          QrSaveControls(
+            key: ValueKey('save$_attempt'),
+            url: url,
+            fileName: _imageName!,
+            save: _save,
+            canShareFiles: widget.canShareFiles ?? image_save.canShareFiles,
           ),
         ],
         const SizedBox(height: 16),
@@ -424,7 +467,12 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
 
   /// The QR picture, a spinner while the info loads, or (no picture, or it
   /// failed to load) a short message with Retry.
-  Widget _qrArea(BuildContext context, AppLocalizations l10n, String? url) {
+  Widget _qrArea(
+    BuildContext context,
+    AppLocalizations l10n,
+    String? url,
+    bool offerSave,
+  ) {
     if (_loadingInfo) {
       return const SizedBox(
         height: 240,
@@ -433,25 +481,54 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
     }
     if (url == null || _qrUnavailable) return _qrFailed(context, l10n);
     final provider = (widget.imageProvider ?? NetworkImage.new)(url);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 360),
-      child: Image(
-        key: ValueKey(_attempt),
-        image: provider,
-        fit: BoxFit.contain,
-        semanticLabel: l10n.paymentStaticQrSemantics,
-        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
-            wasSynchronouslyLoaded || frame != null
-            ? child
-            : const SizedBox(
-                height: 240,
-                child: Center(child: CircularProgressIndicator()),
-              ),
-        errorBuilder: (context, error, stackTrace) {
-          _markImageFailed();
-          return _qrFailed(context, l10n);
-        },
-      ),
+    final loaded = _loadedAttempt == _attempt;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 360),
+          child: Image(
+            key: ValueKey(_attempt),
+            image: provider,
+            fit: BoxFit.contain,
+            semanticLabel: l10n.paymentStaticQrSemantics,
+            frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+              if (!wasSynchronouslyLoaded && frame == null) {
+                return const SizedBox(
+                  height: 240,
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              _onPictureShown(url, offerSave);
+              if (!loaded) return child;
+              // Only a drawn picture is tappable.
+              return Semantics(
+                button: true,
+                hint: l10n.paymentStaticQrTapToEnlarge,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: () => _openViewer(url, offerSave),
+                    child: child,
+                  ),
+                ),
+              );
+            },
+            errorBuilder: (context, error, stackTrace) {
+              _markImageFailed();
+              return _qrFailed(context, l10n);
+            },
+          ),
+        ),
+        if (loaded) ...[
+          const SizedBox(height: 4),
+          Text(
+            l10n.paymentStaticQrTapToEnlarge,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ],
     );
   }
 

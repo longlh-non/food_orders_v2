@@ -33,6 +33,19 @@ web.File _fileOf(CheckedImage image) => web.File(
 web.ShareData _dataOf(CheckedImage image) =>
     web.ShareData(files: [_fileOf(image)].toJS);
 
+/// True on a secure page whose browser has `navigator.canShare`. It cannot
+/// test a real file without one; [_canShareFiles] still checks at save time.
+bool get canShareFiles {
+  try {
+    if (!web.window.isSecureContext) return false;
+    final nav = web.window.navigator as JSObject;
+    return nav.hasProperty('canShare'.toJS).toDart &&
+        nav['canShare'].typeofEquals('function');
+  } on Object {
+    return false;
+  }
+}
+
 bool _canShareFiles(CheckedImage image) {
   try {
     if (!web.window.isSecureContext) return false;
