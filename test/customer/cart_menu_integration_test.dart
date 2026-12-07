@@ -99,6 +99,10 @@ void main() {
       ..clear()
       ..addAll(after);
     await tester.enterText(find.byType(TextField), 'An');
+    await tester.ensureVisible(find.text('Tiền mặt'));
+    await tester.pump();
+    await tester.tap(find.text('Tiền mặt'));
+    await tester.pump();
     await tester.ensureVisible(find.byType(FilledButton));
     await tester.pump();
     await tester.tap(find.text('Đặt hàng'));

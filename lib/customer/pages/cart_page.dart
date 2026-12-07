@@ -8,11 +8,11 @@ import '../../shared/l10n.dart';
 import '../../shared/models/order.dart';
 import '../../shared/money.dart';
 import '../api/payment_client.dart';
-import '../../shared/localized_labels.dart';
 import '../state/cart.dart';
 import '../state/menu_changes.dart';
 import '../state/menu_state.dart';
 import '../state/my_orders.dart';
+import 'payment_method_picker.dart';
 import 'payment_qr_page.dart';
 import 'static_qr_payment_page.dart';
 
@@ -83,9 +83,16 @@ class _CartPageState extends State<CartPage> {
   /// doesn't write its answer under the newer failure.
   int _attempt = 0;
 
-  /// What the customer picked. Cash is the default, so nobody pays by
-  /// transfer by accident.
-  var _method = PaymentMethod.cash;
+  /// What the customer picked; null until they tap a card (nothing is
+  /// preselected, so the choice is always theirs).
+  PaymentMethod? _method;
+
+  /// True after an order tap with no usable method: shows the prompt under
+  /// the picker until a method is tapped.
+  var _chooseFirst = false;
+
+  /// On the prompt line, so it can be scrolled into view.
+  final _chooseKey = GlobalKey();
 
   /// Null while the "is transfer set up?" check runs; then true or false.
   /// A failed check counts as false. It never blocks cash.
@@ -126,7 +133,8 @@ class _CartPageState extends State<CartPage> {
     setState(() {
       _staticQrReady = staticReady;
       _transferEnabled = enabled;
-      if (!_isOffered(_method)) _method = PaymentMethod.cash;
+      final chosen = _method;
+      if (chosen != null && !_isOffered(chosen)) _method = null;
     });
   }
 
@@ -156,6 +164,20 @@ class _CartPageState extends State<CartPage> {
   Future<void> _placeOrder() async {
     final cart = Cart.instance;
     final name = _nameController.text.trim();
+    final chosen = _method;
+    final method = chosen != null && _isOffered(chosen) ? chosen : null;
+    // Both checks run on one tap, so a missing name and a missing method are
+    // both shown.
+    if (method == null) {
+      setState(() {
+        _chooseFirst = true;
+        _method = null;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _chooseKey.currentContext;
+        if (mounted && target != null) Scrollable.ensureVisible(target);
+      });
+    }
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -164,11 +186,10 @@ class _CartPageState extends State<CartPage> {
       );
       return;
     }
-    if (cart.isEmpty) return;
+    if (method == null || cart.isEmpty) return;
 
     // A new order (and id) per tap: a failed one never reached the server or
     // was rejected, so a retry starts fresh.
-    final method = _isOffered(_method) ? _method : PaymentMethod.cash;
     final transfer = method != PaymentMethod.cash;
     final order = Order(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
@@ -379,7 +400,7 @@ class _CartPageState extends State<CartPage> {
                 ),
               ),
               const SizedBox(height: 12),
-              _paymentChoice(),
+              _paymentChoice(l10n),
               const SizedBox(height: 12),
               // Total above a full-width button (not side by side): at large
               // text "Đặt hàng" alone is wider than a phone.
@@ -405,43 +426,59 @@ class _CartPageState extends State<CartPage> {
     );
   }
 
-  /// Cash and "Chuyển khoản" (the no-amount transfer); the suspended old
-  /// transfer only when [CartPage.offerAmountQr] is on. A transfer choice is
+  /// The heading, the picker (cash and the no-amount transfer; the
+  /// suspended old transfer only when [CartPage.offerAmountQr] is on) and,
+  /// after an order tap with no method, the prompt. A transfer card is
   /// disabled, with the reason, until the server says it is set up.
-  Widget _paymentChoice() {
-    final l10n = AppLocalizations.of(context)!;
-    return RadioGroup<PaymentMethod>(
-      groupValue: _method,
-      onChanged: (value) {
-        if (value == null || _sending) return;
-        setState(() => _method = value);
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          RadioListTile<PaymentMethod>(
-            value: PaymentMethod.cash,
-            title: Text(PaymentMethod.cash.localized(l10n)),
-          ),
-          RadioListTile<PaymentMethod>(
-            value: PaymentMethod.bank_transfer_static,
-            enabled: _isOffered(PaymentMethod.bank_transfer_static),
-            title: Text(PaymentMethod.bank_transfer_static.localized(l10n)),
-            subtitle: _staticQrReady == false
-                ? Text(l10n.customerTransferOff)
-                : null,
-          ),
-          if (widget.offerAmountQr)
-            RadioListTile<PaymentMethod>(
-              value: PaymentMethod.bank_transfer,
-              enabled: _isOffered(PaymentMethod.bank_transfer),
-              title: Text(PaymentMethod.bank_transfer.localized(l10n)),
-              subtitle: _transferEnabled == false
-                  ? Text(l10n.customerTransferOff)
-                  : null,
+  Widget _paymentChoice(AppLocalizations l10n) {
+    final methods = [
+      PaymentMethod.cash,
+      PaymentMethod.bank_transfer_static,
+      if (widget.offerAmountQr) PaymentMethod.bank_transfer,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.customerPayMethodTitle,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        PaymentMethodPicker(
+          methods: methods,
+          selected: _method,
+          enabled: {
+            for (final m in methods)
+              if (_isOffered(m)) m,
+          },
+          showOffReason: {
+            if (_staticQrReady == false) PaymentMethod.bank_transfer_static,
+            if (_transferEnabled == false) PaymentMethod.bank_transfer,
+          },
+          onSelected: (value) {
+            if (_sending) return;
+            setState(() {
+              _method = value;
+              _chooseFirst = false;
+            });
+          },
+        ),
+        if (_chooseFirst)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            // A live region, so screen readers announce it.
+            child: Semantics(
+              key: _chooseKey,
+              liveRegion: true,
+              child: Text(
+                l10n.customerChooseMethodFirst,
+                // A theme role, so the prompt follows the app's text size.
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: Theme.of(context).colorScheme.error),
+              ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

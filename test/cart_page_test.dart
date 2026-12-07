@@ -3,18 +3,21 @@ import 'dart:convert';
 
 // ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/l10n_app.dart';
 
 import 'package:food_orders/customer/api/payment_client.dart';
 import 'package:food_orders/customer/pages/cart_page.dart';
+import 'package:food_orders/customer/pages/payment_method_picker.dart';
 import 'package:food_orders/customer/pages/payment_qr_page.dart';
 import 'package:food_orders/customer/pages/static_qr_payment_page.dart';
 import 'package:food_orders/customer/state/cart.dart';
 import 'package:food_orders/customer/state/menu_state.dart';
 import 'package:food_orders/customer/state/my_orders.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
+import 'package:food_orders/shared/l10n.dart';
 import 'package:food_orders/shared/models/menu_item.dart';
 import 'package:food_orders/shared/models/order.dart';
 import 'package:food_orders/shared/models/topping.dart';
@@ -107,6 +110,22 @@ void main() {
   setUp(reset);
   tearDown(reset);
 
+  /// Scrolls to the option with [label] and taps it.
+  Future<void> chooseMethod(WidgetTester tester, String label) async {
+    final option = find.text(label);
+    await tester.ensureVisible(option);
+    await tester.pumpAndSettle();
+    await tester.tap(option);
+    await tester.pump();
+  }
+
+  /// The card text for [method] in Vietnamese.
+  String optionLabel(PaymentMethod method) => switch (method) {
+    PaymentMethod.cash => 'Tiền mặt',
+    PaymentMethod.bank_transfer_static => 'Chuyển khoản VietQR',
+    PaymentMethod.bank_transfer => 'Chuyển khoản',
+  };
+
   /// Opens the cart from a home page (so it can pop), with the repository
   /// talking to [respond]. Returns how many requests were sent.
   Future<List<http.Request>> openCart(
@@ -116,6 +135,9 @@ void main() {
     String? staticQr = 'qr-shop.png',
     bool offerAmountQr = false,
     MenuState? menuState,
+    // Nothing is preselected in the cart, so by default the helper taps cash
+    // first (like a customer); pass null to leave the choice open.
+    PaymentMethod? method = PaymentMethod.cash,
   }) async {
     final sent = <http.Request>[];
     MyOrders.instance.setApiForTest(
@@ -150,10 +172,19 @@ void main() {
     await tester.tap(find.text('open cart'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'An');
+    if (method != null) await chooseMethod(tester, optionLabel(method));
     return sent;
   }
 
   Finder placeButton() => find.byType(FilledButton);
+
+  /// Brings the order button fully on screen. The button is the last thing
+  /// in the list, so scroll to the end (`ensureVisible` can fall short while
+  /// the list's length estimate is still settling).
+  Future<void> showButton(WidgetTester tester) async {
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -5000));
+    await tester.pumpAndSettle();
+  }
 
   testWidgets('empty cart shows the Vietnamese title and empty text', (
     tester,
@@ -206,12 +237,10 @@ void main() {
   Map<String, dynamic> body(http.Request r) =>
       jsonDecode(r.body) as Map<String, dynamic>;
 
-  Future<void> chooseTransfer(WidgetTester tester) async {
-    await tester.tap(find.text('Chuyển khoản'));
-    await tester.pump();
-  }
+  Future<void> chooseTransfer(WidgetTester tester) =>
+      chooseMethod(tester, 'Chuyển khoản VietQR');
 
-  testWidgets('default is Tiền mặt: posts cash + preparing, no paymentDueAt', (
+  testWidgets('Tiền mặt chosen: posts cash + preparing, no paymentDueAt', (
     tester,
   ) async {
     final sent = await openCart(tester, (r) async => echo(r));
@@ -230,14 +259,16 @@ void main() {
   testWidgets('two choices: cash and "Chuyển khoản"; the old transfer is '
       'not offered', (tester) async {
     await openCart(tester, (r) async => echo(r), transferEnabled: true);
-    expect(find.byType(RadioListTile<PaymentMethod>), findsNWidgets(2));
-    expect(find.text('Tiền mặt'), findsOneWidget);
-    expect(find.text('Chuyển khoản'), findsOneWidget);
-    final transfer = tester.widget<RadioListTile<PaymentMethod>>(
-      find.widgetWithText(RadioListTile<PaymentMethod>, 'Chuyển khoản'),
+    final picker = tester.widget<PaymentMethodPicker>(
+      find.byType(PaymentMethodPicker),
     );
-    expect(transfer.value, PaymentMethod.bank_transfer_static);
-    expect(transfer.enabled, isTrue);
+    expect(picker.methods, [
+      PaymentMethod.cash,
+      PaymentMethod.bank_transfer_static,
+    ]);
+    expect(picker.enabled, contains(PaymentMethod.bank_transfer_static));
+    expect(find.text('Tiền mặt'), findsOneWidget);
+    expect(find.text('Chuyển khoản VietQR'), findsOneWidget);
     expect(offerAmountQrTransfer, isFalse);
   });
 
@@ -296,19 +327,19 @@ void main() {
       staticQr: null,
       offerAmountQr: true,
     );
-    final tiles = find.byType(RadioListTile<PaymentMethod>);
-    expect(tiles, findsNWidgets(3));
-    final old = tester.widget<RadioListTile<PaymentMethod>>(tiles.at(2));
-    expect(old.value, PaymentMethod.bank_transfer);
-    expect(old.enabled, isTrue);
-    // The static one is off (no picture).
-    expect(
-      tester.widget<RadioListTile<PaymentMethod>>(tiles.at(1)).enabled,
-      isFalse,
+    final picker = tester.widget<PaymentMethodPicker>(
+      find.byType(PaymentMethodPicker),
     );
+    expect(picker.methods, [
+      PaymentMethod.cash,
+      PaymentMethod.bank_transfer_static,
+      PaymentMethod.bank_transfer,
+    ]);
+    // The old one is on; the static one is off (no picture).
+    expect(picker.enabled, contains(PaymentMethod.bank_transfer));
+    expect(picker.enabled, isNot(contains(PaymentMethod.bank_transfer_static)));
 
-    await tester.tap(tiles.at(2));
-    await tester.pump();
+    await chooseMethod(tester, 'Chuyển khoản');
     await tester.tap(find.text('Đặt hàng'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -326,15 +357,12 @@ void main() {
       transferEnabled: false,
       offerAmountQr: true,
     );
-    final tiles = find.byType(RadioListTile<PaymentMethod>);
-    expect(
-      tester.widget<RadioListTile<PaymentMethod>>(tiles.at(2)).enabled,
-      isFalse,
+    final picker = tester.widget<PaymentMethodPicker>(
+      find.byType(PaymentMethodPicker),
     );
-    expect(
-      tester.widget<RadioListTile<PaymentMethod>>(tiles.at(1)).enabled,
-      isTrue,
-    );
+    expect(picker.methods, hasLength(3));
+    expect(picker.enabled, isNot(contains(PaymentMethod.bank_transfer)));
+    expect(picker.enabled, contains(PaymentMethod.bank_transfer_static));
   });
 
   for (final (label, enabled, staticQr) in <(String, bool?, String?)>[
@@ -353,8 +381,9 @@ void main() {
       );
 
       expect(find.text('Chuyển khoản chưa được bật'), findsOneWidget);
-      await tester.tap(find.text('Chuyển khoản'), warnIfMissed: false);
+      await tester.tap(find.text('Chuyển khoản VietQR'), warnIfMissed: false);
       await tester.pump();
+      await chooseMethod(tester, 'Tiền mặt');
       await tester.tap(find.text('Đặt hàng'));
       await tester.pumpAndSettle();
 
@@ -445,6 +474,12 @@ void main() {
   );
 
   Future<void> placeAndSettle(WidgetTester tester) async {
+    // The list builds lazily: scroll until the button exists first.
+    await tester.scrollUntilVisible(
+      placeButton(),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.ensureVisible(placeButton());
     await tester.pump();
     await tester.tap(find.text('Đặt hàng'));
@@ -693,13 +728,12 @@ void main() {
     final sent = await openCart(
       tester,
       (_) async => http.Response('Too many unpaid transfer orders', 503),
+      method: null,
     );
     await chooseTransfer(tester);
     PaymentMethod? chosen() => tester
-        .widget<RadioGroup<PaymentMethod>>(
-          find.byType(RadioGroup<PaymentMethod>),
-        )
-        .groupValue;
+        .widget<PaymentMethodPicker>(find.byType(PaymentMethodPicker))
+        .selected;
     expect(chosen(), PaymentMethod.bank_transfer_static);
 
     await placeAndSettle(tester);
@@ -725,7 +759,7 @@ void main() {
       return calls == 1
           ? http.Response('Too many unpaid transfer orders', 503)
           : echo(r);
-    });
+    }, method: null);
     await chooseTransfer(tester);
     await placeAndSettle(tester);
     await placeAndSettle(tester);
@@ -784,17 +818,15 @@ void main() {
           scrollable: list,
         );
         await tester.enterText(find.byType(TextField), 'An');
-        if (transfer) {
-          await tester.scrollUntilVisible(
-            find.text('Chuyển khoản'),
-            100,
-            scrollable: list,
-          );
-          await tester.tap(find.text('Chuyển khoản'));
-          await tester.pump();
-        }
+        final label = transfer ? 'Chuyển khoản VietQR' : 'Tiền mặt';
+        await tester.scrollUntilVisible(
+          find.text(label),
+          100,
+          scrollable: list,
+        );
+        await chooseMethod(tester, label);
         await tester.scrollUntilVisible(placeButton(), 100, scrollable: list);
-        await tester.pumpAndSettle();
+        await showButton(tester);
         await tester.tap(placeButton());
         await tester.pumpAndSettle();
         final failure = tester.getRect(find.textContaining(first));
@@ -989,8 +1021,14 @@ void main() {
         scrollable: list,
       );
       await tester.enterText(find.byType(TextField), 'An');
+      await tester.scrollUntilVisible(
+        find.text('Tiền mặt'),
+        100,
+        scrollable: list,
+      );
+      await chooseMethod(tester, 'Tiền mặt');
       await tester.scrollUntilVisible(placeButton(), 100, scrollable: list);
-      await tester.pumpAndSettle();
+      await showButton(tester);
       await tester.tap(placeButton());
       await tester.pumpAndSettle();
       // No scrolling: the failure line is on screen right after the tap.
@@ -1043,15 +1081,9 @@ void main() {
           scrollable: list,
         );
       }
-      if (pickTransfer) {
-        await tester.scrollUntilVisible(
-          find.text('Chuyển khoản'),
-          100,
-          scrollable: list,
-        );
-        await tester.tap(find.text('Chuyển khoản'));
-        await tester.pump();
-      }
+      final label = pickTransfer ? 'Chuyển khoản VietQR' : 'Tiền mặt';
+      await tester.scrollUntilVisible(find.text(label), 100, scrollable: list);
+      await chooseMethod(tester, label);
       // The name field is above the payment choice. At the bigger theme text
       // the list has scrolled far enough to drop it from the built range, so
       // look for it upwards (a no-op when it is still on screen).
@@ -1064,8 +1096,7 @@ void main() {
       await tester.scrollUntilVisible(placeButton(), 100, scrollable: list);
       await tester.pumpAndSettle();
       // The longer Vietnamese text can leave the button half below the fold.
-      await tester.ensureVisible(placeButton());
-      await tester.pumpAndSettle();
+      await showButton(tester);
       await tester.tap(placeButton());
       await tester.pumpAndSettle();
 
@@ -1077,4 +1108,304 @@ void main() {
       expect(failure.bottom, lessThanOrEqualTo(800));
     });
   }
+
+  // ---- the payment method cards ----
+
+  /// The tappable card that holds [label].
+  Finder cardOf(String label) =>
+      find.ancestor(of: find.text(label), matching: find.byType(InkWell)).first;
+
+  const promptText = 'Vui lòng chọn phương thức thanh toán';
+
+  testWidgets('nothing preselected: ordering sends nothing and says why', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final sent = await openCart(tester, (r) async => echo(r), method: null);
+    expect(find.text(promptText), findsNothing);
+    for (final label in ['Tiền mặt', 'Chuyển khoản VietQR']) {
+      await tester.ensureVisible(find.text(label));
+      expect(
+        tester.getSemantics(find.text(label)),
+        isSemantics(isSelected: false, isButton: true),
+        reason: label,
+      );
+    }
+    expect(find.byIcon(Icons.check_circle), findsNothing);
+
+    await tester.ensureVisible(placeButton());
+    await tester.pump();
+    await tester.tap(find.text('Đặt hàng'));
+    await tester.pumpAndSettle();
+
+    expect(sent, isEmpty);
+    expect(find.text(promptText), findsOneWidget);
+    final view = tester.view.physicalSize / tester.view.devicePixelRatio;
+    final rect = tester.getRect(find.text(promptText));
+    expect(rect.top, greaterThanOrEqualTo(0));
+    expect(rect.bottom, lessThanOrEqualTo(view.height));
+    // Under the picker, not above it.
+    expect(
+      rect.top,
+      greaterThanOrEqualTo(tester.getRect(cardOf('Tiền mặt')).bottom),
+    );
+    expect(find.text('Vui lòng nhập tên của bạn'), findsNothing);
+    expect(Cart.instance.isEmpty, isFalse);
+    handle.dispose();
+  });
+
+  testWidgets('no method and no name: both are shown, nothing is sent', (
+    tester,
+  ) async {
+    final sent = await openCart(tester, (r) async => echo(r), method: null);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.ensureVisible(placeButton());
+    await tester.pump();
+    await tester.tap(find.text('Đặt hàng'));
+    await tester.pump();
+    expect(find.text(promptText), findsOneWidget);
+    expect(find.text('Vui lòng nhập tên của bạn'), findsOneWidget);
+    expect(sent, isEmpty);
+  });
+
+  testWidgets('selecting highlights the card, shows the check, hides the '
+      'prompt, and moves with the next tap', (tester) async {
+    final handle = tester.ensureSemantics();
+    await openCart(tester, (r) async => echo(r), method: null);
+    await tester.ensureVisible(placeButton());
+    await tester.pump();
+    await tester.tap(find.text('Đặt hàng'));
+    await tester.pump();
+    expect(find.text(promptText), findsOneWidget);
+
+    await chooseMethod(tester, 'Tiền mặt');
+    expect(find.text(promptText), findsNothing);
+    expect(
+      tester.getSemantics(find.text('Tiền mặt')),
+      isSemantics(
+        isSelected: true,
+        isButton: true,
+        isInMutuallyExclusiveGroup: true,
+      ),
+    );
+    expect(
+      tester.getSemantics(find.text('Chuyển khoản VietQR')),
+      isSemantics(isSelected: false, isInMutuallyExclusiveGroup: true),
+    );
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    final check = tester.getCenter(find.byIcon(Icons.check_circle));
+    expect(tester.getRect(cardOf('Tiền mặt')).contains(check), isTrue);
+
+    await chooseMethod(tester, 'Chuyển khoản VietQR');
+    expect(
+      tester.getSemantics(find.text('Tiền mặt')),
+      isSemantics(isSelected: false),
+    );
+    expect(
+      tester.getSemantics(find.text('Chuyển khoản VietQR')),
+      isSemantics(isSelected: true),
+    );
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    final check2 = tester.getCenter(find.byIcon(Icons.check_circle));
+    expect(
+      tester.getRect(cardOf('Chuyển khoản VietQR')).contains(check2),
+      isTrue,
+    );
+    handle.dispose();
+  });
+
+  testWidgets('each card shows its icon', (tester) async {
+    await openCart(tester, (r) async => echo(r), method: null);
+    expect(find.byIcon(Icons.payments), findsOneWidget);
+    expect(find.byIcon(Icons.qr_code_2), findsOneWidget);
+    expect(paymentMethodIcon(PaymentMethod.cash), Icons.payments);
+    expect(
+      paymentMethodIcon(PaymentMethod.bank_transfer_static),
+      Icons.qr_code_2,
+    );
+  });
+
+  testWidgets('wide screen: the cards sit side by side, equal size, cash '
+      'on the left', (tester) async {
+    tester.view.physicalSize = const Size(800, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await openCart(tester, (r) async => echo(r), method: null);
+    final cash = tester.getRect(cardOf('Tiền mặt'));
+    final transfer = tester.getRect(cardOf('Chuyển khoản VietQR'));
+    expect(cash.top, transfer.top);
+    expect(cash.height, transfer.height);
+    expect(cash.width, transfer.width);
+    expect(cash.right, lessThan(transfer.left));
+  });
+
+  for (final (label, enabled, staticQr) in <(String, bool?, String?)>[
+    ('no static QR', false, null),
+    ('info call failed', null, 'qr-shop.png'),
+  ]) {
+    testWidgets('$label: the transfer card can not be selected', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final sent = await openCart(
+        tester,
+        (r) async => echo(r),
+        transferEnabled: enabled,
+        staticQr: staticQr,
+        method: null,
+      );
+      await tester.ensureVisible(find.text('Chuyển khoản VietQR'));
+      await tester.pump();
+      expect(
+        tester.getSemantics(find.text('Chuyển khoản VietQR')),
+        isSemantics(isEnabled: false, isSelected: false, isButton: true),
+      );
+      expect(
+        find.descendant(
+          of: cardOf('Chuyển khoản VietQR'),
+          matching: find.text('Chuyển khoản chưa được bật'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Chuyển khoản VietQR'), warnIfMissed: false);
+      await tester.pump();
+      expect(find.byIcon(Icons.check_circle), findsNothing);
+
+      await tester.ensureVisible(placeButton());
+      await tester.pump();
+      await tester.tap(find.text('Đặt hàng'));
+      await tester.pump();
+      expect(find.text(promptText), findsOneWidget);
+      expect(sent, isEmpty);
+
+      await chooseMethod(tester, 'Tiền mặt');
+      await tester.tap(find.text('Đặt hàng'));
+      await tester.pumpAndSettle();
+      expect(body(sent.single)['paymentMethod'], 'cash');
+      expect(body(sent.single)['status'], 'preparing');
+      handle.dispose();
+    });
+  }
+
+  testWidgets('while the info call is pending the transfer card is off, '
+      'with no reason text', (tester) async {
+    final gate = Completer<http.Response>();
+    Cart.instance.add(xoiThit);
+    await tester.pumpWidget(
+      l10nApp(
+        home: CartPage(
+          paymentClient: PaymentClient(client: MockClient((_) => gate.future)),
+        ),
+      ),
+    );
+    await tester.pump();
+    final picker = tester.widget<PaymentMethodPicker>(
+      find.byType(PaymentMethodPicker),
+    );
+    expect(picker.enabled, {PaymentMethod.cash});
+    expect(picker.showOffReason, isEmpty);
+    expect(find.text('Chuyển khoản chưa được bật'), findsNothing);
+    gate.complete(http.Response('x', 500));
+    await tester.pumpAndSettle();
+  });
+
+  // The cards at 360 px: side by side at normal text, stacked and whole at
+  // x2.0, in a Latin, a Lao and a Japanese label set, transfer disabled so
+  // the reason text is part of the check.
+  Future<void> pumpAt360(
+    WidgetTester tester,
+    Locale locale,
+    double scale, {
+    String? staticQr,
+  }) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    Cart.instance.add(xoiThit);
+    await tester.pumpWidget(
+      l10nApp(
+        locale: locale,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
+        home: CartPage(paymentClient: paymentClient(staticQr: staticQr)),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  for (final locale in [
+    const Locale('vi'),
+    const Locale('lo'),
+    const Locale('ja'),
+  ]) {
+    testWidgets('cards fit at 360 px, text x2.0, ${locale.languageCode}', (
+      tester,
+    ) async {
+      await pumpAt360(tester, locale, 2.0);
+      final l10n = AppLocalizations.of(tester.element(find.byType(CartPage)))!;
+      final list = find.byType(Scrollable).first;
+      final texts = [
+        paymentMethodLabel(l10n, PaymentMethod.cash),
+        paymentMethodLabel(l10n, PaymentMethod.bank_transfer_static),
+        l10n.customerTransferOff,
+      ];
+      Rect? cashRect;
+      Rect? transferRect;
+      for (final label in texts.take(2)) {
+        await tester.scrollUntilVisible(
+          find.text(label),
+          100,
+          scrollable: list,
+        );
+        await tester.ensureVisible(find.text(label));
+        await tester.pumpAndSettle();
+        final card = tester.getRect(cardOf(label));
+        // Fully on screen, label whole inside its card.
+        expect(card.left, greaterThanOrEqualTo(0));
+        expect(card.right, lessThanOrEqualTo(360));
+        final text = tester.getRect(find.text(label));
+        expect(card.contains(text.topLeft), isTrue, reason: label);
+        expect(card.contains(text.bottomRight), isTrue, reason: label);
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.text(label),
+        );
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(paragraph.size.width, lessThanOrEqualTo(card.width));
+        if (label == texts[0]) cashRect = card;
+        if (label == texts[1]) transferRect = card;
+      }
+      // The reason is in the transfer card, whole.
+      final reason = find.text(texts[2]);
+      await tester.ensureVisible(reason);
+      await tester.pumpAndSettle();
+      final reasonRect = tester.getRect(reason);
+      expect(transferRect!.contains(reasonRect.topLeft), isTrue);
+      expect(transferRect.contains(reasonRect.bottomRight), isTrue);
+      // At x2.0 the cards are stacked, cash first.
+      expect(cashRect!.left, transferRect.left);
+      expect(cashRect.bottom, lessThanOrEqualTo(transferRect.top));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('cards are side by side at 360 px, text x1.0', (tester) async {
+    await pumpAt360(tester, const Locale('vi'), 1.0);
+    final list = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Tiền mặt'),
+      100,
+      scrollable: list,
+    );
+    await tester.ensureVisible(find.text('Chuyển khoản VietQR'));
+    await tester.pumpAndSettle();
+    final cash = tester.getRect(cardOf('Tiền mặt'));
+    final transfer = tester.getRect(cardOf('Chuyển khoản VietQR'));
+    expect(cash.top, transfer.top);
+    expect(cash.height, transfer.height);
+    expect(cash.right, lessThan(transfer.left));
+    expect(tester.takeException(), isNull);
+  });
 }

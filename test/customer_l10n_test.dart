@@ -300,7 +300,7 @@ void main() {
       expect(find.text('Total: 25.000 VNĐ'), findsOneWidget);
       expect(find.text('25.000 VNĐ / item'), findsOneWidget);
       expect(find.text('Cash'), findsOneWidget);
-      expect(find.text('Bank transfer'), findsOneWidget);
+      expect(find.text('Bank transfer (VietQR)'), findsOneWidget);
       expect(find.text('Bank transfer is not turned on'), findsOneWidget);
     });
   });
