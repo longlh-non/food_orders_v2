@@ -182,5 +182,10 @@
   "customerConfirmPay": "Pay",
   "customerConfirmBack": "Back to edit the order",
   "customerConfirmName": "Name: {name}",
-  "customerConfirmLine": "{quantity} × {name}"
+  "customerConfirmLine": "{quantity} × {name}",
+  "paymentStaticQrTapToEnlarge": "Tap the QR code to enlarge it",
+  "paymentStaticQrZoomHint": "Use two fingers to zoom in or out",
+  "commonClose": "Close",
+  "paymentStaticSaveShareHint": "In your phone's share menu, choose to save the image to put the QR code in your photos.",
+  "paymentStaticSavedToDownloads": "The QR code was saved to your browser's downloads. You can open it there and save it to your photos."
 }

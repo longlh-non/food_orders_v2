@@ -673,4 +673,21 @@ class AppLocalizationsEs extends AppLocalizations {
   String customerConfirmLine(int quantity, String name) {
     return '$quantity × $name';
   }
+
+  @override
+  String get paymentStaticQrTapToEnlarge => 'Toque el código QR para ampliarlo';
+
+  @override
+  String get paymentStaticQrZoomHint => 'Use dos dedos para acercar o alejar';
+
+  @override
+  String get commonClose => 'Cerrar';
+
+  @override
+  String get paymentStaticSaveShareHint =>
+      'En el menú de compartir de su teléfono, elija guardar la imagen para tener el código QR en sus fotos.';
+
+  @override
+  String get paymentStaticSavedToDownloads =>
+      'El código QR se guardó en las descargas de su navegador. Puede abrirlo allí y guardarlo en sus fotos.';
 }

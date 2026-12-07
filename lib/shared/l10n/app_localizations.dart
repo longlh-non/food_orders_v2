@@ -1211,6 +1211,36 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'{quantity} × {name}'**
   String customerConfirmLine(int quantity, String name);
+
+  /// Payment page: short line under the QR picture, also the tap target's semantics hint. The QR opens in an enlarged view when tapped.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chạm vào mã QR để phóng to'**
+  String get paymentStaticQrTapToEnlarge;
+
+  /// Enlarged QR view: line at the bottom about pinch-zoom with two fingers.
+  ///
+  /// In vi, this message translates to:
+  /// **'Dùng hai ngón tay để phóng to hoặc thu nhỏ'**
+  String get paymentStaticQrZoomHint;
+
+  /// Visible close button of the enlarged QR view. Generic: any screen may reuse it.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đóng'**
+  String get commonClose;
+
+  /// Payment page: line under the save button, shown only where the browser can share files. The wording of the phone's own share menu (for example iOS "Save Image") is the phone's, in the phone's language: do not quote a menu label as if it were exact.
+  ///
+  /// In vi, this message translates to:
+  /// **'Trong bảng chia sẻ của điện thoại, chọn lưu ảnh để đưa mã QR vào thư viện ảnh.'**
+  String get paymentStaticSaveShareHint;
+
+  /// Snackbar after the fallback download of the QR picture succeeded (the browser could not open the share menu). The location name and any button label on the phone are the phone's own, so do not quote a menu label as if it were exact.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã tải mã QR về mục Tải xuống của trình duyệt. Bạn có thể mở ảnh đó và lưu vào thư viện ảnh.'**
+  String get paymentStaticSavedToDownloads;
 }
 
 class _AppLocalizationsDelegate

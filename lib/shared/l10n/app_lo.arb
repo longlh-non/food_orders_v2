@@ -182,5 +182,10 @@
   "customerConfirmPay": "ຊຳລະເງິນ",
   "customerConfirmBack": "ກັບຄືນເພື່ອແກ້ໄຂການສັ່ງຊື້",
   "customerConfirmName": "ຊື່: {name}",
-  "customerConfirmLine": "{quantity} × {name}"
+  "customerConfirmLine": "{quantity} × {name}",
+  "paymentStaticQrTapToEnlarge": "ແຕະທີ່ QR ເພື່ອຂະຫຍາຍ",
+  "paymentStaticQrZoomHint": "ໃຊ້ສອງນິ້ວເພື່ອຂະຫຍາຍ ຫຼື ຫຍໍ້",
+  "commonClose": "ປິດ",
+  "paymentStaticSaveShareHint": "ໃນເມນູແບ່ງປັນຂອງໂທລະສັບ ເລືອກບັນທຶກຮູບ ເພື່ອເກັບ QR ໄວ້ໃນຮູບຖ່າຍຂອງທ່ານ.",
+  "paymentStaticSavedToDownloads": "ບັນທຶກ QR ໄວ້ໃນການດາວໂຫຼດຂອງບຣາວເຊີແລ້ວ ທ່ານສາມາດເປີດຮູບນັ້ນ ແລ້ວບັນທຶກລົງໃນຮູບຖ່າຍໄດ້."
 }

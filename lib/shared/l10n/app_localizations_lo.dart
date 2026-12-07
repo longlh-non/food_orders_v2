@@ -644,4 +644,21 @@ class AppLocalizationsLo extends AppLocalizations {
   String customerConfirmLine(int quantity, String name) {
     return '$quantity × $name';
   }
+
+  @override
+  String get paymentStaticQrTapToEnlarge => 'ແຕະທີ່ QR ເພື່ອຂະຫຍາຍ';
+
+  @override
+  String get paymentStaticQrZoomHint => 'ໃຊ້ສອງນິ້ວເພື່ອຂະຫຍາຍ ຫຼື ຫຍໍ້';
+
+  @override
+  String get commonClose => 'ປິດ';
+
+  @override
+  String get paymentStaticSaveShareHint =>
+      'ໃນເມນູແບ່ງປັນຂອງໂທລະສັບ ເລືອກບັນທຶກຮູບ ເພື່ອເກັບ QR ໄວ້ໃນຮູບຖ່າຍຂອງທ່ານ.';
+
+  @override
+  String get paymentStaticSavedToDownloads =>
+      'ບັນທຶກ QR ໄວ້ໃນການດາວໂຫຼດຂອງບຣາວເຊີແລ້ວ ທ່ານສາມາດເປີດຮູບນັ້ນ ແລ້ວບັນທຶກລົງໃນຮູບຖ່າຍໄດ້.';
 }

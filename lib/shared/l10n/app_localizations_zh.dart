@@ -626,4 +626,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String customerConfirmLine(int quantity, String name) {
     return '$quantity × $name';
   }
+
+  @override
+  String get paymentStaticQrTapToEnlarge => '点击二维码可放大';
+
+  @override
+  String get paymentStaticQrZoomHint => '用两根手指放大或缩小';
+
+  @override
+  String get commonClose => '关闭';
+
+  @override
+  String get paymentStaticSaveShareHint => '在手机的分享菜单中选择保存图片，即可把二维码存入相册。';
+
+  @override
+  String get paymentStaticSavedToDownloads => '二维码已保存到浏览器的下载内容。您可以在那里打开并保存到相册。';
 }

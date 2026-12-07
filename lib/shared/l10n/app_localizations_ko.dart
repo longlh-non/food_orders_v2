@@ -630,4 +630,21 @@ class AppLocalizationsKo extends AppLocalizations {
   String customerConfirmLine(int quantity, String name) {
     return '$quantity × $name';
   }
+
+  @override
+  String get paymentStaticQrTapToEnlarge => 'QR 코드를 누르면 확대됩니다';
+
+  @override
+  String get paymentStaticQrZoomHint => '두 손가락으로 확대하거나 축소하세요';
+
+  @override
+  String get commonClose => '닫기';
+
+  @override
+  String get paymentStaticSaveShareHint =>
+      '휴대폰 공유 메뉴에서 이미지 저장을 선택하면 QR 코드가 사진에 저장됩니다.';
+
+  @override
+  String get paymentStaticSavedToDownloads =>
+      'QR 코드를 브라우저의 다운로드에 저장했습니다. 거기서 열어 사진에 저장할 수 있습니다.';
 }

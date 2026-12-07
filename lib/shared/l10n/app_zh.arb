@@ -182,5 +182,10 @@
   "customerConfirmPay": "支付",
   "customerConfirmBack": "返回修改订单",
   "customerConfirmName": "姓名：{name}",
-  "customerConfirmLine": "{quantity} × {name}"
+  "customerConfirmLine": "{quantity} × {name}",
+  "paymentStaticQrTapToEnlarge": "点击二维码可放大",
+  "paymentStaticQrZoomHint": "用两根手指放大或缩小",
+  "commonClose": "关闭",
+  "paymentStaticSaveShareHint": "在手机的分享菜单中选择保存图片，即可把二维码存入相册。",
+  "paymentStaticSavedToDownloads": "二维码已保存到浏览器的下载内容。您可以在那里打开并保存到相册。"
 }

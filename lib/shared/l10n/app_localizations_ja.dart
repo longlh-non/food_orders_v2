@@ -630,4 +630,21 @@ class AppLocalizationsJa extends AppLocalizations {
   String customerConfirmLine(int quantity, String name) {
     return '$quantity × $name';
   }
+
+  @override
+  String get paymentStaticQrTapToEnlarge => 'QRコードをタップすると拡大します';
+
+  @override
+  String get paymentStaticQrZoomHint => '2本の指で拡大・縮小できます';
+
+  @override
+  String get commonClose => '閉じる';
+
+  @override
+  String get paymentStaticSaveShareHint =>
+      'スマートフォンの共有メニューで画像の保存を選ぶと、QRコードが写真に保存されます。';
+
+  @override
+  String get paymentStaticSavedToDownloads =>
+      'QRコードをブラウザのダウンロードに保存しました。そこから開いて写真に保存できます。';
 }

@@ -61,3 +61,11 @@ Agents can't judge the wording in 8 languages, and can't see the phone's own sha
 ## Queue position
 
 After `checkout-l10n-strings` (same files; see the swap note above). Before `qr-static-viewer-page`.
+
+## Decided by the owner (2026-12-07)
+
+The owner asked to run the QR cards and took the card defaults (recorded in `docs/decisions.md`; the full text of QRV1 to QRV5 is on `qr-static-viewer-page`). For this card:
+- **QRV1 = Web Share with files, then the download** (so `paymentStaticLongPressHint` is **skipped**).
+- **QRV2 = a full-screen page with pinch-zoom** (so `paymentStaticQrZoomHint` is **added**).
+- **QRV3 = the default wording:** the button keeps "Tải mã QR" (`paymentStaticDownload`, unchanged); "Chạm vào mã QR để phóng to"; the share hint, the after-download text and "Đóng" as in the table above; the zoom hint "Dùng hai ngón tay để phóng to hoặc thu nhỏ".
+- `blockedBy` (`checkout-l10n-strings`) is done and committed (`67c2b05`); the ARB files are free.

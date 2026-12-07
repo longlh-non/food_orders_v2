@@ -182,6 +182,29 @@ said the same, so none was reused for them; `customerPlaceOrder` stays until
   others; "VietQR" is kept as written. No plural messages. The `×` in
   `customerConfirmLine` is plain text.
 
+## Enlarged QR view and saving the QR to the phone (qr-viewer-l10n-strings)
+
+5 keys were added to all 10 files, with no placeholders:
+`paymentStaticQrTapToEnlarge`, `paymentStaticQrZoomHint`, `commonClose`,
+`paymentStaticSaveShareHint` and `paymentStaticSavedToDownloads`. The static QR
+payment page and the enlarged QR page will use them (`qr-static-viewer-page`);
+no widget uses them yet. Owner decisions QRV1 to QRV3 (2026-12-07): the save
+goes through the phone's share menu (Web Share with files), then the browser
+download, so there is **no** long-press key; pinch-zoom is kept, so the zoom
+hint is added. `paymentStaticDownload` ("Tải mã QR") and every other existing
+text are unchanged. No existing key said "Đóng" / "Close", so `commonClose` is
+new.
+
+The share-menu wording on the phone (for example iOS "Save Image") is the
+phone's own, in the phone's language. The texts never quote a menu label as if
+it were exact; the `@key` descriptions in `app_vi.arb` say so for translators.
+
+- `vi`: agent drafts from the card, awaiting owner acceptance.
+- `en`: drafted.
+- `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
+  **unverified**. Formal register in `de` and `es`, natural short text in the
+  others. `fr` uses the typographic apostrophe.
+
 ## Where to record a review
 
 The per-language sign-off table is the "Language review log" in

@@ -651,4 +651,22 @@ class AppLocalizationsVi extends AppLocalizations {
   String customerConfirmLine(int quantity, String name) {
     return '$quantity × $name';
   }
+
+  @override
+  String get paymentStaticQrTapToEnlarge => 'Chạm vào mã QR để phóng to';
+
+  @override
+  String get paymentStaticQrZoomHint =>
+      'Dùng hai ngón tay để phóng to hoặc thu nhỏ';
+
+  @override
+  String get commonClose => 'Đóng';
+
+  @override
+  String get paymentStaticSaveShareHint =>
+      'Trong bảng chia sẻ của điện thoại, chọn lưu ảnh để đưa mã QR vào thư viện ảnh.';
+
+  @override
+  String get paymentStaticSavedToDownloads =>
+      'Đã tải mã QR về mục Tải xuống của trình duyệt. Bạn có thể mở ảnh đó và lưu vào thư viện ảnh.';
 }

@@ -182,5 +182,10 @@
   "customerConfirmPay": "Payer",
   "customerConfirmBack": "Retour pour modifier la commande",
   "customerConfirmName": "Nom : {name}",
-  "customerConfirmLine": "{quantity} × {name}"
+  "customerConfirmLine": "{quantity} × {name}",
+  "paymentStaticQrTapToEnlarge": "Touchez le code QR pour l’agrandir",
+  "paymentStaticQrZoomHint": "Utilisez deux doigts pour zoomer ou dézoomer",
+  "commonClose": "Fermer",
+  "paymentStaticSaveShareHint": "Dans le menu de partage du téléphone, choisissez d’enregistrer l’image pour mettre le code QR dans vos photos.",
+  "paymentStaticSavedToDownloads": "Le code QR a été enregistré dans les téléchargements du navigateur. Vous pouvez l’ouvrir là et l’enregistrer dans vos photos."
 }

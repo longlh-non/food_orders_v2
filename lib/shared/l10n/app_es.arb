@@ -182,5 +182,10 @@
   "customerConfirmPay": "Pagar",
   "customerConfirmBack": "Volver para editar el pedido",
   "customerConfirmName": "Nombre: {name}",
-  "customerConfirmLine": "{quantity} × {name}"
+  "customerConfirmLine": "{quantity} × {name}",
+  "paymentStaticQrTapToEnlarge": "Toque el código QR para ampliarlo",
+  "paymentStaticQrZoomHint": "Use dos dedos para acercar o alejar",
+  "commonClose": "Cerrar",
+  "paymentStaticSaveShareHint": "En el menú de compartir de su teléfono, elija guardar la imagen para tener el código QR en sus fotos.",
+  "paymentStaticSavedToDownloads": "El código QR se guardó en las descargas de su navegador. Puede abrirlo allí y guardarlo en sus fotos."
 }

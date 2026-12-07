@@ -182,5 +182,10 @@
   "customerConfirmPay": "支払う",
   "customerConfirmBack": "戻って注文を編集",
   "customerConfirmName": "お名前：{name}",
-  "customerConfirmLine": "{quantity} × {name}"
+  "customerConfirmLine": "{quantity} × {name}",
+  "paymentStaticQrTapToEnlarge": "QRコードをタップすると拡大します",
+  "paymentStaticQrZoomHint": "2本の指で拡大・縮小できます",
+  "commonClose": "閉じる",
+  "paymentStaticSaveShareHint": "スマートフォンの共有メニューで画像の保存を選ぶと、QRコードが写真に保存されます。",
+  "paymentStaticSavedToDownloads": "QRコードをブラウザのダウンロードに保存しました。そこから開いて写真に保存できます。"
 }

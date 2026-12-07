@@ -182,5 +182,10 @@
   "customerConfirmPay": "Оплатить",
   "customerConfirmBack": "Назад к редактированию заказа",
   "customerConfirmName": "Имя: {name}",
-  "customerConfirmLine": "{quantity} × {name}"
+  "customerConfirmLine": "{quantity} × {name}",
+  "paymentStaticQrTapToEnlarge": "Нажмите на QR-код, чтобы увеличить его",
+  "paymentStaticQrZoomHint": "Используйте два пальца, чтобы увеличить или уменьшить",
+  "commonClose": "Закрыть",
+  "paymentStaticSaveShareHint": "В меню отправки на телефоне выберите сохранение изображения, чтобы QR-код попал в ваши фото.",
+  "paymentStaticSavedToDownloads": "QR-код сохранён в загрузках браузера. Вы можете открыть его там и сохранить в свои фото."
 }
