@@ -169,5 +169,9 @@
   "customerOrderMenuChanged": "菜单刚刚有变动(有菜品售罄或价格调整)。请检查购物车后重新下单。",
   "customerOrderTooMany": "您下单有点太快了。请几分钟后再试。",
   "customerTransferBusy": "目前有很多未付款的转账订单。请选择现金支付或稍后再试。",
-  "customerOrderNotFoundHere": "在此设备上找不到该订单。请询问店主。"
+  "customerOrderNotFoundHere": "在此设备上找不到该订单。请询问店主。",
+  "customerOrderMenuChangedDetail": "菜单刚刚更新。请检查购物车后重新下单:",
+  "customerChangeSoldOut": "{name}已售罄",
+  "customerChangePrice": "{name}的价格已由 {from} 变为 {to}",
+  "customerChangeToppingGone": "{name}已不可选"
 }

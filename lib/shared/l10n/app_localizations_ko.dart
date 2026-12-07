@@ -580,4 +580,23 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get customerOrderNotFoundHere =>
       '이 기기에서 이 주문을 찾을 수 없습니다. 가게에 문의해 주세요.';
+
+  @override
+  String get customerOrderMenuChangedDetail =>
+      '메뉴가 방금 변경되었습니다. 장바구니를 확인한 후 다시 주문해 주세요:';
+
+  @override
+  String customerChangeSoldOut(String name) {
+    return '$name은(는) 품절입니다';
+  }
+
+  @override
+  String customerChangePrice(String name, String from, String to) {
+    return '$name 가격이 $from → $to(으)로 변경되었습니다';
+  }
+
+  @override
+  String customerChangeToppingGone(String name) {
+    return '$name은(는) 더 이상 선택할 수 없습니다';
+  }
 }

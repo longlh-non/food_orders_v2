@@ -1133,6 +1133,30 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Không tìm thấy đơn này trên thiết bị. Vui lòng hỏi chủ quán.'**
   String get customerOrderNotFoundHere;
+
+  /// Cart: heading shown above the list of what changed, after the server answers 409. Ends with a colon; the lines follow.
+  ///
+  /// In vi, this message translates to:
+  /// **'Thực đơn vừa thay đổi. Vui lòng kiểm tra lại giỏ hàng rồi đặt lại:'**
+  String get customerOrderMenuChangedDetail;
+
+  /// Cart, one line of the list: {name} is sold out or no longer on the menu.
+  ///
+  /// In vi, this message translates to:
+  /// **'{name} đã hết'**
+  String customerChangeSoldOut(String name);
+
+  /// Cart, one line of the list: the price of {name} changed from {from} to {to}; both already formatted as prices. {name} may be a dish or a topping.
+  ///
+  /// In vi, this message translates to:
+  /// **'giá {name} đổi từ {from} → {to}'**
+  String customerChangePrice(String name, String from, String to);
+
+  /// Cart, one line of the list: the topping {name} is no longer available (gone, or the dish takes no toppings now).
+  ///
+  /// In vi, this message translates to:
+  /// **'{name} không còn'**
+  String customerChangeToppingGone(String name);
 }
 
 class _AppLocalizationsDelegate

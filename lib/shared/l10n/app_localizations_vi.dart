@@ -600,4 +600,23 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get customerOrderNotFoundHere =>
       'Không tìm thấy đơn này trên thiết bị. Vui lòng hỏi chủ quán.';
+
+  @override
+  String get customerOrderMenuChangedDetail =>
+      'Thực đơn vừa thay đổi. Vui lòng kiểm tra lại giỏ hàng rồi đặt lại:';
+
+  @override
+  String customerChangeSoldOut(String name) {
+    return '$name đã hết';
+  }
+
+  @override
+  String customerChangePrice(String name, String from, String to) {
+    return 'giá $name đổi từ $from → $to';
+  }
+
+  @override
+  String customerChangeToppingGone(String name) {
+    return '$name không còn';
+  }
 }

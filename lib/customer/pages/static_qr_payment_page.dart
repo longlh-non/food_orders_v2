@@ -146,6 +146,7 @@ class _StaticQrPaymentPageState extends State<StaticQrPaymentPage> {
         // Something new happened to the order: old notes no longer apply.
         _snapshot = snapshot;
         _notice = null;
+        _notFoundHere = false;
         _copied = false;
         _copyFailed = false;
       }

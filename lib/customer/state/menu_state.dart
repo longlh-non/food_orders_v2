@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../shared/api/order_api_client.dart';
@@ -40,10 +42,21 @@ class MenuState extends ChangeNotifier {
   /// Why the last [load] failed, or null if it succeeded / hasn't run.
   Object? get error => _error;
 
+  /// The load that is running now, if any.
+  Completer<void>? _running;
+
   /// Fetches the menu. Safe to call again to retry after an error. A call
-  /// made while a load is already running does nothing.
-  Future<void> load() async {
-    if (_isLoading) return;
+  /// made while a load is already running starts no second one: it returns
+  /// the running load's future, so the caller can wait for that answer.
+  Future<void> load() {
+    final running = _running;
+    if (running != null) return running.future;
+    final done = _running = Completer<void>();
+    _fetch().whenComplete(done.complete);
+    return done.future;
+  }
+
+  Future<void> _fetch() async {
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -67,6 +80,7 @@ class MenuState extends ChangeNotifier {
       if (kDebugMode) debugPrint('Menu failed to load: $e\n$stackTrace');
     } finally {
       _isLoading = false;
+      _running = null;
       notifyListeners();
     }
   }

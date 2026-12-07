@@ -626,4 +626,23 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get customerOrderNotFoundHere =>
       'Diese Bestellung wurde auf diesem Gerät nicht gefunden. Bitte fragen Sie im Lokal nach.';
+
+  @override
+  String get customerOrderMenuChangedDetail =>
+      'Die Speisekarte hat sich gerade geändert. Bitte prüfen Sie Ihren Warenkorb und bestellen Sie erneut:';
+
+  @override
+  String customerChangeSoldOut(String name) {
+    return '$name ist ausverkauft';
+  }
+
+  @override
+  String customerChangePrice(String name, String from, String to) {
+    return 'Preis von $name wurde von $from auf $to geändert';
+  }
+
+  @override
+  String customerChangeToppingGone(String name) {
+    return '$name ist nicht mehr verfügbar';
+  }
 }

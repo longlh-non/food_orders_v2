@@ -577,4 +577,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get customerOrderNotFoundHere => '在此设备上找不到该订单。请询问店主。';
+
+  @override
+  String get customerOrderMenuChangedDetail => '菜单刚刚更新。请检查购物车后重新下单:';
+
+  @override
+  String customerChangeSoldOut(String name) {
+    return '$name已售罄';
+  }
+
+  @override
+  String customerChangePrice(String name, String from, String to) {
+    return '$name的价格已由 $from 变为 $to';
+  }
+
+  @override
+  String customerChangeToppingGone(String name) {
+    return '$name已不可选';
+  }
 }

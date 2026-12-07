@@ -121,6 +121,8 @@ class MyOrders extends ChangeNotifier {
   Future<void> start() => _started ??= _start();
 
   Future<void> _start() async {
+    // Nothing before the first await throws: the real reader swallows storage
+    // errors and returns a list, so `unawaited(start())` can't lose an error.
     _pairs = cleanOrderKeys(_readKeys());
     if (_pairs.isEmpty) return;
     notifyListeners();
@@ -276,8 +278,16 @@ class MyOrders extends ChangeNotifier {
   /// **before** listeners are told, merges the server's copy and reconnects
   /// the stream with the new key set. Throws [OrderRequestException] when the
   /// order wasn't accepted; nothing changes then.
+  ///
+  /// It does not wait for the first `GET /my-orders`: [start] reads the stored
+  /// pairs synchronously (before its first `await`), so calling it without
+  /// awaiting is enough for the pairs to be known before one is added, and
+  /// a hung load can't leave the cart stuck in "placing". The load goes on in
+  /// the background; a pair added meanwhile is not in its request, so
+  /// [_apply] keeps it, and the reconnect below bumps the generation, so the
+  /// load's own reconnect is skipped.
   Future<void> placeOrder(Order order) async {
-    await start(); // so the stored pairs are read before one is added
+    unawaited(start());
     if (_disposed) return;
     final placed = await _api.placeOrder(order);
     final id = placed.order.id;
@@ -471,15 +481,22 @@ class MyOrders extends ChangeNotifier {
   /// store started so [start] reads nothing and opens no stream. Not for app
   /// code.
   @visibleForTesting
-  void seedForTest(List<Order> orders, {Map<String, String> keys = const {}}) {
+  void seedForTest(
+    List<Order> orders, {
+    Map<String, String> keys = const {},
+    Set<String> unloadedIds = const {},
+  }) {
     _closeConnection();
     _generation++;
     _started = Future<void>.value();
+    // [unloadedIds]: pairs whose key is stored but whose order has not been
+    // loaded (the "checking" view of the payment pages).
+    final ids = [for (final o in orders) o.id, ...unloadedIds];
     _pairs = [
-      for (final (i, o) in orders.indexed)
+      for (final (i, id) in ids.indexed)
         StoredOrderKey(
-          o.id,
-          keys[o.id] ?? 'seed${i.toString().padLeft(3, '0')}'.padRight(43, 'A'),
+          id,
+          keys[id] ?? 'seed${i.toString().padLeft(3, '0')}'.padRight(43, 'A'),
         ),
     ];
     _orders

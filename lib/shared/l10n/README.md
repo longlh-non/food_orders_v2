@@ -115,8 +115,8 @@ bank, account or account-holder labels for this option.
 4 keys were added to all 10 files: `customerOrderMenuChanged` (cart, 409),
 `customerOrderTooMany` (cart, 429), `customerTransferBusy` (cart, 503 when
 too many transfer orders are unpaid) and `customerOrderNotFoundHere` (payment
-pages, 404 for an order key this browser holds). No widget uses them yet; the
-cart and payment-page cards will.
+pages, 404 for an order key this browser holds). The cart uses the first three and the payment pages the last
+(public-site-customer-cart-errors, order-privacy-customer-pages).
 
 `customerPayNotFound` ("Không tìm thấy đơn hàng.") was **not** reused for
 `customerOrderNotFoundHere`: the new text also says the order is not on this
@@ -134,6 +134,26 @@ device and tells the customer to ask the shop.
 were deleted from all 10 files: the two statuses no longer exist (schema step
 9 turned them into `preparing` and `finished`; the app skips them if a stale
 server still sends one).
+
+## What changed after a refused order (public-site-customer-cart-errors, PAYUI14)
+
+4 keys were added to all 10 files, used by the cart after a 409 to say **what**
+changed (owner decision PAYUI14, 2026-12-06): `customerOrderMenuChangedDetail`
+(a heading ending in a colon; the lines follow), `customerChangeSoldOut`
+(`{name}`: an item sold out or no longer on the menu), `customerChangePrice`
+(`{name}`, `{from}`, `{to}`; both prices already formatted with `formatVnd`,
+and `{name}` may be a dish or a topping) and `customerChangeToppingGone`
+(`{name}`: a topping gone, or not allowed on its dish any more). Each line is
+shown after a bullet the app adds. If the app can't tell what changed, the
+cart keeps the older generic `customerOrderMenuChanged`.
+
+- `vi`: agent drafts, awaiting owner acceptance. The examples are the owner's
+  ("Xôi thịt đã hết", "giá Xôi thịt đổi từ ... → ...", "Thêm chả không còn").
+- `en`: drafted.
+- `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
+  **unverified**. Formal register in `de` and `es`, natural text in `lo`, `ja`,
+  `zh` and `ko`. No plural messages. `fr` uses a typographic apostrophe
+  (`’`) so ICU quoting is not triggered.
 
 ## Where to record a review
 

@@ -136,6 +136,7 @@ class _PaymentQrPageState extends State<PaymentQrPage> {
       _snapshot = snapshot;
       // Something new happened to the order: an old 409 no longer applies.
       _serverSaysTooLate = false;
+      _notFoundHere = false;
       _notice = null;
     }
     setState(_sync);

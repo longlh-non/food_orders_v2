@@ -700,6 +700,61 @@ void main() {
       f.orders.dispose();
     });
 
+    test('placeOrder does not wait on a hung first GET /my-orders: the key '
+        'is stored, and the late load keeps the new order', () async {
+      final f = Fixture(stored: pairs([1]));
+      f.nextKey = () => key(2);
+      final hold = f.holdFetch = Completer<void>();
+
+      // start() was never awaited: the first load is held at the server.
+      await f.orders
+          .placeOrder(Order.fromJson(orderJson('o2')))
+          .timeout(const Duration(seconds: 5));
+      expect(f.fetches, hasLength(1), reason: 'the first load is in flight');
+      expect(f.orders.ids, {'o1', 'o2'});
+      expect(f.storage.map((p) => p.id), ['o1', 'o2']);
+      expect(f.orders.keyFor('o2'), key(2));
+      expect(f.orders.orders.map((o) => o.id), ['o2']);
+
+      // The held load answers now; it asked about o1 only.
+      hold.complete();
+      await f.settle();
+      expect(f.orders.ids, {'o1', 'o2'});
+      expect(f.orders.orders.map((o) => o.id).toSet(), {'o1', 'o2'});
+      expect(f.storage.map((p) => p.id), ['o1', 'o2']);
+      f.orders.dispose();
+    });
+
+    test(
+      'a refused order stores nothing even while the first load is held',
+      () async {
+        final f = Fixture(stored: pairs([1]));
+        final broken = MyOrders(
+          api: OrderApiClient(
+            retryDelay: const Duration(milliseconds: 10),
+            client: MockClient.streaming(
+              (request, _) async => request.url.path == '/api/orders'
+                  ? Fixture.refuse(409)
+                  : Fixture.open(request),
+            ),
+          ),
+          readKeys: () => f.storage,
+          writeKeys: (p) => f.written.add(p),
+          startTimer: (d, c) => FakeTimer(d, c),
+        );
+        await expectLater(
+          broken
+              .placeOrder(Order.fromJson(orderJson('o2')))
+              .timeout(const Duration(seconds: 5)),
+          throwsA(isA<OrderRequestException>()),
+        );
+        expect(broken.ids, {'o1'});
+        expect(f.written, isEmpty);
+        broken.dispose();
+        f.orders.dispose();
+      },
+    );
+
     test('placeOrder disposed while the POST is in flight: no throw, the '
         'key is still stored, nothing is told or opened', () async {
       final f = Fixture(stored: pairs([1]));

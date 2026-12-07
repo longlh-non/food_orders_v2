@@ -169,5 +169,9 @@
   "customerOrderMenuChanged": "Le menu vient de changer (un plat est épuisé ou un prix a changé). Veuillez vérifier votre panier et commander à nouveau.",
   "customerOrderTooMany": "Vous commandez un peu trop vite. Veuillez réessayer dans quelques minutes.",
   "customerTransferBusy": "Il y a actuellement beaucoup de commandes par virement non payées. Veuillez choisir espèces ou réessayer plus tard.",
-  "customerOrderNotFoundHere": "Cette commande est introuvable sur cet appareil. Veuillez demander au restaurant."
+  "customerOrderNotFoundHere": "Cette commande est introuvable sur cet appareil. Veuillez demander au restaurant.",
+  "customerOrderMenuChangedDetail": "Le menu vient de changer. Veuillez vérifier votre panier et commander à nouveau :",
+  "customerChangeSoldOut": "{name} est épuisé",
+  "customerChangePrice": "le prix de {name} a changé de {from} → {to}",
+  "customerChangeToppingGone": "{name} n’est plus disponible"
 }

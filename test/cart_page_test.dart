@@ -12,10 +12,12 @@ import 'package:food_orders/customer/pages/cart_page.dart';
 import 'package:food_orders/customer/pages/payment_qr_page.dart';
 import 'package:food_orders/customer/pages/static_qr_payment_page.dart';
 import 'package:food_orders/customer/state/cart.dart';
+import 'package:food_orders/customer/state/menu_state.dart';
 import 'package:food_orders/customer/state/my_orders.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
 import 'package:food_orders/shared/models/menu_item.dart';
 import 'package:food_orders/shared/models/order.dart';
+import 'package:food_orders/shared/models/topping.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -113,6 +115,7 @@ void main() {
     bool? transferEnabled = false,
     String? staticQr = 'qr-shop.png',
     bool offerAmountQr = false,
+    MenuState? menuState,
   }) async {
     final sent = <http.Request>[];
     MyOrders.instance.setApiForTest(
@@ -133,6 +136,7 @@ void main() {
                         staticQr: staticQr,
                       ),
                       offerAmountQr: offerAmountQr,
+                      menuState: menuState,
                     ),
                   ),
                 ),
@@ -361,28 +365,6 @@ void main() {
     });
   }
 
-  testWidgets('503 on a transfer order keeps the cart and says so', (
-    tester,
-  ) async {
-    final sent = await openCart(
-      tester,
-      (_) async => http.Response('Static QR transfer is not set up', 503),
-    );
-    await chooseTransfer(tester);
-
-    await tester.tap(find.text('Đặt hàng'));
-    await tester.pumpAndSettle();
-
-    expect(sent, hasLength(1));
-    expect(body(sent.single)['paymentMethod'], 'bank_transfer_static');
-    expect(find.byType(CartPage), findsOneWidget);
-    expect(find.byType(PaymentQrPage), findsNothing);
-    expect(find.byType(StaticQrPaymentPage), findsNothing);
-    expect(find.text('Không thể đặt hàng. Vui lòng thử lại.'), findsOneWidget);
-    expect(Cart.instance.isEmpty, isFalse);
-    expect(MyOrders.instance.ids, isEmpty);
-  });
-
   testWidgets('a typed name survives scrolling the field off-screen', (
     tester,
   ) async {
@@ -420,9 +402,423 @@ void main() {
     expect(find.widgetWithText(TextField, 'Bình'), findsOneWidget);
   });
 
+  // ---- why an order was refused (409, 429, 503) ----
+
+  const cha = Topping(id: 'them-cha', name: 'Thêm chả', price: 5000);
+
+  Map<String, Object?> menuJson(
+    String id,
+    String name,
+    num price, {
+    bool available = true,
+    bool allowToppings = true,
+  }) => {
+    'id': id,
+    'name': name,
+    'description': '',
+    'price': price,
+    'category': 'food',
+    'allowToppings': allowToppings,
+    'image': null,
+    'available': available,
+  };
+
+  /// A [MenuState] on a mock server. [loads] counts the `GET /menu` calls.
+  MenuState menuServing(
+    List<Map<String, Object?>> items, {
+    List<Map<String, Object?>> toppings = const [],
+    List<int>? loads,
+    bool fails = false,
+  }) => MenuState(
+    OrderApiClient(
+      client: MockClient((request) async {
+        if (fails) return http.Response('boom', 500);
+        if (request.url.path == '/api/menu') loads?.add(1);
+        final body = request.url.path == '/api/menu' ? items : toppings;
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(body)),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+    ),
+  );
+
+  Future<void> placeAndSettle(WidgetTester tester) async {
+    await tester.ensureVisible(placeButton());
+    await tester.pump();
+    await tester.tap(find.text('Đặt hàng'));
+    await tester.pumpAndSettle();
+  }
+
+  // Here the menu page is not mounted, so nothing refreshes the cart after
+  // the reload and the lines stay. In the real app its listener removes lines
+  // whose dish left the menu: that case is covered with the real listener in
+  // test/customer/cart_menu_integration_test.dart.
+  void expectKept(WidgetTester tester) {
+    expect(find.byType(CartPage), findsOneWidget);
+    expect(Cart.instance.isEmpty, isFalse);
+    expect(find.widgetWithText(TextField, 'An'), findsOneWidget);
+    expect(MyOrders.instance.ids, isEmpty);
+    expect(tester.widget<FilledButton>(placeButton()).onPressed, isNotNull);
+  }
+
+  const detailHead =
+      'Thực đơn vừa thay đổi. Vui lòng kiểm tra lại giỏ hàng rồi đặt lại:';
+  const genericMenuChanged =
+      'Thực đơn vừa thay đổi (có món hết hoặc đổi giá). Vui lòng kiểm tra '
+      'lại giỏ hàng rồi đặt lại.';
+
+  group('409: the menu changed', () {
+    testWidgets('an item sold out: says which, reloads the menu once', (
+      tester,
+    ) async {
+      final loads = <int>[];
+      final menu = menuServing([
+        menuJson('xoi-thit', 'Xôi thịt', 25000, available: false),
+      ], loads: loads);
+      final sent = await openCart(
+        tester,
+        (_) async => http.Response('Menu item is sold out', 409),
+        menuState: menu,
+      );
+      await placeAndSettle(tester);
+
+      expect(sent, hasLength(1));
+      expect(loads, hasLength(1));
+      expect(find.text(detailHead), findsOneWidget);
+      expect(find.text('• Xôi thịt đã hết'), findsOneWidget);
+      expect(find.text(genericMenuChanged), findsNothing);
+      expectKept(tester);
+      // The server's words are never shown.
+      expect(find.textContaining('sold out'), findsNothing);
+    });
+
+    testWidgets('an item gone from the menu: the same "đã hết" line', (
+      tester,
+    ) async {
+      final menu = menuServing([menuJson('other', 'Chè', 15000)]);
+      await openCart(
+        tester,
+        (_) async => http.Response('Unknown menu item', 409),
+        menuState: menu,
+      );
+      await placeAndSettle(tester);
+      expect(find.text('• Xôi thịt đã hết'), findsOneWidget);
+      expectKept(tester);
+    });
+
+    testWidgets('a price change: from and to, with formatVnd', (tester) async {
+      final menu = menuServing([menuJson('xoi-thit', 'Xôi thịt', 27000)]);
+      await openCart(
+        tester,
+        (_) async => http.Response('x', 409),
+        menuState: menu,
+      );
+      await placeAndSettle(tester);
+      expect(
+        find.text('• giá Xôi thịt đổi từ 25.000 VNĐ → 27.000 VNĐ'),
+        findsOneWidget,
+      );
+      expectKept(tester);
+    });
+
+    testWidgets('a topping gone, a topping price change and a dish that no '
+        'longer takes toppings', (tester) async {
+      final menu = menuServing(
+        [
+          menuJson('xoi-thit', 'Xôi thịt', 25000),
+          menuJson('xoi-xeo', 'Xôi xéo', 20000, allowToppings: false),
+          menuJson('xoi-ngo', 'Xôi ngô', 18000),
+        ],
+        toppings: [
+          {'id': 'them-cha', 'name': 'Thêm chả', 'price': 7000},
+        ],
+      );
+      final sent = await openCart(
+        tester,
+        (_) async => http.Response('x', 409),
+        menuState: menu,
+      );
+      const gone = Topping(id: 'them-trung', name: 'Thêm trứng', price: 3000);
+      Cart.instance
+        ..add(xoiThit, toppings: [cha, gone])
+        ..add(
+          const MenuItem(
+            id: 'xoi-xeo',
+            name: 'Xôi xéo',
+            description: '',
+            price: 20000,
+          ),
+          toppings: [cha],
+        );
+      await tester.pump();
+      await placeAndSettle(tester);
+
+      expect(sent, hasLength(1));
+      expect(find.text('• Thêm trứng không còn'), findsOneWidget);
+      // "Thêm chả" is listed once for its price, and once as not allowed on
+      // Xôi xéo: two different lines.
+      expect(
+        find.text('• giá Thêm chả đổi từ 5.000 VNĐ → 7.000 VNĐ'),
+        findsOneWidget,
+      );
+      expect(find.text('• Thêm chả không còn'), findsOneWidget);
+      expectKept(tester);
+    });
+
+    testWidgets('nothing differs: the generic menu-changed text', (
+      tester,
+    ) async {
+      final loads = <int>[];
+      final menu = menuServing([
+        menuJson('xoi-thit', 'Xôi thịt', 25000),
+      ], loads: loads);
+      await openCart(
+        tester,
+        (_) async => http.Response('x', 409),
+        menuState: menu,
+      );
+      await placeAndSettle(tester);
+      expect(loads, hasLength(1));
+      expect(find.text(genericMenuChanged), findsOneWidget);
+      expect(find.text(detailHead), findsNothing);
+      expectKept(tester);
+    });
+
+    testWidgets('the reload fails: the generic text stays', (tester) async {
+      final menu = menuServing(const [], fails: true);
+      await openCart(
+        tester,
+        (_) async => http.Response('x', 409),
+        menuState: menu,
+      );
+      await placeAndSettle(tester);
+      expect(find.text(genericMenuChanged), findsOneWidget);
+      expectKept(tester);
+    });
+
+    testWidgets('a load already running is waited for, then compared', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final menu = MenuState(
+        OrderApiClient(
+          client: MockClient((request) async {
+            await gate.future;
+            return http.Response.bytes(
+              utf8.encode(
+                jsonEncode(
+                  request.url.path == '/api/menu'
+                      ? [menuJson('xoi-thit', 'Xôi thịt', 27000)]
+                      : <Object>[],
+                ),
+              ),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }),
+        ),
+      );
+      // The menu page's own load, still running when the 409 arrives.
+      unawaited(menu.load());
+      await openCart(
+        tester,
+        (_) async => http.Response('x', 409),
+        menuState: menu,
+      );
+      await tester.tap(find.text('Đặt hàng'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text(genericMenuChanged), findsOneWidget);
+      expect(tester.widget<FilledButton>(placeButton()).onPressed, isNotNull);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(
+        find.text('• giá Xôi thịt đổi từ 25.000 VNĐ → 27.000 VNĐ'),
+        findsOneWidget,
+      );
+      expectKept(tester);
+    });
+
+    testWidgets('the generic text shows while the reload is pending', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final menu = MenuState(
+        OrderApiClient(
+          client: MockClient((request) async {
+            await gate.future;
+            return http.Response('[]', 200);
+          }),
+        ),
+      );
+      await openCart(
+        tester,
+        (_) async => http.Response('x', 409),
+        menuState: menu,
+      );
+      await tester.tap(find.text('Đặt hàng'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text(genericMenuChanged), findsOneWidget);
+      expect(tester.widget<FilledButton>(placeButton()).onPressed, isNotNull);
+      gate.complete();
+      await tester.pumpAndSettle();
+    });
+  });
+
+  testWidgets('429: the too-many text, cart and name kept, no menu reload', (
+    tester,
+  ) async {
+    final loads = <int>[];
+    final menu = menuServing(const [], loads: loads);
+    await openCart(
+      tester,
+      (_) async => http.Response('Too many orders, try again later', 429),
+      menuState: menu,
+    );
+    await placeAndSettle(tester);
+    expect(
+      find.text('Bạn đặt đơn hơi nhanh. Vui lòng thử lại sau ít phút.'),
+      findsOneWidget,
+    );
+    expect(loads, isEmpty);
+    expectKept(tester);
+    expect(find.textContaining('Too many'), findsNothing);
+  });
+
+  testWidgets('503 on a transfer order: the busy text, cash preselected, '
+      'cart and name kept', (tester) async {
+    final sent = await openCart(
+      tester,
+      (_) async => http.Response('Too many unpaid transfer orders', 503),
+    );
+    await chooseTransfer(tester);
+    PaymentMethod? chosen() => tester
+        .widget<RadioGroup<PaymentMethod>>(
+          find.byType(RadioGroup<PaymentMethod>),
+        )
+        .groupValue;
+    expect(chosen(), PaymentMethod.bank_transfer_static);
+
+    await placeAndSettle(tester);
+
+    expect(sent, hasLength(1));
+    expect(body(sent.single)['paymentMethod'], 'bank_transfer_static');
+    expect(
+      find.text(
+        'Hiện có nhiều đơn chuyển khoản chưa thanh toán. Vui lòng chọn tiền '
+        'mặt hoặc thử lại sau.',
+      ),
+      findsOneWidget,
+    );
+    expect(chosen(), PaymentMethod.cash);
+    expectKept(tester);
+    expect(find.byType(StaticQrPaymentPage), findsNothing);
+  });
+
+  testWidgets('after the busy text, a retry posts cash', (tester) async {
+    var calls = 0;
+    final sent = await openCart(tester, (r) async {
+      calls++;
+      return calls == 1
+          ? http.Response('Too many unpaid transfer orders', 503)
+          : echo(r);
+    });
+    await chooseTransfer(tester);
+    await placeAndSettle(tester);
+    await placeAndSettle(tester);
+    expect(sent, hasLength(2));
+    expect(body(sent.last)['paymentMethod'], 'cash');
+    expect(Cart.instance.isEmpty, isTrue);
+  });
+
+  // Every refusal text, at every text size: the top of the text is on screen
+  // right after the tap and nothing overflows.
+  for (final scale in [1.0, 1.3, 1.6, 2.0]) {
+    for (final (label, status, available, transfer, first, last)
+        in <(String, int, bool, bool, String, String?)>[
+          ('409 generic', 409, true, false, genericMenuChanged, null),
+          (
+            '409 with details',
+            409,
+            false,
+            false,
+            detailHead,
+            '• Xôi thịt đã hết',
+          ),
+          ('429', 429, true, false, 'Bạn đặt đơn hơi nhanh.', null),
+          ('503 busy', 503, true, true, 'Hiện có nhiều đơn chuyển khoản', null),
+        ]) {
+      testWidgets('$label text fits at 360 px (text x$scale)', (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        Cart.instance.add(xoiThit);
+        MyOrders.instance.setApiForTest(
+          OrderApiClient(
+            client: MockClient((_) async => http.Response('x', status)),
+          ),
+        );
+        await tester.pumpWidget(
+          l10nApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: CartPage(
+              paymentClient: paymentClient(),
+              menuState: menuServing([
+                menuJson('xoi-thit', 'Xôi thịt', 25000, available: available),
+              ]),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final list = find.byType(Scrollable).first;
+        await tester.scrollUntilVisible(
+          find.byType(TextField),
+          100,
+          scrollable: list,
+        );
+        await tester.enterText(find.byType(TextField), 'An');
+        if (transfer) {
+          await tester.scrollUntilVisible(
+            find.text('Chuyển khoản'),
+            100,
+            scrollable: list,
+          );
+          await tester.tap(find.text('Chuyển khoản'));
+          await tester.pump();
+        }
+        await tester.scrollUntilVisible(placeButton(), 100, scrollable: list);
+        await tester.pumpAndSettle();
+        await tester.tap(placeButton());
+        await tester.pumpAndSettle();
+        final failure = tester.getRect(find.textContaining(first));
+        expect(failure.top, greaterThanOrEqualTo(0));
+        expect(failure.top, lessThanOrEqualTo(800));
+        if (last != null) {
+          // The last detail line is reachable and fully inside the screen
+          // (a long list must not be cut off at the bottom).
+          await tester.ensureVisible(find.text(last));
+          await tester.pumpAndSettle();
+          final tail = tester.getRect(find.text(last));
+          expect(tail.top, greaterThanOrEqualTo(0));
+          expect(tail.bottom, lessThanOrEqualTo(800));
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   for (final (label, respond) in <(String, Future<http.Response> Function())>[
     ('400', () async => http.Response('items[0] has unknown fields', 400)),
     ('500', () async => http.Response('Internal Server Error', 500)),
+    // A 503 on a cash order is not the transfer-busy case.
+    ('503 on cash', () async => http.Response('Order storage is full', 503)),
     ('no answer', () async => throw http.ClientException('refused')),
   ]) {
     testWidgets('failure ($label): keeps cart and name, says so', (

@@ -624,4 +624,23 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get customerOrderNotFoundHere =>
       'Cette commande est introuvable sur cet appareil. Veuillez demander au restaurant.';
+
+  @override
+  String get customerOrderMenuChangedDetail =>
+      'Le menu vient de changer. Veuillez vérifier votre panier et commander à nouveau :';
+
+  @override
+  String customerChangeSoldOut(String name) {
+    return '$name est épuisé';
+  }
+
+  @override
+  String customerChangePrice(String name, String from, String to) {
+    return 'le prix de $name a changé de $from → $to';
+  }
+
+  @override
+  String customerChangeToppingGone(String name) {
+    return '$name n’est plus disponible';
+  }
 }

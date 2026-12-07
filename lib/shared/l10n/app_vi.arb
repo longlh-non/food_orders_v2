@@ -813,5 +813,42 @@
   "customerOrderNotFoundHere": "Không tìm thấy đơn này trên thiết bị. Vui lòng hỏi chủ quán.",
   "@customerOrderNotFoundHere": {
     "description": "Payment pages: shown when the server answers 404 for an order key this browser holds (the order is not on this device). Tells the customer to ask the shop."
+  },
+  "customerOrderMenuChangedDetail": "Thực đơn vừa thay đổi. Vui lòng kiểm tra lại giỏ hàng rồi đặt lại:",
+  "@customerOrderMenuChangedDetail": {
+    "description": "Cart: heading shown above the list of what changed, after the server answers 409. Ends with a colon; the lines follow."
+  },
+  "customerChangeSoldOut": "{name} đã hết",
+  "@customerChangeSoldOut": {
+    "description": "Cart, one line of the list: {name} is sold out or no longer on the menu.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "customerChangePrice": "giá {name} đổi từ {from} → {to}",
+  "@customerChangePrice": {
+    "description": "Cart, one line of the list: the price of {name} changed from {from} to {to}; both already formatted as prices. {name} may be a dish or a topping.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "customerChangeToppingGone": "{name} không còn",
+  "@customerChangeToppingGone": {
+    "description": "Cart, one line of the list: the topping {name} is no longer available (gone, or the dish takes no toppings now).",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   }
 }

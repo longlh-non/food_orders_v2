@@ -169,5 +169,9 @@
   "customerOrderMenuChanged": "ເມນູຫາກໍປ່ຽນແປງ (ມີເມນູໝົດ ຫຼື ປ່ຽນລາຄາ). ກະລຸນາກວດກະຕ່າຂອງທ່ານ ແລ້ວສັ່ງໃໝ່.",
   "customerOrderTooMany": "ທ່ານສັ່ງໄວເກີນໄປ. ກະລຸນາລອງໃໝ່ອີກໃນສອງສາມນາທີ.",
   "customerTransferBusy": "ຕອນນີ້ມີຄຳສັ່ງໂອນເງິນທີ່ຍັງບໍ່ໄດ້ຈ່າຍຫຼາຍ. ກະລຸນາເລືອກຈ່າຍເງິນສົດ ຫຼື ລອງໃໝ່ພາຍຫຼັງ.",
-  "customerOrderNotFoundHere": "ບໍ່ພົບຄຳສັ່ງນີ້ໃນອຸປະກອນນີ້. ກະລຸນາສອບຖາມເຈົ້າຂອງຮ້ານ."
+  "customerOrderNotFoundHere": "ບໍ່ພົບຄຳສັ່ງນີ້ໃນອຸປະກອນນີ້. ກະລຸນາສອບຖາມເຈົ້າຂອງຮ້ານ.",
+  "customerOrderMenuChangedDetail": "ເມນູເພິ່ງປ່ຽນແປງ. ກະລຸນາກວດເບິ່ງກະຕ່າຂອງທ່ານແລ້ວສັ່ງໃໝ່:",
+  "customerChangeSoldOut": "{name} ໝົດແລ້ວ",
+  "customerChangePrice": "ລາຄາ {name} ປ່ຽນຈາກ {from} → {to}",
+  "customerChangeToppingGone": "{name} ບໍ່ມີອີກແລ້ວ"
 }

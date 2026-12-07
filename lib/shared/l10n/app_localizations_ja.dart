@@ -580,4 +580,23 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get customerOrderNotFoundHere => 'この端末ではこの注文が見つかりません。お店にお尋ねください。';
+
+  @override
+  String get customerOrderMenuChangedDetail =>
+      'メニューが変更されました。カートを確認して、もう一度ご注文ください:';
+
+  @override
+  String customerChangeSoldOut(String name) {
+    return '$nameは売り切れです';
+  }
+
+  @override
+  String customerChangePrice(String name, String from, String to) {
+    return '$nameの価格が $from → $to に変更されました';
+  }
+
+  @override
+  String customerChangeToppingGone(String name) {
+    return '$nameは利用できなくなりました';
+  }
 }

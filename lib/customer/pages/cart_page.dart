@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 
@@ -8,6 +10,8 @@ import '../../shared/money.dart';
 import '../api/payment_client.dart';
 import '../../shared/localized_labels.dart';
 import '../state/cart.dart';
+import '../state/menu_changes.dart';
+import '../state/menu_state.dart';
 import '../state/my_orders.dart';
 import 'payment_qr_page.dart';
 import 'static_qr_payment_page.dart';
@@ -31,6 +35,7 @@ class CartPage extends StatefulWidget {
   const CartPage({
     super.key,
     this.paymentClient,
+    this.menuState,
     @visibleForTesting this.offerAmountQr = offerAmountQrTransfer,
   });
 
@@ -39,6 +44,10 @@ class CartPage extends StatefulWidget {
   /// own.
   final PaymentClient? paymentClient;
 
+  /// The menu to reload after a 409. Tests pass their own; the app uses
+  /// [MenuState.instance] (the menu page listens to it and refreshes the cart).
+  final MenuState? menuState;
+
   /// Tests only: whether the suspended old transfer is offered (the app
   /// uses [offerAmountQrTransfer]).
   final bool offerAmountQr;
@@ -46,6 +55,9 @@ class CartPage extends StatefulWidget {
   @override
   State<CartPage> createState() => _CartPageState();
 }
+
+/// Why an order was refused, chosen from the HTTP status only.
+enum _Failure { generic, menuChanged, tooMany, transferBusy }
 
 /// State for [CartPage]: the name field, the chosen payment method, and the
 /// sending / failed flags that drive the button and the error line.
@@ -57,10 +69,19 @@ class _CartPageState extends State<CartPage> {
   /// disabled and shows a spinner, which also stops a double tap.
   var _sending = false;
 
-  /// True after the last try failed: shows the error under the total.
-  /// Shown inline, not as a SnackBar, because a SnackBar would cover the
-  /// button the customer needs to tap to try again.
-  var _failed = false;
+  /// Why the last try failed (null: it didn't): shows the error under the
+  /// total. Shown inline, not as a SnackBar, because a SnackBar would cover
+  /// the button the customer needs to tap to try again.
+  _Failure? _failure;
+
+  /// After a 409, what differs between the cart and the reloaded menu, when
+  /// the app can tell (see [menuChangesFor]); empty means the generic
+  /// menu-changed text.
+  List<MenuChange> _changes = const [];
+
+  /// Bumped on every try, so a menu reload that finishes after a newer try
+  /// doesn't write its answer under the newer failure.
+  int _attempt = 0;
 
   /// What the customer picked. Cash is the default, so nobody pays by
   /// transfer by accident.
@@ -157,20 +178,41 @@ class _CartPageState extends State<CartPage> {
       paymentMethod: method,
       placedAt: DateTime.now(),
     );
+    final attempt = ++_attempt;
     setState(() {
       _sending = true;
-      _failed = false;
+      _failure = null;
+      _changes = const [];
     });
     try {
       await MyOrders.instance.placeOrder(order);
-    } on OrderRequestException {
+    } on OrderRequestException catch (e) {
       // Keep the cart and the name so the customer can just try again.
-      // Never show the exception text: it's for developers.
+      // Never show the exception text or the server's body: the status code
+      // alone decides the text.
       if (!mounted) return;
+      // The cart as the customer saw it, before the reload below lets the
+      // menu page swap its lines for the fresh ones.
+      final seen = cart.lines.keys.toList();
+      final _Failure failure;
+      if (e.statusCode == 409) {
+        failure = _Failure.menuChanged;
+      } else if (e.statusCode == 429) {
+        failure = _Failure.tooMany;
+      } else if (e.statusCode == 503 && transfer) {
+        failure = _Failure.transferBusy;
+      } else {
+        failure = _Failure.generic;
+      }
       setState(() {
         _sending = false;
-        _failed = true;
+        _failure = failure;
+        // A busy transfer: cash still works, so offer it.
+        if (failure == _Failure.transferBusy) _method = PaymentMethod.cash;
       });
+      if (failure == _Failure.menuChanged) {
+        unawaited(_explainMenuChange(seen, attempt));
+      }
       // At large text the new line can land just below the fold: bring it
       // into view once it has been laid out.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -208,6 +250,58 @@ class _CartPageState extends State<CartPage> {
     Navigator.of(context).pop();
   }
 
+  /// After a 409: reloads the menu once (the menu page's listener then
+  /// refreshes the cart lines), compares the cart as it was ([seen]) with the
+  /// fresh menu, and shows what changed. If the reload failed or nothing
+  /// differs, the generic menu-changed text stays.
+  Future<void> _explainMenuChange(List<CartLine> seen, int attempt) async {
+    final menu = widget.menuState ?? MenuState.instance;
+    // A load that is already running is waited for (not skipped), so the
+    // comparison below never reads a menu that is about to be replaced.
+    await menu.load();
+    if (!mounted || attempt != _attempt || menu.error != null) return;
+    if (!menu.hasLoaded) return;
+    final changes = menuChangesFor(seen, menu.items, menu.toppings);
+    if (changes.isEmpty) return;
+    setState(() => _changes = changes);
+  }
+
+  /// The failure text, with the list of changes after a 409.
+  Widget _failureText(AppLocalizations l10n, TextStyle style) {
+    final failure = _failure!;
+    if (failure == _Failure.menuChanged && _changes.isNotEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.customerOrderMenuChangedDetail, style: style),
+          for (final change in _changes)
+            Text('• ${change.text(l10n)}', style: style),
+        ],
+      );
+    }
+    return Text(switch (failure) {
+      _Failure.menuChanged => l10n.customerOrderMenuChanged,
+      _Failure.tooMany => l10n.customerOrderTooMany,
+      _Failure.transferBusy => l10n.customerTransferBusy,
+      _Failure.generic => l10n.customerOrderFailed,
+    }, style: style);
+  }
+
+  /// The failure text in its padded live region (keyed for scrolling).
+  Widget _failureBlock(BuildContext context, AppLocalizations l10n) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    // A live region, so screen readers announce it like they would a
+    // SnackBar.
+    child: Semantics(
+      key: _failureKey,
+      liveRegion: true,
+      child: _failureText(
+        l10n,
+        TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+    ),
+  );
+
   /// The cart screen: one card per line with minus and plus buttons, then the
   /// name field, payment choice, total and order button. The list rebuilds
   /// when the cart changes (`ListenableBuilder`); an empty cart shows a note.
@@ -221,6 +315,19 @@ class _CartPageState extends State<CartPage> {
         listenable: cart,
         builder: (context, _) {
           if (cart.isEmpty) {
+            // After a 409 the menu reload can remove every line (the dish is
+            // gone from the menu), which empties the cart. The list of what
+            // changed must not vanish with it: show it above the plain
+            // "cart is empty" note, so the customer sees why.
+            if (_failure == _Failure.menuChanged) {
+              return ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  _failureBlock(context, l10n),
+                  Text(l10n.customerCartEmpty),
+                ],
+              );
+            }
             return Center(child: Text(l10n.customerCartEmpty));
           }
           // One scrollable list for everything (lines, name, total, button,
@@ -281,22 +388,7 @@ class _CartPageState extends State<CartPage> {
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 12),
-              if (_failed)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  // A live region, so screen readers announce it like
-                  // they would a SnackBar.
-                  child: Semantics(
-                    key: _failureKey,
-                    liveRegion: true,
-                    child: Text(
-                      l10n.customerOrderFailed,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-                ),
+              if (_failure != null) _failureBlock(context, l10n),
               FilledButton(
                 onPressed: _sending ? null : _placeOrder,
                 child: _sending

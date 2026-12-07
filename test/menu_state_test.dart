@@ -90,12 +90,19 @@ void main() {
       // One load = one menu request + one toppings request.
       expect(paths, unorderedEquals(['/api/menu', '/api/toppings']));
 
-      await state.load(); // returns immediately: already loading
+      // Changed (cart error follow-up): the second call no longer returns at
+      // once; it returns the running load's future, so the cart page can
+      // wait for the fresh menu. It still sends no request of its own.
+      var secondDone = false;
+      final second = state.load().then((_) => secondDone = true);
       await Future<void>.delayed(Duration.zero);
       expect(paths, hasLength(2));
+      expect(secondDone, isFalse, reason: 'waits for the running load');
 
       gate.complete();
       await first;
+      await second;
+      expect(state.items, hasLength(2), reason: 'the second saw the result');
       expect(paths, hasLength(2));
       expect(state.items, hasLength(2));
     });

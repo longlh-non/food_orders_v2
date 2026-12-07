@@ -594,4 +594,23 @@ class AppLocalizationsLo extends AppLocalizations {
   @override
   String get customerOrderNotFoundHere =>
       'ບໍ່ພົບຄຳສັ່ງນີ້ໃນອຸປະກອນນີ້. ກະລຸນາສອບຖາມເຈົ້າຂອງຮ້ານ.';
+
+  @override
+  String get customerOrderMenuChangedDetail =>
+      'ເມນູເພິ່ງປ່ຽນແປງ. ກະລຸນາກວດເບິ່ງກະຕ່າຂອງທ່ານແລ້ວສັ່ງໃໝ່:';
+
+  @override
+  String customerChangeSoldOut(String name) {
+    return '$name ໝົດແລ້ວ';
+  }
+
+  @override
+  String customerChangePrice(String name, String from, String to) {
+    return 'ລາຄາ $name ປ່ຽນຈາກ $from → $to';
+  }
+
+  @override
+  String customerChangeToppingGone(String name) {
+    return '$name ບໍ່ມີອີກແລ້ວ';
+  }
 }

@@ -1025,6 +1025,63 @@ void main() {
     });
   });
 
+  group('the key is stored but the order is not loaded', () {
+    void keyOnly() => MyOrders.instance.seedForTest(
+      const [],
+      keys: {'o1': testOrderKey},
+      unloadedIds: {'o1'},
+    );
+
+    testWidgets('spinner, checking text and a Menu button that goes back', (
+      tester,
+    ) async {
+      keyOnly();
+      await open(tester);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Đang kiểm tra thanh toán…'), findsOneWidget);
+      expect(
+        find.text(
+          'Không tìm thấy đơn này trên thiết bị. Vui lòng hỏi chủ quán.',
+        ),
+        findsNothing,
+      );
+      expect(qr(), findsNothing);
+      await tester.tap(find.text('Về menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('home'), findsOneWidget);
+    });
+
+    testWidgets('the order arriving replaces the spinner', (tester) async {
+      keyOnly();
+      await open(tester);
+      setOrder(orderWith());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(qr(), findsOneWidget);
+    });
+
+    testWidgets('a 404 text clears when the order changes', (tester) async {
+      onQr = (_) async => http.Response('no', 404);
+      setOrder(orderWith());
+      await open(tester);
+      const notFound =
+          'Không tìm thấy đơn này trên thiết bị. Vui lòng hỏi chủ quán.';
+      expect(find.text(notFound), findsOneWidget);
+      onQr = (_) async => http.Response('no', 404);
+      setOrder(
+        orderWith(status: OrderStatus.preparing, method: PaymentMethod.cash),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(notFound), findsNothing);
+      expect(
+        find.text('Đơn của bạn sẽ được thanh toán bằng tiền mặt.'),
+        findsOneWidget,
+      );
+    });
+  });
+
   for (final scale in [1.0, 1.5, 2.0]) {
     for (final (label, build) in <(String, void Function())>[
       ('QR view', () => setOrder(orderWith())),
@@ -1042,6 +1099,15 @@ void main() {
           setOrder(orderWith(status: OrderStatus.cancelled));
         },
       ),
+      (
+        'checking view (key stored, order not loaded)',
+        () => MyOrders.instance.seedForTest(
+          const [],
+          keys: {'o1': testOrderKey},
+          unloadedIds: {'o1'},
+        ),
+      ),
+      ('not-found view (no key)', () => MyOrders.instance.clearForTest()),
     ]) {
       testWidgets('$label fits at 360 px (text x$scale)', (tester) async {
         build();

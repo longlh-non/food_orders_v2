@@ -625,6 +625,53 @@ void main() {
     });
   });
 
+  group('the key is stored but the order is not loaded', () {
+    testWidgets('spinner, checking text and a Menu button', (tester) async {
+      MyOrders.instance.seedForTest(
+        const [],
+        keys: {'o1': testOrderKey},
+        unloadedIds: {'o1'},
+      );
+      await open(tester);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Đang kiểm tra thanh toán…'), findsOneWidget);
+      expect(find.text('Về menu'), findsOneWidget);
+      expect(find.text(notFoundHere), findsNothing);
+      expect(downloadButton(), findsNothing);
+    });
+
+    testWidgets('the order arriving replaces the spinner', (tester) async {
+      await cachePng(tester);
+      MyOrders.instance.seedForTest(
+        const [],
+        keys: {'o1': testOrderKey},
+        unloadedIds: {'o1'},
+      );
+      await open(tester);
+      MyOrders.instance.seedForTest([order()], keys: {'o1': testOrderKey});
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Đang kiểm tra thanh toán…'), findsNothing);
+    });
+
+    testWidgets('a 404 text clears when the order changes', (tester) async {
+      onPost = (_) async => http.Response('x', 404);
+      await cachePng(tester);
+      await open(tester);
+      await tester.tap(find.text('Chuyển sang tiền mặt'));
+      await tester.pumpAndSettle();
+      expect(find.text(notFoundHere), findsOneWidget);
+      MyOrders.instance.seedForTest(
+        [order(status: OrderStatus.paid)],
+        keys: {'o1': testOrderKey},
+      );
+      await tester.pump();
+      expect(find.text(notFoundHere), findsNothing);
+      expect(find.text(received), findsOneWidget);
+    });
+  });
+
   for (final scale in [1.0, 1.3, 1.6, 2.0]) {
     testWidgets('fits at 360 px (text x$scale); no timers left', (
       tester,
@@ -642,6 +689,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text(qrFailed), findsOneWidget);
+      // The checking view and the not-found view.
+      await tester.pumpWidget(const SizedBox());
+      MyOrders.instance.seedForTest(
+        const [],
+        keys: {'o1': testOrderKey},
+        unloadedIds: {'o1'},
+      );
+      await open(tester, width: 360, height: 800, scale: scale);
+      expect(find.text('Đang kiểm tra thanh toán…'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      MyOrders.instance.clearForTest();
+      await open(tester, width: 360, height: 800, scale: scale);
+      await tester.pumpAndSettle();
+      expect(find.text(notFoundHere), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   }
 }

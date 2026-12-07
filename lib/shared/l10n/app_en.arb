@@ -169,5 +169,9 @@
   "customerOrderMenuChanged": "The menu has just changed (an item is sold out or a price changed). Please check your cart and order again.",
   "customerOrderTooMany": "You are ordering a bit too fast. Please try again in a few minutes.",
   "customerTransferBusy": "There are many unpaid transfer orders right now. Please choose cash or try again later.",
-  "customerOrderNotFoundHere": "This order was not found on this device. Please ask the shop."
+  "customerOrderNotFoundHere": "This order was not found on this device. Please ask the shop.",
+  "customerOrderMenuChangedDetail": "The menu has just changed. Please check your cart and order again:",
+  "customerChangeSoldOut": "{name} is sold out",
+  "customerChangePrice": "price of {name} changed from {from} → {to}",
+  "customerChangeToppingGone": "{name} is no longer available"
 }

@@ -617,4 +617,23 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get customerOrderNotFoundHere =>
       'Этот заказ не найден на этом устройстве. Спросите у владельца заведения.';
+
+  @override
+  String get customerOrderMenuChangedDetail =>
+      'Меню только что изменилось. Проверьте корзину и оформите заказ снова:';
+
+  @override
+  String customerChangeSoldOut(String name) {
+    return '$name: нет в наличии';
+  }
+
+  @override
+  String customerChangePrice(String name, String from, String to) {
+    return 'цена $name изменилась с $from на $to';
+  }
+
+  @override
+  String customerChangeToppingGone(String name) {
+    return '$name больше нет в наличии';
+  }
 }
