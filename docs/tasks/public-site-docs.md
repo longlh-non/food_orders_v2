@@ -62,3 +62,13 @@ The owner approved the `CLAUDE.md` edit for this task ("CLAUDE.md approval for s
 ## Follow-up from the `order-privacy-customer-state` review (2026-12-06)
 
 - **Known limitations:** add one line: a 200 reply to `GET /my-orders` that omits an order id deletes that key for good, so a hostile server or an injected `[]` (plain HTTP, a captive portal) can wipe the customer's stored list. The key stays valid on the server and nothing is exposed; the customer loses the tracking of that order. Also say that the 24 h forgetting rule uses the customer's own clock.
+
+## Follow-ups from the `public-site-remove-customer-gate` reviews (2026-12-07)
+
+- **Docs that still say the gate covers both hosts:** `docs/deploy.md` and similar prose. Update them before release (security review note).
+- **The release checklist must state the order:** dated backup, new backend (schema step 13), both web builds, check the restaurant login and the customer flow with the gate still on, and only then the new Caddyfile. Deploying the Caddyfile alone with an old backend opens `POST /orders` to the internet with client prices, no keys and no limits.
+- **Known limitations to add:**
+  - the cross-site guard refuses only `Sec-Fetch-Site: cross-site`: `same-site` requests pass, and browsers that send no such header (for example Safari before 16.4) are not stopped, so a hostile page can still post cash orders from such a visitor's browser (it only uses up that visitor's order limit; no credentials are involved);
+  - Caddy 2.6.2 has no default read-header timeout, so a slow-connection attack now works against the public customer host. A `servers { timeouts }` block is a new directive and its own card.
+- **Owner checks after deploy:** from two real addresses, confirm the backend logs different client addresses (if Docker's userland proxy hides them, every customer shares one 20-order bucket); `curl -sI https://<customer>/` 200 without a password; `curl -sI https://<restaurant>/` 401; the staff routes 404 on the customer host (`POST /api/staff/login`, `GET /api/orders`, `GET /api/orders/stream`, `PATCH /api/orders/x`); a cross-site POST (`Sec-Fetch-Site: cross-site`) 403 on both hosts (send credentials on the restaurant host, else 401 comes first); `curl -sI http://<customer>/` redirects 308 to https; an unknown Host header serves nothing; a customer route on the restaurant host without credentials is 401.
+- **The unset-hash case:** with the restaurant gate hash unset Caddy refuses to load the file, which also stops the public customer host (one file). Say so in the deploy docs.

@@ -35,9 +35,10 @@ services:
 
     # NO `ports:` and NO `network_mode: host`, on purpose. The image listens
     # on 0.0.0.0 inside the container (BIND_ADDRESS), which is safe only
-    # because nothing publishes it: the 64 KB body limit, the shared-password
-    # gate and the cross-site guard all live in Caddy, so a published 3000
-    # would skip all three. Docker's published ports also bypass ufw. Caddy
+    # because nothing publishes it: the 64 KB body limit, the customer
+    # allow-list (and the restaurant host's shared-password gate) and the
+    # cross-site guard all live in Caddy, so a published 3000 would skip all
+    # of them. Docker's published ports also bypass ufw. Caddy
     # reaches it as backend:3000 over the private compose network.
 
     # Secrets (STAFF_*, SHOP_*, BANK_*): outside the repo, mode 600.
@@ -106,7 +107,9 @@ services:
     # not env_file). It still fails closed: an EMPTY host makes Caddy refuse to
     # load the Caddyfile (checked with Caddy 2.6.2); an UNSET host falls back
     # to the local-only names (localhost, restaurant.localhost), which never
-    # request a public certificate; unset credentials give 401 on every request.
+    # request a public certificate; unset credentials give 401 on every
+    # request to the restaurant host (the customer host has no gate).
+    # The two AUTH values are for the restaurant host's gate only.
     env_file:
       - /etc/food-orders/caddy.env
 

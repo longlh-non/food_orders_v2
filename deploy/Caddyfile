@@ -16,10 +16,13 @@
 # Let's Encrypt to verify). Each hostname below gets its own certificate,
 # renewed automatically, on first request.
 
-# ACCESS GATE (HOST3 = A, docs/ci-cd-decisions.md): one shared username and
-# password, Caddy HTTP basic auth, on BOTH sites and on EVERYTHING they serve,
-# including /api/* and the SSE stream. Not per-user accounts; the password is
-# shared and is only safe because it travels over HTTPS.
+# ACCESS GATE (HOST3 = A, docs/ci-cd-decisions.md; PS-17 and PS-18): one shared
+# username and password, Caddy HTTP basic auth, on the RESTAURANT host only and
+# on EVERYTHING that host serves, including /api/* and the SSE stream. The
+# CUSTOMER host has no gate: it is public, protected by the backend (order keys,
+# staff session, server-side pricing, rate limit, unpaid static cap) and by the
+# customer allow-list below. Not per-user accounts; the password is shared and
+# is only safe because it travels over HTTPS.
 #
 #   - The password HASH is never committed. Both values come from environment
 #     variables of the caddy service, read when Caddy starts:
@@ -27,9 +30,10 @@
 #         FOOD_ORDERS_AUTH_HASH   a bcrypt hash made by `caddy hash-password`
 #     Do not leave them unset. Checked with Caddy 2.6.2: with only the hash
 #     unset, Caddy refuses to load this file ("username and password cannot
-#     be empty or missing"); with both unset the file loads but the gate has
+#     be empty or missing"), which also stops the public customer host (it is
+#     one file); with both unset the file loads but the gate has
 #     no account, so every request gets 401 (fails closed). After setup,
-#     confirm with `curl -sI https://<host>/` (expect 401) and with the
+#     confirm with `curl -sI https://<restaurant host>/` (expect 401) and with the
 #     credentials (expect 200).
 #   - Owner-run setup on the server (agents never run these):
 #         caddy hash-password          # type the password twice, copy the $2a$... line
@@ -45,10 +49,10 @@
 #     password with the demo viewers by a channel other than this repo.
 #   - Order: in the Caddyfile the directive order is fixed by Caddy, not by
 #     where the line is written. basic auth runs before `handle`/`handle_path`
-#     and before `file_server`, so /api/*, the SSE stream and the static files
-#     are all behind it. (Checked with `caddy adapt --pretty`.) The 401 and the
-#     WWW-Authenticate challenge come from Caddy; the backend never sees an
-#     unauthenticated request.
+#     and before `file_server`, so on the restaurant host /api/*, the SSE
+#     stream and the static files are all behind it. (Checked with
+#     `caddy adapt --pretty`.) The 401 and the WWW-Authenticate challenge come
+#     from Caddy; the backend never sees an unauthenticated restaurant request.
 #   - Separate from the staff login: the backend never reads `Authorization`.
 #     Staff routes use X-Staff-Id / X-Staff-Password, so one request can carry
 #     both.
@@ -59,13 +63,19 @@
 #     SSE reconnect, and whether the Flutter service worker's requests are
 #     authenticated, need a real browser.
 #   - CROSS-SITE (security review P1): a viewer's browser caches the gate
-#     credentials, and the backend does not check Content-Type, so a hostile
-#     page could send a "simple" cross-site POST (text/plain, no-cors) to
-#     /api/orders with those credentials attached. Each site therefore refuses
-#     any /api/* request whose Sec-Fetch-Site header is `cross-site` (403).
-#     Modern browsers always send that header; curl and old clients send none
-#     and are not affected (they still need the password). The gate password
-#     is also stripped before the request reaches the backend.
+#     credentials of the restaurant host, and the backend does not check
+#     Content-Type, so a hostile page could send a "simple" cross-site POST
+#     (text/plain, no-cors) to /api/orders with those credentials attached.
+#     On the customer host there are no credentials to attach, but the same
+#     hostile page could still post orders from a visitor's browser. Each site
+#     therefore refuses any /api/* request whose Sec-Fetch-Site header is
+#     `cross-site` (403). Modern browsers always send that header; curl and old
+#     browsers (for example Safari before 16.4) send none and are not stopped
+#     by this rule: on the restaurant host they still need the password; on the
+#     customer host a hostile page could still post cash orders from such a
+#     visitor's browser (it only uses up that visitor's order limit; no
+#     credentials are involved). `same-site` requests pass too. The gate password is also stripped before the request
+#     reaches the backend.
 #   - HSTS is deliberately not set yet (it is sticky if a certificate breaks);
 #     add Strict-Transport-Security once certificates work (docs/deploy.md).
 #   - Alternatives rejected: an IP allow-list (a phone on mobile data has a
@@ -78,7 +88,11 @@
 }
 
 customer.example.com {
-	import demo_gate
+	# No `import demo_gate` here on purpose (PS-17): the customer host is public.
+	# Rolling back = put `import demo_gate` back on this line and reload Caddy.
+	# Do NOT deploy this change before the new backend (schema step 13: order
+	# keys, server-side prices, rate limits) and BOTH new web builds are live: an
+	# old backend would let the open customer host post orders with client prices.
 
 	# Same /api/* proxy as dev/Caddyfile, so the apps stay same-origin.
 	handle_path /api/* {
@@ -101,8 +115,8 @@ customer.example.com {
 		#     which the backend enforces (400).
 		route {
 			# Refuse cross-site requests (see CROSS-SITE note at the top). Runs
-			# before the forward, and after basicauth, so an unauthenticated
-			# request still gets 401. Only `cross-site` is refused: the apps' own
+			# before the forward. This host has no basicauth, so nobody is asked
+			# for a password first. Only `cross-site` is refused: the apps' own
 			# fetch calls send same-origin, and clients that send no
 			# Sec-Fetch-Site header (curl) pass.
 			@xsite header Sec-Fetch-Site cross-site
@@ -132,12 +146,14 @@ customer.example.com {
 			# never add trusted_proxies here.
 			reverse_proxy @customer_get localhost:3000 {
 				flush_interval -1
-				# The backend never needs the gate credentials; X-Staff-* pass.
+				# The backend never reads Authorization (any such header is
+				# dropped here); X-Staff-* pass.
 				header_up -Authorization
 			}
 			reverse_proxy @customer_post localhost:3000 {
 				flush_interval -1
-				# The backend never needs the gate credentials; X-Staff-* pass.
+				# The backend never reads Authorization (any such header is
+				# dropped here); X-Staff-* pass.
 				header_up -Authorization
 			}
 

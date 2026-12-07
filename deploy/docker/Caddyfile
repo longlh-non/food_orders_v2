@@ -30,10 +30,15 @@
 # re-creation requests new certificates and runs into the CA's rate limits.
 # /config can be disposable.
 #
-# ACCESS GATE: FOOD_ORDERS_AUTH_USER and FOOD_ORDERS_AUTH_HASH (bcrypt, from
-# `caddy hash-password`) must be passed to the container, from the server-only
-# env file. Do not leave them unset: with only the hash unset Caddy refuses to
-# load the file; with both unset every request gets 401 (fails closed).
+# ACCESS GATE (RESTAURANT host only, PS-18): FOOD_ORDERS_AUTH_USER and
+# FOOD_ORDERS_AUTH_HASH (bcrypt, from `caddy hash-password`) must be passed to
+# the container, from the server-only env file. Do not leave them unset: with
+# only the hash unset Caddy refuses to load the file (which also stops the
+# public customer host: it is one file); with both unset every
+# request to the restaurant host gets 401 (fails closed). The CUSTOMER host has
+# no gate (PS-17): it is public, protected by the backend (order keys, staff
+# session, server-side pricing, rate limit, unpaid static cap) and by the
+# allow-list below.
 # Remember single quotes around the hash in the env file, so the $ signs stay.
 # Browser behaviour of the gate is UNVERIFIED until the owner tests it.
 
@@ -44,7 +49,11 @@
 }
 
 {$CUSTOMER_HOST:localhost} {
-	import demo_gate
+	# No `import demo_gate` here on purpose (PS-17): the customer host is public.
+	# Rolling back = put `import demo_gate` back on this line and recreate caddy.
+	# Do NOT deploy this change before the new backend (schema step 13: order
+	# keys, server-side prices, rate limits) and BOTH new web builds are live: an
+	# old backend would let the open customer host post orders with client prices.
 
 	handle_path /api/* {
 		# CUSTOMER ALLOW-LIST (PS-17): this host forwards ONLY the routes the
@@ -65,7 +74,8 @@
 		#   - Image names follow the backend rule except the 64-character limit,
 		#     which the backend enforces (400).
 		route {
-			# Refuse cross-site requests (CROSS-SITE note in deploy/Caddyfile).
+			# Refuse cross-site requests (CROSS-SITE note in deploy/Caddyfile; on
+			# this ungated host it stops a hostile page posting orders).
 			@xsite header Sec-Fetch-Site cross-site
 			respond @xsite 403
 
@@ -90,12 +100,14 @@
 			# never add trusted_proxies here.
 			reverse_proxy @customer_get backend:3000 {
 				flush_interval -1
-				# The backend never needs the gate credentials; X-Staff-* pass.
+				# The backend never reads Authorization (any such header is
+				# dropped here); X-Staff-* pass.
 				header_up -Authorization
 			}
 			reverse_proxy @customer_post backend:3000 {
 				flush_interval -1
-				# The backend never needs the gate credentials; X-Staff-* pass.
+				# The backend never reads Authorization (any such header is
+				# dropped here); X-Staff-* pass.
 				header_up -Authorization
 			}
 
