@@ -99,3 +99,7 @@ Not set. This card adds no HTTP route, no JSON parsing, no CORS or proxy change,
 ## Queue position
 
 No blockers (only `lib/customer/download/` and its tests, which no queued card edits). Can run any time after the owner answers QRV1; must be archived before `qr-static-viewer-page`.
+
+## Decided by the owner (2026-12-07)
+
+The owner asked to run the QR cards (`qr-image-share-logic`, then `qr-static-viewer-page`) after being told the QRV decisions take the card defaults. So **QRV1 = the default: Web Share with files, then today's download as the fallback.** No native plugin, no new dependency. (QRV2 to QRV5 are on `qr-static-viewer-page` and take their defaults there.)

@@ -14,12 +14,12 @@ bool get canSaveImage => true;
 /// origin only, image type only); this is just that logic wired to the
 /// real browser Blob-and-link download.
 Future<bool> saveImageFile(String imageUrl, String fileName) =>
-    downloadImage(imageUrl, fileName, save: _save);
+    downloadImage(imageUrl, fileName, save: saveBytesAsDownload);
 
 /// Hands [bytes] to the browser as a download named [fileName]: a `Blob`,
 /// a temporary hidden link that is clicked once, then cleaned up (same
 /// approach as `lib/restaurant/download/save_file_web.dart`).
-void _save(List<int> bytes, String fileName, String mimeType) {
+void saveBytesAsDownload(List<int> bytes, String fileName, String mimeType) {
   final blob = web.Blob(
     [Uint8List.fromList(bytes).toJS].toJS,
     web.BlobPropertyBag(type: mimeType),

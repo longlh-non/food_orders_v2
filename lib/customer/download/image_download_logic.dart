@@ -29,23 +29,10 @@ Future<bool> downloadImage(
   required void Function(List<int> bytes, String fileName, String mimeType)
   save,
 }) async {
-  if (!isSameOriginImagePath(imageUrl) || mimeForFileName(fileName) == null) {
-    return false;
-  }
-  FetchedImage? fetched;
+  final image = await fetchCheckedImage(imageUrl, fileName, fetch: fetch);
+  if (image == null) return false;
   try {
-    fetched = await (fetch ?? _fetch)(imageUrl);
-  } on Object {
-    // A caller-supplied [fetch] (tests) might throw directly rather than
-    // completing with null, like the real default [_fetch] does; treat it
-    // the same way, since nothing here should ever throw to its caller.
-    return false;
-  }
-  if (fetched == null) return false;
-  final mime = _resolveMime(fetched.contentType, fileName);
-  if (mime == null) return false;
-  try {
-    save(fetched.bytes, fileName, mime);
+    save(image.bytes, image.fileName, image.mimeType);
   } on Object {
     // [save] is a browser DOM call on web (Blob/anchor construction); this
     // function's contract is "never throws", so a failure there is also
@@ -53,6 +40,41 @@ Future<bool> downloadImage(
     return false;
   }
   return true;
+}
+
+/// A picture that passed every check in [fetchCheckedImage]: the bytes
+/// exactly as served, the file name (always the url's last path segment)
+/// and one of the three trusted image types.
+typedef CheckedImage = ({List<int> bytes, String fileName, String mimeType});
+
+/// The one checked fetch shared by the download and the share. Returns
+/// null (never throws) for anything that isn't a same-origin
+/// `/api/images/<picture-name>` path ([isSameOriginImagePath]), for a
+/// [fileName] that isn't that path's last segment, any fetch failure
+/// (network error, non-200, empty body) and a type that can't be resolved.
+/// The fetch takes only the url, so no caller can add a header to it.
+Future<CheckedImage?> fetchCheckedImage(
+  String imageUrl,
+  String fileName, {
+  Future<FetchedImage?> Function(String url)? fetch,
+}) async {
+  if (!isSameOriginImagePath(imageUrl) ||
+      mimeForFileName(fileName) == null ||
+      imageUrl.substring(imageUrl.lastIndexOf('/') + 1) != fileName) {
+    return null;
+  }
+  FetchedImage? fetched;
+  try {
+    fetched = await (fetch ?? _fetch)(imageUrl);
+  } on Object {
+    // A caller-supplied [fetch] (tests) might throw directly rather than
+    // completing with null, like the real default [_fetch] does.
+    return null;
+  }
+  if (fetched == null) return null;
+  final mime = _resolveMime(fetched.contentType, fileName);
+  if (mime == null) return null;
+  return (bytes: fetched.bytes, fileName: fileName, mimeType: mime);
 }
 
 Future<FetchedImage?> _fetch(String url) async {
