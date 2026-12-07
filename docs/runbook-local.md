@@ -578,9 +578,24 @@ The restaurant app opens on a login screen ("Đăng nhập nhân viên"). Staff 
 4. Check the startup line says `static QR transfer: enabled`. If it says `disabled (missing or invalid: STATIC_QR_IMAGE)`, the name breaks the rule or the file is not in `backend/data/images/`.
 5. Open `http://customer.local/api/images/qr-thanh-toan.png` (your name): the picture shows.
 6. Open the customer app and add an item to the cart: "Chuyển khoản" can now be chosen. If it is greyed out with "Chuyển khoản chưa được bật", go back to step 4.
-7. Scan the QR on the payment page, and the file "Tải mã QR" saves, with your own banking app. **Unverified by agents** (they can't scan). Whether "Tải mã QR" saves the picture on an iPhone (Safari) is unverified too.
+7. Scan the QR on the payment page, and the file "Tải mã QR" saves, with your own banking app. **Unverified by agents** (they can't scan). Whether "Tải mã QR" saves the picture on a phone is unverified too: see the phone checklist below.
 
-**What the customer sees:** your sentence with the amount ("Vui lòng chuyển khoản {amount} …"), the QR picture, the "Tải mã QR" button (web only), the transfer content to type ("Nội dung chuyển khoản: …") with "Sao chép nội dung", the line "Sau khi chuyển khoản, hãy báo với chủ quán để xác nhận." and a button to switch to cash. **No bank name, account number or account holder** is shown.
+**What the customer sees:** your sentence with the amount ("Vui lòng chuyển khoản {amount} …"), the QR picture, the line "Chạm vào mã QR để phóng to" under the picture (tap the QR to enlarge it), the "Tải mã QR" button (web only; on an HTTPS page that can share files, a hint about the phone's share menu appears under it), the transfer content to type ("Nội dung chuyển khoản: …") with "Sao chép nội dung", the line "Sau khi chuyển khoản, hãy báo với chủ quán để xác nhận." and a button to switch to cash. **No bank name, account number or account holder** is shown.
+
+**Phone checklist for the QR picture (owner acceptance, UNVERIFIED until you record a result below).** Agents can't use a real phone, so nothing here has been checked. Use an order with "Chuyển khoản" so the payment page shows the QR. Nothing below deletes any data. The share menu needs the **HTTPS** site; on `http://customer.local` there is none.
+
+On the HTTPS site, once on an iPhone (Safari) and once on an Android phone (Chrome):
+1. On the payment page, the line "Chạm vào mã QR để phóng to" is under the QR. Tap the QR: it opens full screen.
+2. Pinch with two fingers: the QR gets bigger (up to 4 times) and smaller again.
+3. Close it with the **"Đóng"** button. (On an iPhone it opens as a full-screen dialog: use "Đóng" or the X at the top. Also try a swipe from the left edge and write down what happens: it is not expected to close the view.) Open it again and try the browser's own back button too: write down what happens (it may leave the payment page).
+4. Tap **"Tải mã QR"** (on the page, then again inside the enlarged view). The phone's share menu should open. Pick the option that saves the image ("Lưu ảnh" / "Save image"). If you close the menu instead, nothing should be downloaded and no message should show.
+5. Open Photos (iPhone) or the Gallery / Google Photos (Android): is the QR picture there? Write down where it went (it may be in Files or Downloads instead).
+6. Open your bank app and read the QR **from the saved picture** (the "scan from gallery" option). Does it show your payee?
+
+On `http://customer.local` (plain http, phone on the same wifi):
+7. Tap "Tải mã QR": there is no share menu; the picture should download and a message "Đã tải mã QR về mục Tải xuống của trình duyệt. ..." should appear. Find the file in the browser's downloads.
+
+Record here (date, phone model and system version, browser, what happened for each step 1-7): not yet recorded, so everything above stays **unverified**.
 
 **The transfer content** is the order's items, built by the app: `quantity name`, toppings in brackets, joined by `, `, **without accents**, at most **50 characters** (cut at a whole item and ending `...`), e.g. `2 Xoi thit (Them cha), 1 Tra da`. It is a help for matching, not a proof: the QR is the same for every order, so match a payment in your bank app by items, amount and time.
 

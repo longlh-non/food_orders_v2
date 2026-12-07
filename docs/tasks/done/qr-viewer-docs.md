@@ -51,3 +51,7 @@ Agents can't run the checklist; it stays owner acceptance, "unverified", until t
 ## Queue position
 
 Right after `qr-static-viewer-page`.
+
+## Owner approval (2026-12-07)
+
+The owner approved the `CLAUDE.md` edit for this task ("approve the edit CLAUDE.md", answering the request for `qr-viewer-docs`). The approval covers only the changes this card describes (Goal 1 and 2): the no-amount transfer bullets and one Known-limitations bullet. It does not carry over to any other task.
