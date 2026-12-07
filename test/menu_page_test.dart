@@ -77,12 +77,14 @@ Future<void> pumpPage(
   MenuState state, {
   double width = 800,
   double textScale = 1.0,
+  Locale locale = const Locale('vi'),
 }) async {
   tester.view.physicalSize = Size(width, 900);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     l10nApp(
+      locale: locale,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)
             .copyWith(textScaler: TextScaler.linear(textScale)),
@@ -348,6 +350,66 @@ void main() {
       });
     }
 
+    // Note: the test font draws every glyph as a square with a line height of
+    // about 1.0, so lo and ja change the label text and its width only. They do
+    // not model the taller Lao or CJK line heights; whether real glyphs fit the
+    // bar is checked by the owner on a phone (unverified).
+    for (final code in ['vi', 'lo', 'ja']) {
+      testWidgets('the tab bar fits at 360 px (text x2.0) in $code', (
+        tester,
+      ) async {
+        final state = stateWith(() => ok(mixedMenu()));
+        await state.load();
+
+        await pumpPage(
+          tester,
+          state,
+          width: 360,
+          textScale: 2.0,
+          locale: Locale(code),
+        );
+
+        expect(tester.takeException(), isNull);
+        final tabs = find.byType(Tab);
+        expect(tabs, findsNWidgets(4));
+        for (var i = 0; i < 4; i++) {
+          final tab = tabs.at(i);
+          final label = find.descendant(of: tab, matching: find.byType(Text));
+          final text = tester.renderObject<RenderParagraph>(label);
+          expect(
+            text.size.width,
+            greaterThanOrEqualTo(
+              text.getMaxIntrinsicWidth(double.infinity) - 0.5,
+            ),
+            reason: 'label $i is cut off in $code',
+          );
+          // The label and the whole tile (icon, gap, padding) stay inside
+          // the tab's own height.
+          final tabRect = tester.getRect(tab);
+          final tile = find.descendant(
+            of: tab,
+            matching: find.byType(Container),
+          );
+          final tileRect = tester.getRect(tile.first);
+          expect(
+            tileRect.top,
+            greaterThanOrEqualTo(tabRect.top - 0.5),
+            reason: 'tile $i top leaves its tab in $code',
+          );
+          expect(
+            tileRect.bottom,
+            lessThanOrEqualTo(tabRect.bottom + 0.5),
+            reason: 'tile $i bottom leaves its tab in $code',
+          );
+          expect(
+            tester.getRect(label).bottom,
+            lessThanOrEqualTo(tabRect.bottom + 0.5),
+            reason: 'label $i leaves its tab in $code',
+          );
+        }
+      });
+    }
+
     testWidgets('each tile has its icon, in tab order', (tester) async {
       final state = stateWith(() => ok(mixedMenu()));
       await state.load();
@@ -389,6 +451,13 @@ void main() {
           tester.widget<Text>(find.text(label)).style?.fontWeight;
       expect(weight('Đồ ăn'), FontWeight.bold);
       expect(weight('Đồ uống'), isNot(FontWeight.bold));
+      // An unselected label follows the theme's labelMedium weight.
+      final themeWeight = Theme.of(tester.element(find.byType(TabBar)))
+          .textTheme
+          .labelMedium!
+          .fontWeight;
+      expect(weight('Đồ uống'), themeWeight);
+      expect(weight('Đồ uống'), isNot(weight('Đồ ăn')));
 
       await openTab(tester, 'Đồ uống');
       expect(weight('Đồ uống'), FontWeight.bold);

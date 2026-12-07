@@ -380,9 +380,10 @@ class _CategoryTile extends StatelessWidget {
               Text(
                 label,
                 maxLines: 1,
+                // Unselected: the theme's weight; selected: bold.
                 style: text.labelMedium?.copyWith(
                   color: colour,
-                  fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                  fontWeight: selected ? FontWeight.bold : null,
                 ),
               ),
             ],
