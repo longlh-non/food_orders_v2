@@ -32,11 +32,21 @@ ColorScheme _brandScheme() => ColorScheme.fromSeed(seedColor: _brand).copyWith(
   surfaceContainerLow: Colors.white,
 );
 
+/// The bundled font (see `fonts:` in pubspec.yaml). Named in both themes so
+/// every platform uses it, not its own system font.
+const _font = 'Roboto';
+
+/// Tried for letters [_font] lacks. Japanese, Chinese and Korean are not
+/// bundled (too large) and use the web engine's own downloaded fonts.
+const _fallbackFonts = ['Noto Sans Lao'];
+
 /// The text sizes and weights for both apps (owner request 2026-12-05,
-/// decisions TXT1 to TXT4: about 2 px bigger, bolder, no exceptions).
+/// decisions TXT1 to TXT4: about 2 px bigger, bolder, no exceptions). On
+/// 2026-12-10 every style here went to w700, because w600 still looked regular
+/// in the browser; `headlineSmall` (dialog titles) got the weight only.
 ///
 /// Only `fontSize` and `fontWeight` are set: no colour, height, letter spacing
-/// or font family, and no `display*` / `headline*` style (already large). Flutter
+/// or font family, and no `display*` style or other `headline*` style. Flutter
 /// adds each language's line height later, and these explicit values win over
 /// its per-script defaults. The phone's own text-size setting is multiplied on
 /// top, as before; nothing here clamps it.
@@ -46,25 +56,26 @@ ColorScheme _brandScheme() => ColorScheme.fromSeed(seedColor: _brand).copyWith(
 ///
 /// | Style | Size old -> new | Weight old -> new |
 /// |---|---|---|
-/// | `bodyLarge` | 16 -> 18 | w400 -> w500 |
-/// | `bodyMedium` | 14 -> 16 | w400 -> w500 |
-/// | `bodySmall` | 12 -> 14 | w400 -> w500 |
-/// | `titleLarge` | 22 -> 24 | w400 -> w600 |
-/// | `titleMedium` | 16 -> 18 | w500 -> w600 |
-/// | `titleSmall` | 14 -> 16 | w500 -> w600 |
-/// | `labelLarge` | 14 -> 16 | w500 -> w600 |
-/// | `labelMedium` | 12 -> 14 | w500 -> w600 |
-/// | `labelSmall` | 11 -> 12 | w500 -> w600 |
+/// | `bodyLarge` | 16 -> 18 | w400 -> w700 |
+/// | `bodyMedium` | 14 -> 16 | w400 -> w700 |
+/// | `bodySmall` | 12 -> 14 | w400 -> w700 |
+/// | `titleLarge` | 22 -> 24 | w400 -> w700 |
+/// | `titleMedium` | 16 -> 18 | w500 -> w700 |
+/// | `titleSmall` | 14 -> 16 | w500 -> w700 |
+/// | `labelLarge` | 14 -> 16 | w500 -> w700 |
+/// | `labelMedium` | 12 -> 14 | w500 -> w700 |
+/// | `labelSmall` | 11 -> 12 | w500 -> w700 |
 TextTheme _textTheme() => const TextTheme(
-  bodyLarge: TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
-  bodyMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-  bodySmall: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-  titleLarge: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
-  titleMedium: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-  titleSmall: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-  labelLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-  labelMedium: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-  labelSmall: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+  headlineSmall: TextStyle(fontWeight: FontWeight.w700),
+  bodyLarge: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+  bodyMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+  bodySmall: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+  titleLarge: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+  titleMedium: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+  titleSmall: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+  labelLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+  labelMedium: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+  labelSmall: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
 );
 
 /// The customer app's cards are rounder, with a soft shadow, on the cream
@@ -72,6 +83,8 @@ TextTheme _textTheme() => const TextTheme(
 ThemeData customerTheme() => ThemeData(
   colorScheme: _brandScheme(),
   useMaterial3: true,
+  fontFamily: _font,
+  fontFamilyFallback: _fallbackFonts,
   textTheme: _textTheme(),
   cardTheme: CardThemeData(
     color: Colors.white,
@@ -87,5 +100,7 @@ ThemeData customerTheme() => ThemeData(
 ThemeData restaurantTheme() => ThemeData(
   colorScheme: _brandScheme(),
   useMaterial3: true,
+  fontFamily: _font,
+  fontFamilyFallback: _fallbackFonts,
   textTheme: _textTheme(),
 );

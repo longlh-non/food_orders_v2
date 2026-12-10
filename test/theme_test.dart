@@ -17,15 +17,15 @@ double contrast(Color a, Color b) {
 /// The agreed text theme: style name -> (font size, weight). One table, used
 /// by every check below.
 final _expectedText = <String, (double, FontWeight)>{
-  'bodyLarge': (18, FontWeight.w500),
-  'bodyMedium': (16, FontWeight.w500),
-  'bodySmall': (14, FontWeight.w500),
-  'titleLarge': (24, FontWeight.w600),
-  'titleMedium': (18, FontWeight.w600),
-  'titleSmall': (16, FontWeight.w600),
-  'labelLarge': (16, FontWeight.w600),
-  'labelMedium': (14, FontWeight.w600),
-  'labelSmall': (12, FontWeight.w600),
+  'bodyLarge': (18, FontWeight.w700),
+  'bodyMedium': (16, FontWeight.w700),
+  'bodySmall': (14, FontWeight.w700),
+  'titleLarge': (24, FontWeight.w700),
+  'titleMedium': (18, FontWeight.w700),
+  'titleSmall': (16, FontWeight.w700),
+  'labelLarge': (16, FontWeight.w700),
+  'labelMedium': (14, FontWeight.w700),
+  'labelSmall': (12, FontWeight.w700),
 };
 
 TextStyle? _style(TextTheme t, String name) => switch (name) {

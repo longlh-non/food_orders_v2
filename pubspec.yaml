@@ -67,6 +67,22 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Roboto is bundled so bold text really draws bold on the web (owner approved
+  # 2026-12-10). Files and licence (Apache 2.0) come from the Flutter SDK.
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: fonts/Roboto-Regular.ttf
+        - asset: fonts/Roboto-Bold.ttf
+          weight: 700
+    # Lao letters, which Roboto lacks. SIL OFL 1.1, from
+    # github.com/notofonts (licence in fonts/NotoSansLao_OFL.txt).
+    - family: Noto Sans Lao
+      fonts:
+        - asset: fonts/NotoSansLao-Regular.ttf
+        - asset: fonts/NotoSansLao-Bold.ttf
+          weight: 700
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg
