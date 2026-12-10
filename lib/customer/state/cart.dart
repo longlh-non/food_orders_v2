@@ -56,7 +56,7 @@ class CartLine {
 ///
 /// Holds a map from [CartLine] to quantity, in the order lines were first
 /// added. The cart button on the menu page and the cart page listen through
-/// `ListenableBuilder`; [add], [remove], [clear] and [refreshItems] call
+/// `ListenableBuilder`; [add], [changeToppings], [remove], [clear] and [refreshItems] call
 /// `notifyListeners` so they redraw.
 class Cart extends ChangeNotifier {
   /// Private, so nobody can make a second cart; use [instance].
@@ -82,6 +82,22 @@ class Cart extends ChangeNotifier {
   void add(MenuItem item, {List<Topping> toppings = const []}) {
     final line = CartLine(item, toppings);
     _lines[line] = (_lines[line] ?? 0) + 1;
+    notifyListeners();
+  }
+
+  /// Gives [line] (all its units) a new set of [toppings], keeping its place.
+  /// If another line already has that dish and those toppings, the two merge
+  /// where the first of them is. Does nothing if [line] is no longer there.
+  void changeToppings(CartLine line, List<Topping> toppings) {
+    if (!_lines.containsKey(line)) return;
+    final updated = <CartLine, int>{};
+    for (final MapEntry(key: old, value: quantity) in _lines.entries) {
+      final next = old == line ? CartLine(old.item, toppings) : old;
+      updated[next] = (updated[next] ?? 0) + quantity;
+    }
+    _lines
+      ..clear()
+      ..addAll(updated);
     notifyListeners();
   }
 

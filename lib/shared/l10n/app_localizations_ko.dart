@@ -352,19 +352,15 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get customerAddToppings => '토핑 추가';
-
-  @override
-  String get customerAddDrink => '음료 추가';
-
-  @override
-  String get customerChooseDrink => '음료 선택';
+  String get customerToppingsTitle => '토핑';
 
   @override
   String get customerBack => '뒤로';
 
   @override
-  String get customerNext => '다음';
+  String customerEditItem(String name) {
+    return '$name 수정';
+  }
 
   @override
   String get customerAddButton => '추가';

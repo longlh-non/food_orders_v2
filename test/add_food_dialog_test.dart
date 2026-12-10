@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/l10n_app.dart';
 
+import 'package:food_orders/customer/api/payment_client.dart';
+import 'package:food_orders/customer/pages/cart_page.dart';
 import 'package:food_orders/customer/pages/menu_page.dart';
 import 'package:food_orders/customer/state/cart.dart';
 import 'package:food_orders/customer/state/menu_state.dart';
@@ -133,17 +135,19 @@ void main() {
   setUp(Cart.instance.clear);
   tearDown(Cart.instance.clear);
 
-  testWidgets('Add on a food opens the dialog, unticked, cart untouched', (
+  testWidgets('Add on a food shows both lists, unticked, cart untouched', (
     tester,
   ) async {
     await pumpMenu(tester, await loadedState());
 
     await tapTileAdd(tester, 'Xôi thịt');
 
-    expect(dialog, findsOneWidget);
     expect(inDialog('Thêm Xôi thịt'), findsOneWidget);
-    expect(isTicked(tester, 'Thêm topping'), isFalse);
-    expect(isTicked(tester, 'Thêm đồ uống'), isFalse);
+    expect(inDialog('Topping'), findsOneWidget);
+    expect(inDialog('Đồ uống'), findsOneWidget);
+    for (final name in ['Thêm chả', 'Thêm thịt', 'Trà đá', 'Bò húc']) {
+      expect(isTicked(tester, name), isFalse);
+    }
     expect(Cart.instance.lines, isEmpty);
   });
 
@@ -158,176 +162,56 @@ void main() {
     expect(find.text('Đã thêm Xôi thịt'), findsOneWidget);
   });
 
-  testWidgets('toppings: pick two, the shown total matches the cart', (
-    tester,
-  ) async {
+  testWidgets('several toppings and several drinks at once', (tester) async {
     await pumpMenu(tester, await loadedState());
 
     await tapTileAdd(tester, 'Xôi thịt');
-    await tapInDialog(tester, 'Thêm topping');
-    await tapInDialog(tester, 'Tiếp');
-    expect(inDialog('Thêm chả'), findsOneWidget);
-    expect(inDialog('+${formatVnd(8000)}'), findsOneWidget);
-    expect(inDialog('Xôi thịt: ${formatVnd(25000)}'), findsOneWidget);
-
     await tapInDialog(tester, 'Thêm chả');
     await tapInDialog(tester, 'Thêm trứng tráng');
-    final shown = 'Xôi thịt: ${formatVnd(43000)}';
-    expect(inDialog(shown), findsOneWidget);
-    await tapInDialog(tester, 'Thêm');
-
-    expect(cartLines(), ['Xôi thịt [cha, trung] x1']);
-    expect(shown, 'Xôi thịt: ${formatVnd(Cart.instance.total)}');
-  });
-
-  testWidgets('drink: drinks listed on Đồ ăn; dish and drink are two lines', (
-    tester,
-  ) async {
-    await pumpMenu(tester, await loadedState());
-
-    await tapTileAdd(tester, 'Xôi thịt');
-    await tapInDialog(tester, 'Thêm đồ uống');
-    await tapInDialog(tester, 'Tiếp');
-    expect(inDialog('Trà đá'), findsOneWidget);
-    expect(inDialog('Bò húc'), findsOneWidget);
-    expect(
-      tester
-          .widget<FilledButton>(
-            find.descendant(
-              of: dialog,
-              matching: find.widgetWithText(FilledButton, 'Thêm'),
-            ),
-          )
-          .onPressed,
-      isNull,
-      reason: 'a drink must be chosen first',
-    );
-
+    expect(inDialog('Xôi thịt: ${formatVnd(43000)}'), findsOneWidget);
     await tapInDialog(tester, 'Trà đá');
-    await tapInDialog(tester, 'Thêm');
-
-    expect(cartLines(), ['Xôi thịt [] x1', 'Trà đá [] x1']);
-    expect(find.text('Đã thêm Xôi thịt + Trà đá'), findsOneWidget);
-  });
-
-  testWidgets('both ticked: toppings step, then drink step', (tester) async {
-    await pumpMenu(tester, await loadedState());
-
-    await tapTileAdd(tester, 'Xôi thịt');
-    await tapInDialog(tester, 'Thêm topping');
-    await tapInDialog(tester, 'Thêm đồ uống');
-    await tapInDialog(tester, 'Tiếp');
-    expect(inDialog('Thêm topping'), findsOneWidget, reason: 'title');
-    await tapInDialog(tester, 'Thêm thịt');
-    await tapInDialog(tester, 'Tiếp');
+    await tester.ensureVisible(inDialog('Bò húc'));
     await tapInDialog(tester, 'Bò húc');
     await tapInDialog(tester, 'Thêm');
 
-    expect(cartLines(), ['Xôi thịt [thit] x1', 'Bò húc [] x1']);
+    expect(cartLines(), [
+      'Xôi thịt [cha, trung] x1',
+      'Trà đá [] x1',
+      'Bò húc [] x1',
+    ]);
+    expect(find.text('Đã thêm Xôi thịt + Trà đá + Bò húc'), findsOneWidget);
   });
 
-  testWidgets('Back keeps the earlier ticks', (tester) async {
+  testWidgets('unticking drops the choice', (tester) async {
     await pumpMenu(tester, await loadedState());
 
     await tapTileAdd(tester, 'Xôi thịt');
-    await tapInDialog(tester, 'Thêm topping');
-    await tapInDialog(tester, 'Thêm đồ uống');
-    await tapInDialog(tester, 'Tiếp');
     await tapInDialog(tester, 'Thêm chả');
-    await tapInDialog(tester, 'Tiếp');
-    await tapInDialog(tester, 'Trà đá');
-
-    await tapInDialog(tester, 'Quay lại');
-    expect(isTicked(tester, 'Thêm chả'), isTrue);
-    await tapInDialog(tester, 'Quay lại');
-    expect(isTicked(tester, 'Thêm topping'), isTrue);
-    expect(isTicked(tester, 'Thêm đồ uống'), isTrue);
-
-    await tapInDialog(tester, 'Tiếp');
-    await tapInDialog(tester, 'Tiếp');
-    await tapInDialog(tester, 'Thêm');
-    expect(cartLines(), ['Xôi thịt [cha] x1', 'Trà đá [] x1']);
-  });
-
-  testWidgets(
-    'Back from the drink step (no toppings ticked) goes to the start',
-    (tester) async {
-      await pumpMenu(tester, await loadedState());
-
-      await tapTileAdd(tester, 'Xôi thịt');
-      await tapInDialog(tester, 'Thêm đồ uống');
-      await tapInDialog(tester, 'Tiếp');
-      await tapInDialog(tester, 'Quay lại');
-
-      expect(inDialog('Thêm Xôi thịt'), findsOneWidget);
-      expect(isTicked(tester, 'Thêm topping'), isFalse);
-      expect(isTicked(tester, 'Thêm đồ uống'), isTrue);
-    },
-  );
-
-  testWidgets('unticking after Back drops that choice', (tester) async {
-    await pumpMenu(tester, await loadedState());
-
-    await tapTileAdd(tester, 'Xôi thịt');
-    await tapInDialog(tester, 'Thêm topping');
-    await tapInDialog(tester, 'Thêm đồ uống');
-    await tapInDialog(tester, 'Tiếp');
     await tapInDialog(tester, 'Thêm chả');
-    await tapInDialog(tester, 'Tiếp');
-    await tapInDialog(tester, 'Trà đá');
-    await tapInDialog(tester, 'Quay lại');
-    await tapInDialog(tester, 'Quay lại');
-    await tapInDialog(tester, 'Thêm topping');
-    await tapInDialog(tester, 'Thêm đồ uống');
     await tapInDialog(tester, 'Thêm');
 
     expect(cartLines(), ['Xôi thịt [] x1']);
   });
 
   group('dismissing adds nothing', () {
-    Future<void> expectNothingAdded(WidgetTester tester) async {
-      expect(dialog, findsNothing);
-      expect(Cart.instance.lines, isEmpty);
-      expect(find.byType(SnackBar), findsNothing);
+    for (final (how, dismiss)
+        in <(String, Future<void> Function(WidgetTester))>[
+          ('Cancel', (t) => tapInDialog(t, 'Hủy')),
+          ('tap outside', (t) => t.tapAt(const Offset(5, 5))),
+          ('Escape', (t) => t.sendKeyEvent(LogicalKeyboardKey.escape)),
+        ]) {
+      testWidgets(how, (tester) async {
+        await pumpMenu(tester, await loadedState());
+        await tapTileAdd(tester, 'Xôi thịt');
+        await tapInDialog(tester, 'Thêm chả');
+        await dismiss(tester);
+        await tester.pumpAndSettle();
+
+        expect(dialog, findsNothing);
+        expect(Cart.instance.lines, isEmpty);
+        expect(find.byType(SnackBar), findsNothing);
+      });
     }
-
-    testWidgets('Cancel', (tester) async {
-      await pumpMenu(tester, await loadedState());
-      await tapTileAdd(tester, 'Xôi thịt');
-      await tapInDialog(tester, 'Thêm topping');
-      await tapInDialog(tester, 'Hủy');
-      await expectNothingAdded(tester);
-    });
-
-    testWidgets('tap outside', (tester) async {
-      await pumpMenu(tester, await loadedState());
-      await tapTileAdd(tester, 'Xôi thịt');
-      await tester.tapAt(const Offset(5, 5));
-      await tester.pumpAndSettle();
-      await expectNothingAdded(tester);
-    });
-
-    testWidgets('Escape in the toppings step', (tester) async {
-      await pumpMenu(tester, await loadedState());
-      await tapTileAdd(tester, 'Xôi thịt');
-      await tapInDialog(tester, 'Thêm topping');
-      await tapInDialog(tester, 'Tiếp');
-      await tapInDialog(tester, 'Thêm chả');
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      await expectNothingAdded(tester);
-    });
-
-    testWidgets('tap outside in the drink step', (tester) async {
-      await pumpMenu(tester, await loadedState());
-      await tapTileAdd(tester, 'Xôi thịt');
-      await tapInDialog(tester, 'Thêm đồ uống');
-      await tapInDialog(tester, 'Tiếp');
-      await tapInDialog(tester, 'Trà đá');
-      await tester.tapAt(const Offset(5, 5));
-      await tester.pumpAndSettle();
-      await expectNothingAdded(tester);
-    });
   });
 
   testWidgets('same choice twice merges; other toppings make a new line', (
@@ -335,21 +219,14 @@ void main() {
   ) async {
     await pumpMenu(tester, await loadedState());
 
-    Future<void> addWith(String topping) async {
+    for (final topping in ['Thêm chả', 'Thêm chả', 'Thêm thịt']) {
       await tapTileAdd(tester, 'Xôi thịt');
-      await tapInDialog(tester, 'Thêm topping');
-      await tapInDialog(tester, 'Tiếp');
       await tapInDialog(tester, topping);
       await tapInDialog(tester, 'Thêm');
     }
 
-    await addWith('Thêm chả');
-    await addWith('Thêm chả');
-    await addWith('Thêm thịt');
-
     expect(cartLines(), ['Xôi thịt [cha] x2', 'Xôi thịt [thit] x1']);
   });
-
   group('added directly, with no dialog', () {
     for (final (tab, name) in [
       ('Đồ uống', 'Trà đá'),
@@ -387,56 +264,113 @@ void main() {
     });
   });
 
-  group('rows only for what can be offered', () {
-    testWidgets('no toppings on the menu: only "Add drinks"', (tester) async {
-      await pumpMenu(tester, await loadedState(toppings: const []));
-      await tapTileAdd(tester, 'Xôi thịt');
-      expect(inDialog('Thêm topping'), findsNothing);
-      expect(inDialog('Thêm đồ uống'), findsOneWidget);
-    });
-
-    testWidgets('no drinks on the menu: only "Extra toppings"', (tester) async {
-      await pumpMenu(tester, await loadedState(menu: [xoiThit]));
-      await tapTileAdd(tester, 'Xôi thịt');
-      expect(inDialog('Thêm topping'), findsOneWidget);
-      expect(inDialog('Thêm đồ uống'), findsNothing);
-    });
-
-    testWidgets('a dish with allowToppings false: only "Add drinks"', (
-      tester,
-    ) async {
-      await pumpMenu(tester, await loadedState());
-      await tapTileAdd(tester, 'Xôi ruốc');
-      expect(inDialog('Thêm topping'), findsNothing);
-      expect(inDialog('Thêm đồ uống'), findsOneWidget);
-    });
+  group('lists only for what can be offered', () {
+    for (final (what, state, dish, toppings, drinks) in [
+      (
+        'no toppings on the menu',
+        () => loadedState(toppings: const []),
+        'Xôi thịt',
+        false,
+        true,
+      ),
+      (
+        'no drinks on the menu',
+        () => loadedState(menu: [xoiThit]),
+        'Xôi thịt',
+        true,
+        false,
+      ),
+      ('a dish with allowToppings false', loadedState, 'Xôi ruốc', false, true),
+    ]) {
+      testWidgets(what, (tester) async {
+        await pumpMenu(tester, await state());
+        await tapTileAdd(tester, dish);
+        expect(inDialog('Topping'), toppings ? findsOneWidget : findsNothing);
+        expect(inDialog('Đồ uống'), drinks ? findsOneWidget : findsNothing);
+      });
+    }
   });
 
   for (final scale in [1.0, 1.3, 2.0]) {
-    testWidgets('every step fits at 360 px (text x$scale)', (tester) async {
+    testWidgets('the dialog fits at 360 px (text x$scale)', (tester) async {
       await pumpMenu(tester, await loadedState(), width: 360, textScale: scale);
 
       await tapTileAdd(tester, 'Xôi thịt');
       expect(tester.takeException(), isNull);
-      await tapInDialog(tester, 'Thêm topping');
-      await tapInDialog(tester, 'Thêm đồ uống');
-      await tester.ensureVisible(inDialog('Tiếp'));
-      await tapInDialog(tester, 'Tiếp');
-      expect(tester.takeException(), isNull);
-      await tester.ensureVisible(inDialog('Thêm trứng tráng'));
-      await tapInDialog(tester, 'Thêm trứng tráng');
-      expect(tester.takeException(), isNull);
-      await tester.ensureVisible(inDialog('Tiếp'));
-      await tapInDialog(tester, 'Tiếp');
-      expect(tester.takeException(), isNull);
-      await tester.ensureVisible(inDialog('Bò húc'));
-      await tapInDialog(tester, 'Bò húc');
-      expect(tester.takeException(), isNull);
-      await tester.ensureVisible(inDialog('Thêm'));
-      await tapInDialog(tester, 'Thêm');
-      expect(tester.takeException(), isNull);
+      for (final name in ['Thêm trứng tráng', 'Bò húc', 'Thêm']) {
+        await tester.ensureVisible(inDialog(name));
+        await tapInDialog(tester, name);
+        expect(tester.takeException(), isNull);
+      }
 
       expect(cartLines(), ['Xôi thịt [trung] x1', 'Bò húc [] x1']);
     });
   }
+
+  group('editing a line in the cart', () {
+    Future<void> pumpCart(WidgetTester tester, List<String> toppingIds) async {
+      final state = await loadedState();
+      final dish = state.items.firstWhere((i) => i.id == 'xoi-thit');
+      Cart.instance.add(
+        dish,
+        toppings: [
+          for (final t in state.toppings)
+            if (toppingIds.contains(t.id)) t,
+        ],
+      );
+      await tester.pumpWidget(
+        l10nApp(
+          home: CartPage(
+            menuState: state,
+            paymentClient: PaymentClient(
+              client: MockClient((_) async => ok({'transferEnabled': false})),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('its toppings start ticked; Save changes the line', (
+      tester,
+    ) async {
+      await pumpCart(tester, ['cha']);
+
+      await tester.tap(find.textContaining('Xôi thịt'));
+      await tester.pumpAndSettle();
+      expect(inDialog('Sửa Xôi thịt'), findsOneWidget);
+      expect(isTicked(tester, 'Thêm chả'), isTrue);
+      expect(inDialog('Đồ uống'), findsNothing);
+      await tapInDialog(tester, 'Thêm chả');
+      await tapInDialog(tester, 'Thêm thịt');
+      await tapInDialog(tester, 'Lưu');
+
+      expect(cartLines(), ['Xôi thịt [thit] x1']);
+    });
+
+    testWidgets('Cancel keeps the line', (tester) async {
+      await pumpCart(tester, ['cha']);
+
+      await tester.tap(find.textContaining('Xôi thịt'));
+      await tester.pumpAndSettle();
+      await tapInDialog(tester, 'Thêm chả');
+      await tapInDialog(tester, 'Hủy');
+
+      expect(cartLines(), ['Xôi thịt [cha] x1']);
+    });
+
+    testWidgets('editing into an existing line merges the two', (tester) async {
+      await pumpCart(tester, ['cha']);
+      final dish = Cart.instance.lines.keys.single.item;
+      Cart.instance.add(dish);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.textContaining('Xôi thịt').first);
+      await tester.pumpAndSettle();
+      await tapInDialog(tester, 'Thêm chả');
+      await tapInDialog(tester, 'Lưu');
+
+      expect(cartLines(), ['Xôi thịt [] x2']);
+    });
+  });
 }

@@ -380,10 +380,10 @@ class _CategoryTile extends StatelessWidget {
               Text(
                 label,
                 maxLines: 1,
-                // Unselected: the theme's weight; selected: bold.
+                // Unselected: the theme's weight (bold); selected: heavier.
                 style: text.labelMedium?.copyWith(
                   color: colour,
-                  fontWeight: selected ? FontWeight.bold : null,
+                  fontWeight: selected ? FontWeight.w900 : null,
                 ),
               ),
             ],
@@ -689,7 +689,7 @@ class _MenuTile extends StatelessWidget {
 
   /// Does nothing for a sold-out item (the "+" is disabled anyway).
   /// Drinks, snacks and Ăn vặt items go straight into the cart. A food asks
-  /// "Thêm topping" / "Thêm đồ uống" first (when there is anything to offer), and
+  /// for toppings and drinks first (when there is anything to offer), and
   /// the cart changes only once the customer confirms; a cancel adds nothing.
   Future<void> _add(BuildContext context) async {
     if (!item.available) return;
@@ -712,9 +712,14 @@ class _MenuTile extends StatelessWidget {
     // The customer confirmed, so the cart changes even if this tile was
     // rebuilt away meanwhile (menu reload); only the SnackBar needs it.
     Cart.instance.add(item, toppings: choice.toppings);
-    if (choice.drink case final drink?) Cart.instance.add(drink);
+    for (final drink in choice.drinks) {
+      Cart.instance.add(drink);
+    }
     if (!context.mounted) return;
-    final added = [item.name, ?choice.drink?.name].join(' + ');
+    final added = [
+      item.name,
+      for (final d in choice.drinks) d.name,
+    ].join(' + ');
     final l10n = AppLocalizations.of(context)!;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()

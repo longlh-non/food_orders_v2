@@ -377,19 +377,15 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get customerAddToppings => 'Добавить топпинги';
-
-  @override
-  String get customerAddDrink => 'Добавить напиток';
-
-  @override
-  String get customerChooseDrink => 'Выберите напиток';
+  String get customerToppingsTitle => 'Добавки';
 
   @override
   String get customerBack => 'Назад';
 
   @override
-  String get customerNext => 'Далее';
+  String customerEditItem(String name) {
+    return 'Изменить: $name';
+  }
 
   @override
   String get customerAddButton => 'Добавить';

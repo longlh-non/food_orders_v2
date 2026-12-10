@@ -372,19 +372,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get customerAddToppings => 'Add toppings';
-
-  @override
-  String get customerAddDrink => 'Add a drink';
-
-  @override
-  String get customerChooseDrink => 'Choose a drink';
+  String get customerToppingsTitle => 'Toppings';
 
   @override
   String get customerBack => 'Back';
 
   @override
-  String get customerNext => 'Next';
+  String customerEditItem(String name) {
+    return 'Edit $name';
+  }
 
   @override
   String get customerAddButton => 'Add';

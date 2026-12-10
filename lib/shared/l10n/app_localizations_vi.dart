@@ -360,19 +360,15 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
-  String get customerAddToppings => 'Thêm topping';
-
-  @override
-  String get customerAddDrink => 'Thêm đồ uống';
-
-  @override
-  String get customerChooseDrink => 'Chọn đồ uống';
+  String get customerToppingsTitle => 'Topping';
 
   @override
   String get customerBack => 'Quay lại';
 
   @override
-  String get customerNext => 'Tiếp';
+  String customerEditItem(String name) {
+    return 'Sửa $name';
+  }
 
   @override
   String get customerAddButton => 'Thêm';

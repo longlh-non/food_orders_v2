@@ -353,19 +353,15 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get customerAddToppings => 'トッピングを追加';
-
-  @override
-  String get customerAddDrink => 'ドリンクを追加';
-
-  @override
-  String get customerChooseDrink => 'ドリンクを選択';
+  String get customerToppingsTitle => 'トッピング';
 
   @override
   String get customerBack => '戻る';
 
   @override
-  String get customerNext => '次へ';
+  String customerEditItem(String name) {
+    return '$nameを編集';
+  }
 
   @override
   String get customerAddButton => '追加';

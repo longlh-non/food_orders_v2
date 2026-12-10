@@ -642,7 +642,7 @@ abstract class AppLocalizations {
   /// **'Đã thêm {names}'**
   String customerAdded(String names);
 
-  /// Pill over a sold-out menu tile, and drink-step subtitle.
+  /// Pill over a sold-out menu tile, and subtitle in the add dialog.
   ///
   /// In vi, this message translates to:
   /// **'Hết hàng'**
@@ -702,35 +702,23 @@ abstract class AppLocalizations {
   /// **'Đặt hàng thành công, {name}!'**
   String customerOrderPlaced(String name);
 
-  /// Add dialog: the toppings checkbox and the toppings step title.
+  /// Add dialog: heading of the toppings list.
   ///
   /// In vi, this message translates to:
-  /// **'Thêm topping'**
-  String get customerAddToppings;
+  /// **'Topping'**
+  String get customerToppingsTitle;
 
-  /// Add dialog: the drink checkbox.
-  ///
-  /// In vi, this message translates to:
-  /// **'Thêm đồ uống'**
-  String get customerAddDrink;
-
-  /// Add dialog: title of the drink step.
-  ///
-  /// In vi, this message translates to:
-  /// **'Chọn đồ uống'**
-  String get customerChooseDrink;
-
-  /// Add dialog: go back one step.
+  /// Button: go back without doing it.
   ///
   /// In vi, this message translates to:
   /// **'Quay lại'**
   String get customerBack;
 
-  /// Add dialog: go to the next step.
+  /// Cart: title of the dialog that changes a line, and the label of its pencil icon; {name} is the dish name.
   ///
   /// In vi, this message translates to:
-  /// **'Tiếp'**
-  String get customerNext;
+  /// **'Sửa {name}'**
+  String customerEditItem(String name);
 
   /// Add dialog: confirm adding to the cart.
   ///

@@ -352,19 +352,15 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get customerAddToppings => '添加配料';
-
-  @override
-  String get customerAddDrink => '添加饮品';
-
-  @override
-  String get customerChooseDrink => '选择饮品';
+  String get customerToppingsTitle => '加料';
 
   @override
   String get customerBack => '返回';
 
   @override
-  String get customerNext => '下一步';
+  String customerEditItem(String name) {
+    return '修改$name';
+  }
 
   @override
   String get customerAddButton => '添加';

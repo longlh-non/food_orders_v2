@@ -169,21 +169,18 @@ void main() {
     );
     await tester.tap(find.byTooltip('Thêm Xôi thịt'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Thêm đồ uống'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Tiếp'));
-    await tester.pumpAndSettle();
-
     expect(find.text('Trà đá'), findsOneWidget);
     expect(find.text('Hết hàng'), findsOneWidget);
     await tester.tap(find.text('Trà đá'), warnIfMissed: false);
     await tester.pumpAndSettle();
-    // Nothing chosen, so the confirm button stays disabled.
+    // The sold-out row ignored the tap.
     expect(
       tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Thêm'))
-          .onPressed,
-      isNull,
+          .widget<CheckboxListTile>(
+            find.widgetWithText(CheckboxListTile, 'Trà đá'),
+          )
+          .value,
+      isFalse,
     );
 
     await tester.tap(find.text('Bò húc'));

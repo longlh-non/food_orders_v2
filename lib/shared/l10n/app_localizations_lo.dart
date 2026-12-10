@@ -357,19 +357,15 @@ class AppLocalizationsLo extends AppLocalizations {
   }
 
   @override
-  String get customerAddToppings => 'ເພີ່ມທັອບປິງ';
-
-  @override
-  String get customerAddDrink => 'ເພີ່ມເຄື່ອງດື່ມ';
-
-  @override
-  String get customerChooseDrink => 'ເລືອກເຄື່ອງດື່ມ';
+  String get customerToppingsTitle => 'ທັອບປິ້ງ';
 
   @override
   String get customerBack => 'ກັບຄືນ';
 
   @override
-  String get customerNext => 'ຕໍ່ໄປ';
+  String customerEditItem(String name) {
+    return 'ແກ້ໄຂ $name';
+  }
 
   @override
   String get customerAddButton => 'ເພີ່ມ';

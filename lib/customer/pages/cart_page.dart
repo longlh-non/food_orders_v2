@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../shared/api/order_api_client.dart';
 import '../../shared/l10n.dart';
+import '../../shared/models/menu_item.dart';
 import '../../shared/models/order.dart';
 import '../../shared/money.dart';
 import '../api/payment_client.dart';
@@ -12,6 +13,7 @@ import '../state/cart.dart';
 import '../state/menu_changes.dart';
 import '../state/menu_state.dart';
 import '../state/my_orders.dart';
+import 'add_food_dialog.dart';
 import 'checkout_confirm_page.dart';
 import 'payment_method_picker.dart';
 import 'payment_qr_page.dart';
@@ -28,7 +30,8 @@ const offerAmountQrTransfer = false;
 
 /// Review-and-checkout page for the customer's current [Cart].
 ///
-/// Shows editable quantities for each line item, takes the customer's name,
+/// Shows editable quantities for each line item (tapping a food changes its
+/// toppings), takes the customer's name,
 /// and submits via [MyOrders.placeOrder]. It waits for the server:
 /// only when the order is accepted (and its key stored) is the cart emptied
 /// and the page closed or replaced by the payment page. A failure keeps everything and says so.
@@ -158,6 +161,28 @@ class _CartPageState extends State<CartPage> {
     _ownClient?.close();
     _nameController.dispose();
     super.dispose();
+  }
+
+  MenuState get _menu => widget.menuState ?? MenuState.instance;
+
+  /// Whether tapping [line] has anything to change: a food that takes
+  /// toppings, while the menu has some.
+  bool _canEdit(CartLine line) =>
+      line.item.category == MenuCategory.food &&
+      addFoodAsks(line.item, _menu.toppings, const []);
+
+  /// Opens the dialog with the line's toppings ticked; saving applies the new
+  /// set to the whole line, cancelling changes nothing.
+  Future<void> _editLine(CartLine line) async {
+    final choice = await showAddFoodDialog(
+      context,
+      dish: line.item,
+      toppings: _menu.toppings,
+      drinks: const [],
+      selected: line.toppings,
+    );
+    if (choice == null) return;
+    Cart.instance.changeToppings(line, choice.toppings);
   }
 
   /// Shows the "choose a payment method" prompt and clears the choice.
@@ -345,7 +370,7 @@ class _CartPageState extends State<CartPage> {
   /// fresh menu, and shows what changed. If the reload failed or nothing
   /// differs, the generic menu-changed text stays.
   Future<void> _explainMenuChange(List<CartLine> seen, int attempt) async {
-    final menu = widget.menuState ?? MenuState.instance;
+    final menu = _menu;
     // A load that is already running is waited for (not skipped), so the
     // comparison below never reads a menu that is about to be replaced.
     await menu.load();
@@ -429,7 +454,26 @@ class _CartPageState extends State<CartPage> {
               for (final MapEntry(key: line, value: qty) in cart.lines.entries)
                 Card(
                   child: ListTile(
-                    title: Text(line.item.name),
+                    onTap: _canEdit(line) ? () => _editLine(line) : null,
+                    title: _canEdit(line)
+                        ? Text.rich(
+                            TextSpan(
+                              text: '${line.item.name} ',
+                              children: [
+                                WidgetSpan(
+                                  alignment: PlaceholderAlignment.middle,
+                                  child: Icon(
+                                    Icons.edit,
+                                    size: 18,
+                                    semanticLabel: l10n.customerEditItem(
+                                      line.item.name,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : Text(line.item.name),
                     subtitle: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,

@@ -443,7 +443,7 @@
   },
   "customerSoldOut": "Hết hàng",
   "@customerSoldOut": {
-    "description": "Pill over a sold-out menu tile, and drink-step subtitle."
+    "description": "Pill over a sold-out menu tile, and subtitle in the add dialog."
   },
   "customerCartTitle": "Giỏ hàng của bạn",
   "@customerCartTitle": {
@@ -496,25 +496,22 @@
       }
     }
   },
-  "customerAddToppings": "Thêm topping",
-  "@customerAddToppings": {
-    "description": "Add dialog: the toppings checkbox and the toppings step title."
-  },
-  "customerAddDrink": "Thêm đồ uống",
-  "@customerAddDrink": {
-    "description": "Add dialog: the drink checkbox."
-  },
-  "customerChooseDrink": "Chọn đồ uống",
-  "@customerChooseDrink": {
-    "description": "Add dialog: title of the drink step."
+  "customerToppingsTitle": "Topping",
+  "@customerToppingsTitle": {
+    "description": "Add dialog: heading of the toppings list."
   },
   "customerBack": "Quay lại",
   "@customerBack": {
-    "description": "Add dialog: go back one step."
+    "description": "Button: go back without doing it."
   },
-  "customerNext": "Tiếp",
-  "@customerNext": {
-    "description": "Add dialog: go to the next step."
+  "customerEditItem": "Sửa {name}",
+  "@customerEditItem": {
+    "description": "Cart: title of the dialog that changes a line, and the label of its pencil icon; {name} is the dish name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "customerAddButton": "Thêm",
   "@customerAddButton": {

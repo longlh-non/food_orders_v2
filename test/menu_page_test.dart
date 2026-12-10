@@ -449,8 +449,8 @@ void main() {
       expect(labelColour(tester, 'Đồ uống'), isNot(primary));
       FontWeight? weight(String label) =>
           tester.widget<Text>(find.text(label)).style?.fontWeight;
-      expect(weight('Đồ ăn'), FontWeight.bold);
-      expect(weight('Đồ uống'), isNot(FontWeight.bold));
+      expect(weight('Đồ ăn'), FontWeight.w900);
+      expect(weight('Đồ uống'), isNot(FontWeight.w900));
       // An unselected label follows the theme's labelMedium weight.
       final themeWeight = Theme.of(tester.element(find.byType(TabBar)))
           .textTheme
@@ -460,7 +460,7 @@ void main() {
       expect(weight('Đồ uống'), isNot(weight('Đồ ăn')));
 
       await openTab(tester, 'Đồ uống');
-      expect(weight('Đồ uống'), FontWeight.bold);
+      expect(weight('Đồ uống'), FontWeight.w900);
 
       expect(labelColour(tester, 'Đồ uống'), primary);
       expect(labelColour(tester, 'Đồ ăn'), isNot(primary));

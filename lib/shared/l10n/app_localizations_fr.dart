@@ -378,19 +378,15 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get customerAddToppings => 'Ajouter des garnitures';
-
-  @override
-  String get customerAddDrink => 'Ajouter une boisson';
-
-  @override
-  String get customerChooseDrink => 'Choisissez une boisson';
+  String get customerToppingsTitle => 'Suppléments';
 
   @override
   String get customerBack => 'Retour';
 
   @override
-  String get customerNext => 'Suivant';
+  String customerEditItem(String name) {
+    return 'Modifier $name';
+  }
 
   @override
   String get customerAddButton => 'Ajouter';
