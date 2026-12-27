@@ -1,7 +1,7 @@
 # food_orders — project context
 
 A Flutter web project with two separate apps (customer + restaurant) sharing one codebase.
-Owner is new to Flutter; keep explanations grounded and avoid over-engineering.
+Explain Flutter-specific decisions in plain language, grounded in this codebase, and don't assume prior context. Prefer the simplest solution that works; avoid over-engineering.
 
 ## Layout
 

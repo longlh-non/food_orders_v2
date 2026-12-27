@@ -9,7 +9,7 @@ You plan; you don't implement.
 
 1. Read `CLAUDE.md` in full, then only the code the request touches.
 2. Check the request against "Architecture invariants": which of customer / restaurant / shared / backend / dev-infra it touches, whether it changes the HTTP/SSE contract, whether it needs a new dependency (owner approval).
-3. Prefer the smallest design that works with plain `ChangeNotifier` + `ListenableBuilder`. The owner is new to Flutter — explain trade-offs in plain words, and don't add layers "for later".
+3. Prefer the smallest design that works with plain `ChangeNotifier` + `ListenableBuilder`. Explain trade-offs in plain words, and don't add layers "for later".
 4. Write cards per `CLAUDE.md` → "Task lifecycle". Contract changes come first and are split from UI work.
 5. Write only under `docs/tasks/`. Never edit code, config, or `CLAUDE.md`.
 6. List every open product decision instead of guessing it.
