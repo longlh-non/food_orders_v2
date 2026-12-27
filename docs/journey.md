@@ -4,8 +4,8 @@ A chronological record of how this project was built in one session, including
 the decisions, the dead ends, and the fixes. If `CLAUDE.md` is the "map of the
 territory as it stands now," this is the "logbook of how we got here."
 
-Written for a Flutter beginner coming back to the repo after a break (or for a
-future AI session continuing the work). Each step says **what**, **why**, and
+Written for anyone coming back to the repo after a break (or for a future AI
+session continuing the work). Each step says **what**, **why**, and
 links to the files that changed.
 
 ---
