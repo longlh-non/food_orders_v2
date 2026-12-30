@@ -246,8 +246,8 @@ thank-you used it.
 5 keys were added to all 10 files: `ordersColumnHandled`,
 `ordersColumnWaiting`, `ordersHandledEmpty`, `ordersWaitingEmpty` and
 `ordersWaitingCountSemantics` (placeholder `count`, a plural message: the
-screen-reader label of the red count circle). No widget uses them yet;
-`orders-split-restaurant-layout` will.
+screen-reader label of the red count circle). The restaurant orders page uses
+them (`orders-split-restaurant-layout`).
 
 - `vi`: agent drafts from the card, awaiting owner acceptance, except
   `ordersColumnHandled` ("Đơn đã nhận") and `ordersHandledEmpty` ("Chưa có đơn

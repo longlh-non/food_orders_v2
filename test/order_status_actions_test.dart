@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'helpers/l10n_app.dart';
+import 'helpers/orders_page.dart';
 import 'helpers/staff_session.dart';
 
 // status-finished-restaurant: the main button, the cancel button, the
@@ -583,7 +584,7 @@ void main() {
       expect(find.text('Chuyển sang tiền mặt'), findsNothing);
       expect(find.text('Hết hạn thanh toán'), findsNothing);
       expect(pickerButton(), findsOneWidget);
-      expect(find.text('1'), findsOneWidget);
+      expect(bellCount(1), findsOneWidget);
     });
 
     Finder cashReceived() =>
@@ -654,13 +655,13 @@ void main() {
       make('order-0001', OrderStatus.preparing),
       make('order-0002', OrderStatus.preparing),
     ]);
-    expect(find.text('2'), findsOneWidget);
+    expect(bellCount(2), findsOneWidget);
     OrderRepository.instance.setOrdersForTest([
       make('order-0001', OrderStatus.finished),
       make('order-0002', OrderStatus.preparing),
     ]);
     await tester.pump();
-    expect(find.text('1'), findsOneWidget);
+    expect(bellCount(1), findsOneWidget);
   });
 
   group('fits at 360 px, text x2.0', () {
@@ -681,6 +682,7 @@ void main() {
         height: 1400,
         textScale: 2.0,
       );
+      await openWaitingTab(tester);
       expect(tester.takeException(), isNull);
       expect(pickerButton(), findsOneWidget);
       expect(cancelButton(), findsOneWidget);
@@ -705,6 +707,7 @@ void main() {
         height: 1400,
         textScale: 2.0,
       );
+      await openWaitingTab(tester);
       expect(tester.takeException(), isNull);
       expect(
         find.widgetWithText(FilledButton, 'Đã nhận tiền mặt'),

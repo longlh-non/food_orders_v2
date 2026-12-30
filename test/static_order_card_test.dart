@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'helpers/l10n_app.dart';
+import 'helpers/orders_page.dart';
 import 'helpers/staff_session.dart';
 
 // qr-static-restaurant-orders: how staff see and confirm a no-amount
@@ -144,7 +145,7 @@ void main() {
         isTrue,
       );
       expect(cancel.dy, greaterThan(cash.dy));
-      expect(find.text('1'), findsOneWidget); // badge
+      expect(bellCount(1), findsOneWidget); // badge
     });
 
     testWidgets('"Đã nhận chuyển khoản" asks the check-payment question; No '
@@ -168,7 +169,7 @@ void main() {
       expect(find.text('Đã thanh toán'), findsOneWidget);
       expect(mainButton(), findsOneWidget);
       expect(confirmButton(), findsNothing);
-      expect(find.text('1'), findsOneWidget); // still in the badge
+      expect(bellCount(1), findsOneWidget); // still in the badge
     });
 
     testWidgets('a 401 on confirm ends the session; no credential dialog', (
@@ -263,6 +264,7 @@ void main() {
         width: 360,
         textScale: 2.0,
       );
+      await openWaitingTab(tester);
       expect(tester.takeException(), isNull);
       expect(confirmButton(), findsOneWidget);
       expect(cancelButton(), findsOneWidget);
@@ -276,8 +278,8 @@ void main() {
       'line, and the name gets all the rest (not a fixed share)', (
     tester,
   ) async {
-    // 800 px: the test font draws every character as a square, so a price
-    // only fits within a third of the line on a wide screen here.
+    // 1400 px: the test font draws every character as a square, so a price
+    // only fits within a third of the line in a wide column here.
     await pump(tester, [
       Order(
         id: 'order-0009',
@@ -288,7 +290,7 @@ void main() {
         status: OrderStatus.preparing,
         placedAt: DateTime(2026, 11, 19),
       ),
-    ]);
+    ], width: 1400);
     expect(tester.takeException(), isNull);
     final name = find.text('50× Xôi thịt kho trứng');
     final price = tester.getSize(find.text('1.250.000 VNĐ'));
@@ -310,7 +312,7 @@ void main() {
           json(make('order-0001', OrderStatus.finished).toJson());
       await pump(tester, [make('order-0001', OrderStatus.paid)]);
       expect(find.text('Đã thanh toán'), findsOneWidget);
-      expect(find.text('1'), findsOneWidget);
+      expect(bellCount(1), findsOneWidget);
       await tester.tap(mainButton());
       await tester.pumpAndSettle();
       expect(find.text(checkPaid), findsOneWidget);
@@ -470,7 +472,7 @@ void main() {
         make('order-0002', OrderStatus.awaiting_payment),
       ]);
       expect(tester.takeException(), isNull);
-      expect(find.text('2'), findsOneWidget);
+      expect(bellCount(2), findsOneWidget);
       expect(find.text('Hết hạn thanh toán'), findsNothing);
     });
   });

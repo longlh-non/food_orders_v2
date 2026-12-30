@@ -72,7 +72,10 @@ String transferReference(String orderId) {
 /// Home screen for the restaurant app.
 ///
 /// Three jobs:
-///   1. List incoming orders newest-first with status and payment method.
+///   1. List the orders in two lists ([splitOrders]): those the shop has taken
+///      on, and those whose payment staff still have to confirm. From
+///      [kTwoColumnMinWidth] up they stand side by side, below it they are two
+///      tabs. The second one has a red circle with its number of orders.
 ///   2. Fire a snackbar + play a two-note chime for new work: a new order id
 ///      that arrives `awaiting_payment` (cash or transfer), and an unpaid
 ///      order that was already on screen, never rang, and becomes
@@ -136,6 +139,52 @@ bool _isLapsed(Order o, DateTime now) =>
 /// Shown as expired: cancelled by the server for an unpaid transfer, or
 /// lapsed by the clock but not yet swept.
 bool _isExpired(Order o, DateTime now) => o.expiredUnpaid || _isLapsed(o, now);
+
+/// From this width (logical pixels) up the orders screen shows two columns,
+/// below it two tabs. Only the width decides, not the kind of device.
+const kTwoColumnMinWidth = 720.0;
+
+/// Splits [orders] into the two lists of the orders screen at time [now].
+///
+/// `waiting` holds the orders whose payment staff still have to confirm
+/// (`awaiting_payment` and not lapsed), newest placed first. `handled` holds
+/// everything else, by payment time ([Order.sortTime]), newest first; equal
+/// times go by status: preparing, paid, finished, cancelled. A lapsed order is
+/// shown as cancelled, so it is in `handled` and ranks as cancelled. The id
+/// decides last, so the order never changes between two rebuilds.
+({List<Order> handled, List<Order> waiting}) splitOrders(
+  List<Order> orders,
+  DateTime now,
+) {
+  int rank(Order o) => switch (o.status) {
+    OrderStatus.preparing => 0,
+    OrderStatus.paid => 1,
+    OrderStatus.finished => 2,
+    // `awaiting_payment` is only here when lapsed.
+    OrderStatus.cancelled || OrderStatus.awaiting_payment => 3,
+  };
+
+  final handled = <Order>[];
+  final waiting = <Order>[];
+  for (final o in orders) {
+    final waits =
+        o.status == OrderStatus.awaiting_payment && !_isLapsed(o, now);
+    (waits ? waiting : handled).add(o);
+  }
+  // compareTo, not ==: a payment time is UTC and a placed time local, and
+  // DateTime's == also compares that.
+  handled.sort((a, b) {
+    final byTime = b.sortTime.compareTo(a.sortTime);
+    if (byTime != 0) return byTime;
+    final byStatus = rank(a).compareTo(rank(b));
+    return byStatus != 0 ? byStatus : b.id.compareTo(a.id);
+  });
+  waiting.sort((a, b) {
+    final byTime = b.placedAt.compareTo(a.placedAt);
+    return byTime != 0 ? byTime : b.id.compareTo(a.id);
+  });
+  return (handled: handled, waiting: waiting);
+}
 
 /// State behind [OrdersPage]: remembers which orders it has already seen so
 /// only new work rings, tracks payment actions in flight, and keeps one timer
@@ -447,12 +496,48 @@ class _OrdersPageState extends State<OrdersPage> {
     _showSnack(text);
   }
 
+  /// One of the two lists, or [emptyText] when it has no orders. [name] is the
+  /// key its scroll position is stored under, so that the position survives a
+  /// tab change and a change between tabs and columns.
+  Widget _orderList(
+    List<Order> orders, {
+    required String name,
+    required String emptyText,
+    required DateTime now,
+  }) {
+    if (orders.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(emptyText, textAlign: TextAlign.center),
+        ),
+      );
+    }
+    return ListView.separated(
+      key: PageStorageKey<String>(name),
+      // Two lists can be on screen at once: neither may claim the page's one
+      // primary scroll controller.
+      primary: false,
+      padding: const EdgeInsets.all(16),
+      itemCount: orders.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, i) => _OrderCard(
+        order: orders[i],
+        now: now,
+        onChangeStatus: (next) => _changeStatus(orders[i], next),
+        onPickStatus: (targets) => _pickStatus(orders[i], targets),
+        onPaymentAction: (action) => _doPaymentAction(orders[i].id, action),
+        busy: _busyIds.contains(orders[i].id),
+      ),
+    );
+  }
+
   /// Builds the app bar (menu editing button, month export button, language
-  /// picker, logout button and a bell
-  /// [Badge] counting `preparing`, `paid` and not-yet-lapsed
-  /// `awaiting_payment` orders) and the order list, or an empty-state message. It rebuilds
-  /// through `setState` from [_onRepoChanged], the expiry timer and payment
-  /// actions.
+  /// picker, logout button and a bell [Badge] counting `preparing`, `paid` and
+  /// not-yet-lapsed `awaiting_payment` orders) and the two order lists, as
+  /// columns or tabs by the available width, or an empty-state message. It
+  /// rebuilds through `setState` from [_onRepoChanged], the expiry timer and
+  /// staff actions.
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -469,63 +554,215 @@ class _OrdersPageState extends State<OrdersPage> {
               (o.status == OrderStatus.awaiting_payment && !_isLapsed(o, now)),
         )
         .length;
+    final (:handled, :waiting) = splitOrders(orders, now);
+    final handledList = _orderList(
+      handled,
+      name: 'orders-handled',
+      emptyText: l10n.ordersHandledEmpty,
+      now: now,
+    );
+    final waitingList = _orderList(
+      waiting,
+      name: 'orders-waiting',
+      emptyText: l10n.ordersWaitingEmpty,
+      now: now,
+    );
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.ordersTitle),
-        actions: [
-          IconButton(
-            tooltip: l10n.ordersEditMenuTooltip,
-            icon: const Icon(Icons.restaurant_menu),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const MenuEditPage()),
-            ),
-          ),
-          IconButton(
-            tooltip: l10n.ordersExportTooltip,
-            icon: const Icon(Icons.download),
-            onPressed: () => showExportMonthDialog(context),
-          ),
-          const LanguagePicker(),
-          // One tap, no dialog: ends this device's session only. The login
-          // gate then shows the login screen.
-          IconButton(
-            tooltip: l10n.staffLogout,
-            icon: const Icon(Icons.logout),
-            onPressed: () => StaffSessionController.instance.signOut(),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Center(
-              child: Badge(
-                label: Text('$activeCount'),
-                isLabelVisible: activeCount > 0,
-                child: Icon(
-                  activeCount > 0
-                      ? Icons.notifications_active
-                      : Icons.notifications_none,
+    // The tab controller sits above both layouts, so the chosen tab is kept
+    // when the width changes (a rotated tablet) or the lists are empty.
+    return DefaultTabController(
+      length: 2,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final twoColumns = constraints.maxWidth >= kTwoColumnMinWidth;
+          return Scaffold(
+            appBar: AppBar(
+              title: Text(l10n.ordersTitle),
+              bottom: twoColumns || orders.isEmpty
+                  ? null
+                  : TabBar(
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      tabs: [
+                        _tab(context, l10n.ordersColumnHandled),
+                        _tab(
+                          context,
+                          l10n.ordersColumnWaiting,
+                          count: waiting.length,
+                        ),
+                      ],
+                    ),
+              actions: [
+                IconButton(
+                  tooltip: l10n.ordersEditMenuTooltip,
+                  icon: const Icon(Icons.restaurant_menu),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const MenuEditPage(),
+                    ),
+                  ),
                 ),
-              ),
+                IconButton(
+                  tooltip: l10n.ordersExportTooltip,
+                  icon: const Icon(Icons.download),
+                  onPressed: () => showExportMonthDialog(context),
+                ),
+                const LanguagePicker(),
+                // One tap, no dialog: ends this device's session only. The login
+                // gate then shows the login screen.
+                IconButton(
+                  tooltip: l10n.staffLogout,
+                  icon: const Icon(Icons.logout),
+                  onPressed: () => StaffSessionController.instance.signOut(),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 16),
+                  child: Center(
+                    child: Badge(
+                      label: Text('$activeCount'),
+                      isLabelVisible: activeCount > 0,
+                      child: Icon(
+                        activeCount > 0
+                            ? Icons.notifications_active
+                            : Icons.notifications_none,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            body: orders.isEmpty
+                ? Center(child: Text(l10n.ordersEmpty))
+                : twoColumns
+                ? Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: _column(
+                          context,
+                          l10n.ordersColumnHandled,
+                          handledList,
+                        ),
+                      ),
+                      const VerticalDivider(width: 1),
+                      Expanded(
+                        flex: 2,
+                        child: _column(
+                          context,
+                          l10n.ordersColumnWaiting,
+                          waitingList,
+                          count: waiting.length,
+                        ),
+                      ),
+                    ],
+                  )
+                : TabBarView(children: [handledList, waitingList]),
+          );
+        },
+      ),
+    );
+  }
+
+  /// One tab of the narrow layout. Two lines, because the names don't fit a
+  /// phone's half width on one; the height follows the phone's text size.
+  Tab _tab(BuildContext context, String name, {int count = 0}) => Tab(
+    height: MediaQuery.textScalerOf(context).scale(46) + 8,
+    child: _TitleWithCount(name, count: count, centered: true),
+  );
+
+  /// One column of the wide layout: its name (fixed) above its own list.
+  Widget _column(
+    BuildContext context,
+    String name,
+    Widget list, {
+    int count = 0,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: Semantics(
+          header: true,
+          child: DefaultTextStyle.merge(
+            style: Theme.of(context).textTheme.titleMedium,
+            child: _TitleWithCount(name, count: count),
+          ),
+        ),
+      ),
+      Expanded(child: list),
+    ],
+  );
+}
+
+/// The name of a list, with the red circle for [count] orders waiting for
+/// payment confirmation after it (none at 0). Used by the tabs and the column
+/// headers.
+class _TitleWithCount extends StatelessWidget {
+  const _TitleWithCount(
+    this.title, {
+    required this.count,
+    this.centered = false,
+  });
+
+  final String title;
+  final int count;
+
+  /// Centred in a tab, at the start in a column header.
+  final bool centered;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: centered
+        ? MainAxisAlignment.center
+        : MainAxisAlignment.start,
+    children: [
+      Flexible(
+        child: Text(
+          title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: centered ? TextAlign.center : null,
+        ),
+      ),
+      if (count > 0) ...[const SizedBox(width: 8), WaitingCountCircle(count)],
+    ],
+  );
+}
+
+/// The number of orders waiting for payment confirmation, in a red circle
+/// ("99+" above 99). Screen readers hear the full sentence instead.
+class WaitingCountCircle extends StatelessWidget {
+  const WaitingCountCircle(this.count, {super.key});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // Grows with the phone's text size, so the number always fits.
+    final size = MediaQuery.textScalerOf(context).scale(24);
+    return Semantics(
+      label: AppLocalizations.of(context)!.ordersWaitingCountSemantics(count),
+      excludeSemantics: true,
+      child: Container(
+        height: size,
+        constraints: BoxConstraints(minWidth: size),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        // A circle for one or two digits; "99+" stretches it a little.
+        decoration: const ShapeDecoration(
+          color: Colors.red,
+          shape: StadiumBorder(),
+        ),
+        child: Center(
+          widthFactor: 1,
+          child: Text(
+            count > 99 ? '99+' : '$count',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.scaffoldBackgroundColor,
+              height: 1,
             ),
           ),
-        ],
+        ),
       ),
-      body: orders.isEmpty
-          ? Center(child: Text(l10n.ordersEmpty))
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: orders.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (context, i) => _OrderCard(
-                order: orders[i],
-                now: now,
-                onChangeStatus: (next) => _changeStatus(orders[i], next),
-                onPickStatus: (targets) => _pickStatus(orders[i], targets),
-                onPaymentAction: (action) =>
-                    _doPaymentAction(orders[i].id, action),
-                busy: _busyIds.contains(orders[i].id),
-              ),
-            ),
     );
   }
 }

@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'helpers/l10n_app.dart';
+import 'helpers/orders_page.dart';
 import 'helpers/staff_session.dart';
 
 Order orderWith(List<OrderItem> items, {String id = 'order-0001'}) => Order(
@@ -449,13 +450,13 @@ void main() {
         ),
       ], now: () => clock);
       expect(find.text('Nội dung chuyển khoản: DH482913'), findsOneWidget);
-      expect(find.text('1'), findsOneWidget);
+      expect(bellCount(1), findsOneWidget);
 
       clock = now.add(const Duration(seconds: 31));
       await tester.pump(const Duration(seconds: 31));
       expect(find.text('Hết hạn thanh toán'), findsOneWidget);
       expect(find.textContaining('Nội dung chuyển khoản'), findsNothing);
-      expect(find.text('1'), findsNothing);
+      expect(bellCount(1), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -548,7 +549,7 @@ void main() {
           due: now.subtract(const Duration(minutes: 1)),
         ),
       ], now: () => now);
-      expect(find.text('4'), findsOneWidget);
+      expect(bellCount(4), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -741,6 +742,9 @@ void main() {
           textScale: scale,
           now: () => now,
         );
+        expect(tester.takeException(), isNull);
+        expect(find.text('Hết hạn thanh toán'), findsOneWidget);
+        await openWaitingTab(tester);
         expect(tester.takeException(), isNull);
         expect(find.textContaining('DH482913'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
@@ -1091,6 +1095,7 @@ void main() {
           textScale: scale,
           now: () => now,
         );
+        await openWaitingTab(tester);
         expect(tester.takeException(), isNull);
         expect(confirmButton(), findsOneWidget);
         expect(switchButton(), findsOneWidget);

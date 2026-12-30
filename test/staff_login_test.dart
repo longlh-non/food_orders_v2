@@ -21,6 +21,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'helpers/l10n_app.dart';
+import 'helpers/orders_page.dart';
 import 'helpers/staff_session.dart';
 
 // Obviously fake test values.
@@ -541,7 +542,7 @@ void main() {
       useFakeStaffSession();
       OrderRepository.instance.setOrdersForTest([transfer()]);
       await tester.pumpWidget(l10nApp(home: OrdersPage(now: () => now)));
-      expect(find.text('1'), findsOneWidget);
+      expect(bellCount(1), findsOneWidget);
     });
   });
 }
