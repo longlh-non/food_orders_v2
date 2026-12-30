@@ -42,7 +42,8 @@ class Actor {
 /// write itself is never refused.
 const maxOrderStatusLogRows = 50000;
 
-/// A record of every real order status change: who or what did it, from
+/// A record of every real order status change and every payment method switch
+/// (which may keep the status): who or what did it, from
 /// which status to which, through which route ("door"), and when (schema
 /// step 12, table `order_status_log`). See CLAUDE.md "Storage" and "Known
 /// limitations".

@@ -361,7 +361,7 @@ void main() {
     });
   });
 
-  group('PATCH, cash and old bank_transfer (unchanged)', () {
+  group('PATCH, cash and old bank_transfer', () {
     test('old bank_transfer awaiting -> paid is 200', () async {
       await place(_oldTransfer('t'));
       final r = await patch('t', 'paid');
@@ -371,14 +371,23 @@ void main() {
       expect(o['paymentMethod'], 'bank_transfer');
     });
 
-    test('cash -> paid is still 409', () async {
+    test('cash -> paid is 200 from every status but cancelled; paid again '
+        'is a no-op', () async {
+      for (final from in ['awaiting_payment', 'preparing', 'finished']) {
+        await place(_order(from));
+        expect((await patch(from, from)).statusCode, 200);
+        final r = await patch(from, 'paid');
+        expect(r.statusCode, 200, reason: from);
+        final o = await json(r);
+        expect(o['status'], 'paid');
+        expect(o['paymentMethod'], 'cash');
+        expect(await json(await patch(from, 'paid')), o);
+      }
       await place(_order('c'));
+      await patch('c', 'cancelled');
       final r = await patch('c', 'paid');
       expect(r.statusCode, 409);
-      expect(
-        await r.readAsString(),
-        "That status doesn't fit this payment method",
-      );
+      expect(await r.readAsString(), "A cancelled order can't be changed");
     });
 
     test('cash -> awaiting_payment is still 200 (unchanged)', () async {

@@ -1082,7 +1082,7 @@ void main() {
     });
   });
 
-  group('the five session-accepting routes', () {
+  group('the six session-accepting routes', () {
     // (name, method, path, body, status when it passes the gate)
     final routes = <(String, String, String, Object?, int)>[
       ('PATCH /menu/{id}', 'PATCH', '/menu/xoi-thit', {'available': true}, 200),
@@ -1102,6 +1102,13 @@ void main() {
         404,
       ),
       (
+        'staff-switch-to-static-transfer',
+        'POST',
+        '/orders/o1/staff-switch-to-static-transfer',
+        null,
+        404,
+      ),
+      (
         'PATCH /orders/{id}',
         'PATCH',
         '/orders/o1',
@@ -1116,7 +1123,7 @@ void main() {
           // An order for the order routes to find.
           await rig.send('POST', '/orders', body: _cashOrder('o1'));
           if (ok == 404) {
-            // These two answer 404 for an unknown id; use one.
+            // These answer 404 for an unknown id; use one.
           }
         });
         final target = ok == 404 ? path.replaceFirst('o1', 'unknown') : path;

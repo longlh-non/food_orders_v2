@@ -222,6 +222,7 @@ void main() {
   group('set on the first move out of awaiting_payment', () {
     for (final (method, target) in [
       (_cash, 'preparing'),
+      (_cash, 'paid'),
       (_cash, 'finished'),
       (_static, 'preparing'),
       (_static, 'paid'),
@@ -235,12 +236,7 @@ void main() {
         later();
         final o = await patch('x', target);
         expect(o['paymentFinishedAt'], '2026-12-30T05:01:00.000Z');
-        for (final next in [
-          'preparing',
-          if (method != _cash) 'paid',
-          'finished',
-          'preparing',
-        ]) {
+        for (final next in ['preparing', 'paid', 'finished', 'preparing']) {
           later();
           expect(
             (await patch('x', next))['paymentFinishedAt'],
@@ -270,9 +266,13 @@ void main() {
       );
     });
 
-    test('cash -> paid is still 409 and sets nothing', () async {
+    test('cash paid -> awaiting_payment clears it', () async {
       await place('x');
-      expect((await patchRaw('x', 'paid')).statusCode, 409);
+      expect((await patch('x', 'paid'))['paymentFinishedAt'], startText);
+      expect(
+        (await patch('x', 'awaiting_payment'))['paymentFinishedAt'],
+        isNull,
+      );
       expect(storedValue('x'), isNull);
     });
   });

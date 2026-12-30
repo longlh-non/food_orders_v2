@@ -106,8 +106,8 @@ class OrdersApi {
   /// The server's own clock (never the client's).
   final DateTime Function() _now;
 
-  /// Guards the staff-only routes (the month export, `staff-switch-to-cash`
-  /// and `confirm-payment`).
+  /// Guards the staff-only routes (the month export, PATCH, both staff
+  /// switches and `confirm-payment`).
   final StaffGate _gate;
 
   /// Records who/what changed an order's status, from what to what, and
@@ -489,7 +489,22 @@ class OrdersApi {
   Response _conflict() =>
       Response(409, body: 'The order is not in a state that allows this');
 
-  /// Shared body of the two switch routes: 200 the order now in cash and
+  /// The 503 of a new no-amount transfer order, and of a staff switch to
+  /// one, while the static QR isn't usable ([_staticQrReady]).
+  Response _staticQrNotSetUp() =>
+      Response(503, body: 'Static QR transfer is not set up');
+
+  /// Whether the stored [order] has a total above 0, so it can be paid by
+  /// transfer. False too for a malformed stored order.
+  bool _hasPayableTotal(Map<String, dynamic> order) {
+    try {
+      return _orderTotal(order['items'] as List) > 0;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Shared body of the two switch-to-cash routes: 200 the order now in cash and
   /// `awaiting_payment`, 404 unknown id, 409 not allowed, 500 if the audit-log
   /// write fails (AL4; the order keeps its old state). A live
   /// `awaiting_payment` order always qualifies; an expired one only for
@@ -576,7 +591,7 @@ class OrdersApi {
       }
     }
     if (method == paymentBankTransferStatic && !_staticQrReady) {
-      return Response(503, body: 'Static QR transfer is not set up');
+      return _staticQrNotSetUp();
     }
     // The unpaid static cap (PS-15), after "not set up" and before the
     // duplicate id: in total (the database) and per client address (the ids
@@ -908,15 +923,8 @@ class OrdersApi {
               : "A cancelled order can't be changed",
         );
       }
-      // `paid` is a legal target for either transfer method, from any
-      // non-cancelled status (cancelled is already refused above); a cash
-      // order can never reach it (owner decided).
-      if (status == statusPaid && !isAnyTransfer) {
-        return Response(
-          409,
-          body: "That status doesn't fit this payment method",
-        );
-      }
+      // `paid` is a legal target for every payment method, cash included
+      // (owner decision D14), from any non-cancelled status.
       // `awaiting_payment`: the old bank_transfer method is reached only
       // through POST or the payment routes, never by PATCH. A cash order
       // may be put there by staff (stays cash); `bank_transfer_static` may
@@ -971,6 +979,55 @@ class OrdersApi {
       final gated = _gate.checkRequest(req);
       if (gated.denied != null) return gated.denied!;
       return _switchRoute(id, staff: true, actor: _staffActor(gated));
+    });
+
+    // POST /orders/{id}/staff-switch-to-static-transfer (staff only, no
+    // body): an unpaid cash order becomes a no-amount transfer order (owner
+    // decision D15). Only the method changes: the status stays
+    // `awaiting_payment` and both times stay null. 200 the order, 401 / 403 /
+    // 429 from the staff check (made before any lookup), 404, 409 any other
+    // state or a total that isn't above 0, 503 static QR not set up, 500 if
+    // the audit-log write fails (AL4; the order stays cash). The unpaid static
+    // cap is not checked: staff are trusted (D16). Nothing here awaits, so no
+    // other request runs between the read and the write.
+    router.post('/orders/<id>/staff-switch-to-static-transfer', (
+      Request req,
+      String id,
+    ) {
+      final gated = _gate.checkRequest(req);
+      if (gated.denied != null) return gated.denied!;
+      final order = _findOrder(id);
+      if (order == null) return _orderNotFound();
+      if (order['paymentMethod'] != paymentCash ||
+          order['status'] != statusAwaitingPayment ||
+          order['paymentDueAt'] != null ||
+          !_hasPayableTotal(order)) {
+        return _conflict();
+      }
+      if (!_staticQrReady) return _staticQrNotSetUp();
+      var changed = false;
+      try {
+        _atomically(() {
+          _db.execute(
+            'UPDATE orders SET payment_method = ? WHERE id = ? '
+            'AND status = ? AND payment_method = ? AND payment_due_at IS NULL',
+            [paymentBankTransferStatic, id, statusAwaitingPayment, paymentCash],
+          );
+          changed = _db.updatedRows > 0;
+          if (!changed) return;
+          _statusLog.record(
+            orderId: id,
+            fromStatus: statusAwaitingPayment,
+            toStatus: statusAwaitingPayment,
+            via: 'staff-switch-to-static-transfer',
+            actor: _staffActor(gated),
+          );
+        });
+      } on Object {
+        return _logFailed();
+      }
+      if (!changed) return _conflict();
+      return _json(_publish(id));
     });
 
     // POST /orders/{id}/renew-payment (customer, the order's key in
@@ -1431,9 +1488,9 @@ const orderStatuses = {
   statusCancelled,
 };
 
-/// The status of a confirmed transfer order (either method). Never accepted
-/// by POST; reached by `confirm-payment` (static only) or a staff PATCH
-/// (either transfer method, never cash). Keep in sync by hand with
+/// The money was received and the order is in the kitchen queue. Never
+/// accepted by POST; reached by `confirm-payment` (static only) or a staff
+/// PATCH (any payment method). Keep in sync by hand with
 /// `OrderStatus` in lib/shared/models/order.dart.
 const statusPaid = 'paid';
 

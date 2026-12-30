@@ -330,15 +330,37 @@ void main() {
       final sent = <http.Request>[];
       final api = answering((_) => reply(baseJson()), sent);
       await api.staffSwitchToCash('abc', staffHeaders: staff);
+      await api.staffSwitchToStaticTransfer('abc', staffHeaders: staff);
       await api.confirmPayment('abc', staffHeaders: staff);
       expect(sent.map((r) => '${r.method} ${r.url.path}'), [
         'POST /api/orders/abc/staff-switch-to-cash',
+        'POST /api/orders/abc/staff-switch-to-static-transfer',
         'POST /api/orders/abc/confirm-payment',
       ]);
       for (final r in sent) {
+        expect(r.body, isEmpty);
         expect(r.headers['X-Staff-Id'], 'boss-id');
         expect(r.headers['X-Staff-Password'], 'hunter2-secret');
         expect(r.url.hasQuery, isFalse);
+      }
+    });
+
+    test('staffSwitchToStaticTransfer parses the order and maps every '
+        'refusal to its status', () async {
+      final order = await answering(
+        (_) => reply({
+          ...baseJson(status: 'awaiting_payment'),
+          'paymentMethod': 'bank_transfer_static',
+        }),
+      ).staffSwitchToStaticTransfer('abc', staffHeaders: staff);
+      expect(order.paymentMethod, PaymentMethod.bank_transfer_static);
+      expect(order.status, OrderStatus.awaiting_payment);
+      for (final status in [401, 403, 404, 409, 429, 503]) {
+        await expectFailure(
+          answering((_) => http.Response('nope', status))
+              .staffSwitchToStaticTransfer('abc', staffHeaders: staff),
+          status,
+        );
       }
     });
 
@@ -361,6 +383,7 @@ void main() {
       await api.switchToCash(id, key: orderKey);
       await api.renewPayment(id, key: orderKey);
       await api.staffSwitchToCash(id, staffHeaders: staff);
+      await api.staffSwitchToStaticTransfer(id, staffHeaders: staff);
       await api.confirmPayment(id, staffHeaders: staff);
       for (final r in sent) {
         expect(r.url.pathSegments.length, 4);
@@ -394,6 +417,7 @@ void main() {
         for (final call in [
           () => api.confirmPayment('abc', staffHeaders: staff),
           () => api.staffSwitchToCash('abc', staffHeaders: staff),
+          () => api.staffSwitchToStaticTransfer('abc', staffHeaders: staff),
         ]) {
           try {
             await call();
@@ -430,10 +454,18 @@ void main() {
         'abc',
         staffHeaders: staff,
       ),
+      'staffSwitchToStaticTransfer' => () => repo.staffSwitchToStaticTransfer(
+        'abc',
+        staffHeaders: staff,
+      ),
       _ => () => repo.confirmPayment('abc', staffHeaders: staff),
     };
 
-    for (final name in ['staffSwitchToCash', 'confirmPayment']) {
+    for (final name in [
+      'staffSwitchToCash',
+      'staffSwitchToStaticTransfer',
+      'confirmPayment',
+    ]) {
       test('$name: failure leaves the cache and does not notify', () async {
         repo.setOrdersForTest([expired]);
         repo.setApiForTest(
@@ -474,6 +506,26 @@ void main() {
       expect(repo.orders.single.paymentMethod, PaymentMethod.cash);
       expect(repo.orders.single.paymentDueAt, isNull);
       expect(notified, 1);
+    });
+
+    test('staffSwitchToStaticTransfer merges the new method', () async {
+      repo.setOrdersForTest([build(status: OrderStatus.awaiting_payment)]);
+      repo.setApiForTest(
+        OrderApiClient(
+          client: MockClient(
+            (_) async => reply({
+              ...baseJson(status: 'awaiting_payment'),
+              'paymentMethod': 'bank_transfer_static',
+            }),
+          ),
+        ),
+      );
+      await repo.staffSwitchToStaticTransfer('abc', staffHeaders: staff);
+      expect(
+        repo.orders.single.paymentMethod,
+        PaymentMethod.bank_transfer_static,
+      );
+      expect(repo.orders.single.status, OrderStatus.awaiting_payment);
     });
 
     test('staff calls merge the reply', () async {

@@ -503,14 +503,11 @@ void main() {
 
     test('a 409 writes nothing', () async {
       await place(_order('c'));
-      final r = await send(
-        'PATCH',
-        '/orders/c',
-        body: {'status': 'paid'},
-        headers: _pw,
-      );
-      expect(r.statusCode, 409);
-      expect(_logCount(db), 1); // just the creation
+      Future<Response> patch(String status) =>
+          send('PATCH', '/orders/c', body: {'status': status}, headers: _pw);
+      expect((await patch('cancelled')).statusCode, 200);
+      expect((await patch('paid')).statusCode, 409);
+      expect(_logCount(db), 2); // the creation and the cancel
     });
 
     test('a 401 writes nothing', () async {

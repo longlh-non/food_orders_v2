@@ -425,18 +425,17 @@ void main() {
         send('PATCH', '/orders/$id', body: {'status': status}, headers: _staff);
 
     test(
-      'PATCH to paid is 409 for cash; 200 for static (see '
+      'PATCH to paid is 200 for cash and for static (see '
       'orders_payment_static_transitions_test.dart for the full matrix)',
       () async {
         await send('POST', '/orders', body: _order('c'));
         await send('POST', '/orders', body: _static('s'));
 
         final cash = await patch('c', 'paid');
-        expect(cash.statusCode, 409);
-        expect(
-          await cash.readAsString(),
-          "That status doesn't fit this payment method",
-        );
+        expect(cash.statusCode, 200);
+        final cashBody = await json(cash) as Map;
+        expect(cashBody['status'], 'paid');
+        expect(cashBody['paymentMethod'], 'cash');
 
         final staticResponse = await patch('s', 'paid');
         expect(staticResponse.statusCode, 200);
@@ -445,7 +444,7 @@ void main() {
         expect(staticBody['paymentMethod'], 'bank_transfer_static');
 
         final statuses = db.select('SELECT status FROM orders ORDER BY rowid');
-        expect(statuses.map((r) => r['status']), ['awaiting_payment', 'paid']);
+        expect(statuses.map((r) => r['status']), ['paid', 'paid']);
       },
     );
 
