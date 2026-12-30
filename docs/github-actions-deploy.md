@@ -1,5 +1,7 @@
 # Deploy to the Droplet with GitHub Actions
 
+First-time setup only. For the day-to-day workflow and rules, see `docs/ci-cd.md`.
+
 Pushing a version tag tests, builds and deploys, after you approve it.
 **Nothing here has been run yet.** Replace `SSH_USER` (your admin user) and
 `SERVER_IP` everywhere.
