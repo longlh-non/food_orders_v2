@@ -70,7 +70,7 @@ void main() {
         switch (action) {
           'confirm-payment' => current.copyWith(status: OrderStatus.paid),
           'staff-switch-to-cash' => current.copyWith(
-            status: OrderStatus.preparing,
+            status: OrderStatus.awaiting_payment,
             paymentMethod: PaymentMethod.cash,
           ),
           _ => current,
@@ -213,6 +213,9 @@ void main() {
       );
       expect(find.text('Tiền mặt'), findsOneWidget);
       expect(confirmButton(), findsNothing);
+      // Now an unpaid cash order: staff still confirm the money.
+      expect(find.text('Chưa thanh toán'), findsOneWidget);
+      expect(find.text('Đã nhận tiền mặt'), findsOneWidget);
     });
 
     testWidgets('the old transfer\'s confirm keeps working without a dialog', (

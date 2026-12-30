@@ -194,6 +194,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get orderConfirmTransferReceived => 'Überweisung erhalten';
 
   @override
+  String get orderConfirmCashReceived => 'Bargeld erhalten';
+
+  @override
   String get orderSwitchToCash => 'Auf Bargeld umstellen';
 
   @override
@@ -375,8 +378,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get customerTransferOff => 'Banküberweisung ist nicht aktiviert';
 
   @override
-  String customerOrderPlaced(String name) {
-    return 'Bestellung aufgegeben, $name!';
+  String customerCashOrderPlaced(String name) {
+    return 'Vielen Dank, $name! Deine Bestellung ist eingegangen, das Lokal bestätigt deine Zahlung.';
   }
 
   @override

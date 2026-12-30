@@ -196,6 +196,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get orderConfirmTransferReceived => 'Virement reçu';
 
   @override
+  String get orderConfirmCashReceived => 'Espèces reçues';
+
+  @override
   String get orderSwitchToCash => 'Passer en espèces';
 
   @override
@@ -373,8 +376,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get customerTransferOff => 'Le virement bancaire n’est pas activé';
 
   @override
-  String customerOrderPlaced(String name) {
-    return 'Commande passée, $name !';
+  String customerCashOrderPlaced(String name) {
+    return 'Merci, $name ! Le restaurant a reçu votre commande et confirmera votre paiement.';
   }
 
   @override

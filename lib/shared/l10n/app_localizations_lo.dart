@@ -182,6 +182,9 @@ class AppLocalizationsLo extends AppLocalizations {
   String get orderConfirmTransferReceived => 'ໄດ້ຮັບເງິນໂອນແລ້ວ';
 
   @override
+  String get orderConfirmCashReceived => 'ໄດ້ຮັບເງິນສົດແລ້ວ';
+
+  @override
   String get orderSwitchToCash => 'ປ່ຽນເປັນເງິນສົດ';
 
   @override
@@ -352,8 +355,8 @@ class AppLocalizationsLo extends AppLocalizations {
   String get customerTransferOff => 'ການໂອນເງິນຍັງບໍ່ໄດ້ເປີດໃຊ້';
 
   @override
-  String customerOrderPlaced(String name) {
-    return 'ສັ່ງຊື້ສຳເລັດແລ້ວ, $name!';
+  String customerCashOrderPlaced(String name) {
+    return 'ຂອບໃຈ, $name! ຮ້ານໄດ້ຮັບຄຳສັ່ງຊື້ແລ້ວ ແລະ ຈະຢືນຢັນການຊຳລະຂອງທ່ານ.';
   }
 
   @override

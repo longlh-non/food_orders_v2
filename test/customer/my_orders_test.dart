@@ -159,7 +159,7 @@ class Fixture {
     }
     return _json({
       ...entry.value,
-      'status': 'preparing',
+      'status': 'awaiting_payment',
       'paymentMethod': 'cash',
     });
   }
@@ -653,10 +653,12 @@ void main() {
       await f.settle();
       // Answered awaiting_payment, still held; now a newer copy arrives.
       await f.orders.switchToCash('o1');
-      expect(f.orders.orders.single.status, OrderStatus.preparing);
+      expect(f.orders.orders.single.paymentMethod, PaymentMethod.cash);
+      expect(f.orders.orders.single.status, OrderStatus.awaiting_payment);
       hold.complete();
       await refresh;
-      expect(f.orders.orders.single.status, OrderStatus.preparing);
+      expect(f.orders.orders.single.paymentMethod, PaymentMethod.cash);
+      expect(f.orders.orders.single.status, OrderStatus.awaiting_payment);
       f.orders.dispose();
     });
 

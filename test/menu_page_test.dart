@@ -632,7 +632,7 @@ void main() {
         await tester.pump(const Duration(seconds: 5));
       });
 
-      testWidgets('a cash order staff moved to awaiting_payment is listed '
+      testWidgets('a cash order waiting for confirmation is listed '
           'with the plain label and opens nothing', (tester) async {
         final state = stateWith(() => ok(mixedMenu()));
         await state.load();
@@ -650,6 +650,25 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(PaymentQrPage), findsNothing);
         expect(find.text('Chuyển sang tiền mặt'), findsNothing);
+      });
+
+      testWidgets('staff confirming the cash shows the new status once', (
+        tester,
+      ) async {
+        final state = stateWith(() => ok(mixedMenu()));
+        await state.load();
+        MyOrders.instance.seedForTest([
+          order('cash-0006', OrderStatus.awaiting_payment),
+        ]);
+        await pumpPage(tester, state);
+
+        MyOrders.instance.seedForTest([
+          order('cash-0006', OrderStatus.preparing),
+        ]);
+        await tester.pump();
+        expect(find.text('Đơn #0006: Đang chuẩn bị'), findsOneWidget);
+        expect(find.text('#0006'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
       });
 
       group('transfer orders', () {

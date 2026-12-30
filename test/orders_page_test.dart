@@ -340,9 +340,11 @@ void main() {
     ) async {
       await pumpOrders(tester, []);
 
-      // A new order (cash orders start `preparing`) arrives.
+      // A new cash order (they start `awaiting_payment`) arrives.
       OrderRepository.instance.setOrdersForTest([
-        orderWith([plain], id: 'order-0002'),
+        orderWith([
+          plain,
+        ], id: 'order-0002').copyWith(status: OrderStatus.awaiting_payment),
       ]);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
@@ -477,6 +479,42 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('unpaid cash: "Đã nhận tiền mặt" is the only main button', (
+      tester,
+    ) async {
+      await pumpOrders(tester, [
+        make('order-100001', OrderStatus.awaiting_payment),
+      ], now: () => now);
+      expect(
+        find.widgetWithText(FilledButton, 'Đã nhận tiền mặt'),
+        findsOneWidget,
+      );
+      expect(find.byType(FilledButton), findsOneWidget);
+    });
+
+    testWidgets('"Đã nhận tiền mặt" is on no other card', (tester) async {
+      for (final order in [
+        make('order-100001', OrderStatus.preparing),
+        make('order-100002', OrderStatus.finished),
+        make('order-100003', OrderStatus.cancelled),
+        transfer('order-100004', OrderStatus.awaiting_payment, due: soon),
+        transfer(
+          'order-100005',
+          OrderStatus.cancelled,
+          due: now.subtract(const Duration(minutes: 1)),
+        ),
+        make(
+          'order-100006',
+          OrderStatus.awaiting_payment,
+          method: PaymentMethod.bank_transfer_static,
+        ),
+      ]) {
+        await pumpOrders(tester, [order], now: () => now);
+        expect(find.text('Đã nhận tiền mặt'), findsNothing, reason: order.id);
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('buttons: only preparing has "Đánh dấu đã phục vụ"', (
       tester,
     ) async {
@@ -499,8 +537,8 @@ void main() {
         make('order-100002', OrderStatus.preparing),
         make('order-100003', OrderStatus.finished),
         make('order-100005', OrderStatus.cancelled),
-        // revived as cash: preparing again, counts
-        make('order-100006', OrderStatus.preparing),
+        // unpaid cash: counts
+        make('order-100006', OrderStatus.awaiting_payment),
         // renewed: awaiting again, counts
         transfer('order-100007', OrderStatus.awaiting_payment, due: soon),
         // expired unpaid: does not count
@@ -535,9 +573,52 @@ void main() {
         await start(tester, [
           make('order-100001', OrderStatus.preparing),
           transfer('order-100002', OrderStatus.awaiting_payment, due: soon),
+          make('order-100003', OrderStatus.awaiting_payment),
         ]);
         expect(rings, 0);
         await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets('new cash order: one chime, plain snackbar, and none when '
+          'the cash is confirmed', (tester) async {
+        await start(tester, []);
+        await arrive(tester, [
+          make('order-100001', OrderStatus.awaiting_payment),
+        ]);
+        expect(rings, 1);
+        expect(find.text('Đơn mới từ An'), findsOneWidget);
+        expect(find.textContaining('chờ chuyển khoản'), findsNothing);
+        await arrive(tester, [make('order-100001', OrderStatus.preparing)]);
+        expect(rings, 1);
+      });
+
+      testWidgets('cash loaded unpaid, confirmed later: rings once', (
+        tester,
+      ) async {
+        await start(tester, [
+          make('order-100001', OrderStatus.awaiting_payment),
+        ]);
+        await arrive(tester, [make('order-100001', OrderStatus.preparing)]);
+        expect(rings, 1);
+        await arrive(tester, [
+          make('order-100001', OrderStatus.awaiting_payment),
+        ]);
+        await arrive(tester, [make('order-100001', OrderStatus.preparing)]);
+        expect(rings, 1);
+      });
+
+      testWidgets('a transfer switched to cash: no second chime', (
+        tester,
+      ) async {
+        await start(tester, []);
+        await arrive(tester, [
+          transfer('order-100001', OrderStatus.awaiting_payment, due: soon),
+        ]);
+        await arrive(tester, [
+          make('order-100001', OrderStatus.awaiting_payment),
+        ]);
+        await arrive(tester, [make('order-100001', OrderStatus.preparing)]);
+        expect(rings, 1);
       });
 
       testWidgets('new preparing order: one chime, plain snackbar', (
@@ -595,6 +676,10 @@ void main() {
           due: now.subtract(const Duration(minutes: 1)),
         );
         await start(tester, [expired]);
+        await arrive(tester, [
+          make('order-100001', OrderStatus.awaiting_payment),
+        ]);
+        expect(rings, 0);
         await arrive(tester, [make('order-100001', OrderStatus.preparing)]);
         expect(rings, 0);
       });
@@ -754,6 +839,7 @@ void main() {
         'cancelled order', (tester) async {
       await start(tester, [
         cash('order-100001', OrderStatus.preparing),
+        cash('order-100002', OrderStatus.awaiting_payment),
         cash('order-100003', OrderStatus.finished),
         cash('order-100004', OrderStatus.cancelled),
         transfer('order-100005', OrderStatus.cancelled), // no deadline

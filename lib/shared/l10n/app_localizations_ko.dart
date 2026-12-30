@@ -178,6 +178,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get orderConfirmTransferReceived => '이체 확인됨';
 
   @override
+  String get orderConfirmCashReceived => '현금 받음';
+
+  @override
   String get orderSwitchToCash => '현금으로 변경';
 
   @override
@@ -347,8 +350,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get customerTransferOff => '계좌 이체가 켜져 있지 않습니다';
 
   @override
-  String customerOrderPlaced(String name) {
-    return '주문이 완료되었습니다, $name님!';
+  String customerCashOrderPlaced(String name) {
+    return '$name님, 감사합니다! 주문이 접수되었으며 매장에서 결제를 확인할 예정입니다.';
   }
 
   @override

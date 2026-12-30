@@ -74,14 +74,15 @@ String transferReference(String orderId) {
 /// Three jobs:
 ///   1. List incoming orders newest-first with status and payment method.
 ///   2. Fire a snackbar + play a two-note chime for new work: a new order id
-///      that arrives `preparing` (cash) or `awaiting_payment` (transfer), and
-///      a transfer order that was already on screen, never rang, and becomes
+///      that arrives `awaiting_payment` (cash or transfer), and an unpaid
+///      order that was already on screen, never rang, and becomes
 ///      `preparing` or `paid` after payment. Each id rings at most once, so a
 ///      new order that rang on arrival doesn't ring again when it is paid.
 ///   3. Show a live count of orders that need attention (`awaiting_payment`,
 ///      `preparing` and `paid`) as an AppBar badge.
 ///   4. Let staff move orders on: the card's main button ("Đánh dấu đã phục
-///      vụ"), the cancel button and the "Đổi trạng thái" picker, with the
+///      vụ", or "Đã nhận tiền mặt" on an unpaid cash order), the cancel
+///      button and the "Đổi trạng thái" picker, with the
 ///      confirmations of [confirmCheckPaid] and [confirmCancel] for the
 ///      moves to `paid`, `finished` and `cancelled` (status-finished-
 ///      restaurant), and "Đã nhận chuyển khoản" on a no-amount transfer.
@@ -100,11 +101,9 @@ String transferReference(String orderId) {
 /// it is seeded again from the first list the feed loads
 /// ([OrderRepository.initialLoads] changed): signing in never rings for the
 /// orders that were already there.
-/// [_awaitingUnrung] holds the seeded transfer ids that were
+/// [_awaitingUnrung] holds the seeded ids (cash or transfer) that were
 /// `awaiting_payment`: the only known ids that may still ring (once, when
-/// they become `preparing` or `paid`). A cash order staff held in
-/// `awaiting_payment` is
-/// not a transfer waiting for money, so it is not in it.
+/// they become `preparing` or `paid`).
 /// An expired or revived order is never in it, so it never rings again.
 ///
 /// The server can show an order as `awaiting_payment` up to 15 s after its
@@ -147,8 +146,8 @@ class _OrdersPageState extends State<OrdersPage> {
   /// processed. An id not in here is "new".
   final _seenIds = <String>{};
 
-  /// Known transfer orders seeded at start as `awaiting_payment` that have
-  /// not rung yet; each rings once if it becomes `preparing` or `paid`.
+  /// Known orders seeded at start as `awaiting_payment` that have not rung
+  /// yet; each rings once if it becomes `preparing` or `paid`.
   final _awaitingUnrung = <String>{};
 
   /// Ids with a staff action running (payment or status), so every action
@@ -176,7 +175,7 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   /// Marks every order in the repository as seen (so none rings) and notes
-  /// the transfer orders still waiting for money, the only known ids that
+  /// the orders still waiting for money, the only known ids that
   /// may ring later, once.
   void _seed(OrderRepository repo) {
     final now = widget.now();
@@ -185,9 +184,7 @@ class _OrdersPageState extends State<OrdersPage> {
     _awaitingUnrung.clear();
     for (final o in repo.orders) {
       _seenIds.add(o.id);
-      if (o.status == OrderStatus.awaiting_payment &&
-          o.paymentMethod != PaymentMethod.cash &&
-          !_isLapsed(o, now)) {
+      if (o.status == OrderStatus.awaiting_payment && !_isLapsed(o, now)) {
         _awaitingUnrung.add(o.id);
       }
     }
@@ -245,17 +242,14 @@ class _OrdersPageState extends State<OrdersPage> {
     final toAnnounce = <Order>[];
     for (final o in repo.orders) {
       if (!_seenIds.contains(o.id)) {
-        // A new id rings when it is work for staff right now. A cash order
-        // first seen in `awaiting_payment` (staff held it there on another
-        // device) is not a transfer waiting for money, so it doesn't ring.
+        // A new id rings when it is work for staff right now: an unpaid
+        // order, or one another device confirmed before this page saw it.
         if (o.status == OrderStatus.preparing ||
-            (o.status == OrderStatus.awaiting_payment &&
-                o.paymentMethod != PaymentMethod.cash &&
-                !_isLapsed(o, now))) {
+            (o.status == OrderStatus.awaiting_payment && !_isLapsed(o, now))) {
           toAnnounce.add(o);
         }
       } else if (_awaitingUnrung.contains(o.id)) {
-        // Known transfer order that never rang: paid -> rings once.
+        // Known unpaid order that never rang: paid -> rings once.
         if (o.status == OrderStatus.preparing || o.status == OrderStatus.paid) {
           toAnnounce.add(o);
           _awaitingUnrung.remove(o.id);
@@ -267,7 +261,10 @@ class _OrdersPageState extends State<OrdersPage> {
     if (toAnnounce.isNotEmpty) widget.chime();
     final l10n = AppLocalizations.of(context)!;
     for (final order in toAnnounce) {
-      final text = order.status == OrderStatus.awaiting_payment
+      final waitingTransfer =
+          order.status == OrderStatus.awaiting_payment &&
+          order.paymentMethod != PaymentMethod.cash;
+      final text = waitingTransfer
           ? l10n.orderNewFromWaitingTransfer(order.customerName)
           : l10n.orderNewFrom(order.customerName);
       ScaffoldMessenger.of(context)
@@ -537,9 +534,11 @@ class _OrdersPageState extends State<OrdersPage> {
 /// button, the payment buttons for an unpaid transfer, and the "Đổi trạng
 /// thái" picker and cancel button.
 ///
-/// The main button only exists for `preparing` and `paid`: "Đánh dấu đã phục
-/// vụ" (`finished`, after the check-payment question). There is no "ready"
-/// step. A `paid` order shows the localized "Đã thanh toán" status chip.
+/// The main button is "Đánh dấu đã phục vụ" (`finished`, after the
+/// check-payment question) for `preparing` and `paid`, and "Đã nhận tiền mặt"
+/// (`preparing`, sent at once) for a cash order in `awaiting_payment`. There
+/// is no "ready" step. A `paid` order shows the localized "Đã thanh toán"
+/// status chip.
 ///
 /// A no-amount transfer (`bank_transfer_static`) reads "Chuyển khoản" like
 /// the old one but has no deadline, so it is never shown as expired, and no
@@ -550,8 +549,8 @@ class _OrdersPageState extends State<OrdersPage> {
 /// transfer gets "Đã nhận chuyển khoản" and "Chuyển sang tiền mặt"; an
 /// expired one (cancelled by the 5-minute window) gets only "Chuyển sang tiền
 /// mặt", with no time limit for staff — a late transfer is checked and
-/// refunded by hand. A cash order, even one staff held in `awaiting_payment`
-/// ("Chưa thanh toán"), gets neither and shows no transfer content.
+/// refunded by hand. A cash order, also while it is unpaid ("Chưa thanh
+/// toán"), gets neither and shows no transfer content.
 ///
 /// The picker lists [allowedTargets] and is absent on a `cancelled` or
 /// expired card (cancelled is final). The cancel button is on every card that
@@ -589,9 +588,13 @@ class _OrderCard extends StatelessWidget {
   });
 
   /// The status the main button moves the order to, or null when there is no
-  /// such button (everything except `preparing` and `paid`).
+  /// such button. An unpaid transfer has none: it is confirmed through its
+  /// own payment route, not a status change.
   OrderStatus? get _nextStatus => switch (order.status) {
     OrderStatus.preparing || OrderStatus.paid => OrderStatus.finished,
+    OrderStatus.awaiting_payment
+        when order.paymentMethod == PaymentMethod.cash =>
+      OrderStatus.preparing,
     _ => null,
   };
 
@@ -725,7 +728,11 @@ class _OrderCard extends StatelessWidget {
                 if (next != null && !expired)
                   FilledButton(
                     onPressed: busy ? null : () => onChangeStatus(next),
-                    child: Text(l10n.orderMarkFinished),
+                    child: Text(
+                      next == OrderStatus.finished
+                          ? l10n.orderMarkFinished
+                          : l10n.orderConfirmCashReceived,
+                    ),
                   ),
               ],
             ),

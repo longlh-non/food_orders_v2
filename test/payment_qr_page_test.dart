@@ -289,12 +289,8 @@ void main() {
       tester,
     ) async {
       setOrder(orderWith());
-      onPost = (_) async => json(
-        orderWith(
-          status: OrderStatus.preparing,
-          method: PaymentMethod.cash,
-        ).toJson(),
-      );
+      onPost = (_) async =>
+          json(orderWith(method: PaymentMethod.cash, noDue: true).toJson());
       await open(tester);
       await tester.tap(find.text(cashButton));
       await tester.pumpAndSettle();
@@ -387,7 +383,7 @@ void main() {
       expect(find.text('Về menu'), findsOneWidget);
     });
 
-    testWidgets('cash moved back to awaiting_payment by staff: the cash view, '
+    testWidgets('cash in awaiting_payment: the cash view, '
         'no spinner, no QR', (tester) async {
       setOrder(orderWith());
       await open(tester);
@@ -480,12 +476,8 @@ void main() {
     testWidgets('"Chuyển sang tiền mặt" switches to cash', (tester) async {
       clock = start.add(const Duration(minutes: 6));
       setOrder(expired());
-      onPost = (_) async => json(
-        orderWith(
-          status: OrderStatus.preparing,
-          method: PaymentMethod.cash,
-        ).toJson(),
-      );
+      onPost = (_) async =>
+          json(orderWith(method: PaymentMethod.cash, noDue: true).toJson());
       await open(tester);
       await tester.tap(find.text(cashButton));
       await tester.pumpAndSettle();
@@ -675,9 +667,7 @@ void main() {
       await open(tester);
       expect(find.text(question), findsOneWidget);
 
-      setOrder(
-        orderWith(status: OrderStatus.preparing, method: PaymentMethod.cash),
-      );
+      setOrder(orderWith(method: PaymentMethod.cash, noDue: true));
       await tester.pump();
       expect(find.text(question), findsNothing);
       expect(
@@ -786,11 +776,8 @@ void main() {
       clock = start.add(const Duration(minutes: 6));
       setOrder(orderWith(status: OrderStatus.cancelled));
       onPost = (_) async => http.Response('conflict', 409);
-      onGet = (_) async => json([
-        orderJson(
-          orderWith(status: OrderStatus.preparing, method: PaymentMethod.cash),
-        ),
-      ]);
+      onGet = (_) async =>
+          json([orderJson(orderWith(method: PaymentMethod.cash, noDue: true))]);
       await open(tester);
       await tester.tap(find.text(cashButton));
       await tester.pumpAndSettle();
@@ -966,12 +953,8 @@ void main() {
 
     testWidgets('switch to cash sends the key', (tester) async {
       setOrder(orderWith());
-      onPost = (_) async => json(
-        orderWith(
-          status: OrderStatus.preparing,
-          method: PaymentMethod.cash,
-        ).toJson(),
-      );
+      onPost = (_) async =>
+          json(orderWith(method: PaymentMethod.cash, noDue: true).toJson());
       await open(tester);
       await tester.tap(find.text(cashButton));
       await tester.pumpAndSettle();
@@ -1069,9 +1052,7 @@ void main() {
           'Không tìm thấy đơn này trên thiết bị. Vui lòng hỏi chủ quán.';
       expect(find.text(notFound), findsOneWidget);
       onQr = (_) async => http.Response('no', 404);
-      setOrder(
-        orderWith(status: OrderStatus.preparing, method: PaymentMethod.cash),
-      );
+      setOrder(orderWith(method: PaymentMethod.cash, noDue: true));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text(notFound), findsNothing);

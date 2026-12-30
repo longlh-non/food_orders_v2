@@ -11,10 +11,10 @@ import '../../shared/models/order.dart';
 ///
 /// - A `cancelled` order (final) and an [expired] card get none, so no
 ///   picker.
-/// - `awaiting_payment` is offered for a `cash` order (staff may hold it
-///   there, owner decision A) and a `bank_transfer_static` one (it has no
-///   deadline); never for the old `bank_transfer`, which gets it only
-///   through POST.
+/// - `awaiting_payment` is offered for a `cash` order (it starts there, and
+///   staff may move it back, owner decision A) and a `bank_transfer_static`
+///   one (it has no deadline); never for the old `bank_transfer`, which gets
+///   it only through POST.
 /// - `paid` is offered for both transfer methods, never for cash.
 List<OrderStatus> allowedTargets(Order order, {bool expired = false}) {
   if (expired || order.status == OrderStatus.cancelled) return const [];

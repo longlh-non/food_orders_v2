@@ -26,8 +26,8 @@ import 'static_qr_payment_page.dart';
 ///      ("Đã phục vụ") and not `cancelled`, plus expired unpaid transfer
 ///      orders that can still be renewed. A transfer order waiting for
 ///      payment (or expired and renewable) can be tapped to open the payment
-///      page; any other row, including a cash order that staff moved to
-///      `awaiting_payment`, opens nothing.
+///      page; any other row, including a cash order waiting for staff to
+///      confirm the money (`awaiting_payment`), opens nothing.
 ///   3. Fire a snackbar when the status of one of this session's orders
 ///      changes (for example "Đơn #1234: Đang chuẩn bị", shown live).
 ///
@@ -563,8 +563,8 @@ class _MyOrdersBanner extends StatelessWidget {
 /// expired and still renewable, opens the payment page when tapped; a
 /// no-amount (`bank_transfer_static`) order waiting for payment opens
 /// [StaticQrPaymentPage]. A cash order is
-/// never tappable, even in `awaiting_payment` (staff can put it there; it has
-/// no QR and nothing to pay online).
+/// never tappable, even in `awaiting_payment`, where it starts (it has no QR
+/// and nothing to pay online).
 class _BannerRow extends StatelessWidget {
   const _BannerRow({required this.order, required this.child});
 

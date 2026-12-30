@@ -179,6 +179,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get orderConfirmTransferReceived => '振込を確認済み';
 
   @override
+  String get orderConfirmCashReceived => '現金を受領済み';
+
+  @override
   String get orderSwitchToCash => '現金払いに変更';
 
   @override
@@ -348,8 +351,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get customerTransferOff => '銀行振込は有効になっていません';
 
   @override
-  String customerOrderPlaced(String name) {
-    return 'ご注文ありがとうございます、$nameさん！';
+  String customerCashOrderPlaced(String name) {
+    return '$nameさん、ありがとうございます！ご注文を承りました。お支払いはお店が確認します。';
   }
 
   @override

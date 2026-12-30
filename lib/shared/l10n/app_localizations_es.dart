@@ -196,6 +196,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get orderConfirmTransferReceived => 'Transferencia recibida';
 
   @override
+  String get orderConfirmCashReceived => 'Efectivo recibido';
+
+  @override
   String get orderSwitchToCash => 'Cambiar a efectivo';
 
   @override
@@ -374,8 +377,8 @@ class AppLocalizationsEs extends AppLocalizations {
       'La transferencia bancaria no está activada';
 
   @override
-  String customerOrderPlaced(String name) {
-    return '¡Pedido realizado, $name!';
+  String customerCashOrderPlaced(String name) {
+    return '¡Gracias, $name! El local ha recibido tu pedido y confirmará tu pago.';
   }
 
   @override

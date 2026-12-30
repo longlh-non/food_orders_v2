@@ -241,6 +241,10 @@
   "@orderConfirmTransferReceived": {
     "description": "Button: staff confirm the bank transfer arrived."
   },
+  "orderConfirmCashReceived": "Đã nhận tiền mặt",
+  "@orderConfirmCashReceived": {
+    "description": "Button: staff confirm they were given the cash for this order; it then goes to the kitchen."
+  },
   "orderSwitchToCash": "Chuyển sang tiền mặt",
   "@orderSwitchToCash": {
     "description": "Button: staff switch an unpaid transfer order to cash."
@@ -487,9 +491,9 @@
   "@customerTransferOff": {
     "description": "Cart page: bank transfer is not set up on the server."
   },
-  "customerOrderPlaced": "Đặt hàng thành công, {name}!",
-  "@customerOrderPlaced": {
-    "description": "Snackbar after a cash order was accepted; {name} is the customer name.",
+  "customerCashOrderPlaced": "Cảm ơn {name}! Quán đã nhận đơn và sẽ xác nhận thanh toán của bạn.",
+  "@customerCashOrderPlaced": {
+    "description": "Thank-you snackbar after a cash order was accepted; the shop still has to confirm the cash. {name} is the customer name.",
     "placeholders": {
       "name": {
         "type": "String"

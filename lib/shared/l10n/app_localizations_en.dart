@@ -192,6 +192,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get orderConfirmTransferReceived => 'Transfer received';
 
   @override
+  String get orderConfirmCashReceived => 'Cash received';
+
+  @override
   String get orderSwitchToCash => 'Switch to cash';
 
   @override
@@ -367,8 +370,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get customerTransferOff => 'Bank transfer is not turned on';
 
   @override
-  String customerOrderPlaced(String name) {
-    return 'Order placed, $name!';
+  String customerCashOrderPlaced(String name) {
+    return 'Thank you, $name! The shop has your order and will confirm your payment.';
   }
 
   @override

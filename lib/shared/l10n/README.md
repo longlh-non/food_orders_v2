@@ -225,6 +225,21 @@ it were exact; the `@key` descriptions in `app_vi.arb` say so for translators.
   **unverified**. Formal register in `de` and `es`, natural short text in the
   others. `fr` uses the typographic apostrophe.
 
+## Cash order waiting for confirmation (orders-cash-awaiting-payment-clients)
+
+2 keys were added to all 10 files: `customerCashOrderPlaced` (placeholder
+`name`; the thank-you after a cash order, which says the shop will confirm the
+payment) and `orderConfirmCashReceived` ("Đã nhận tiền mặt", the staff button
+on an unpaid cash order; interim, `restaurant-confirm-payment-popup` retires
+it). `customerOrderPlaced` was removed from all 10 files: only the old cash
+thank-you used it.
+
+- `vi`: agent drafts, awaiting owner acceptance ("Đã nhận tiền mặt" is the
+  card's wording).
+- `en`: drafted.
+- `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
+  **unverified**. No plural messages, no apostrophes.
+
 ## Where to record a review
 
 The per-language sign-off table is the "Language review log" in

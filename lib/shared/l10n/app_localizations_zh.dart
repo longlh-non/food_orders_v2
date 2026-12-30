@@ -178,6 +178,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get orderConfirmTransferReceived => '已收到转账';
 
   @override
+  String get orderConfirmCashReceived => '已收到现金';
+
+  @override
   String get orderSwitchToCash => '改为现金支付';
 
   @override
@@ -347,8 +350,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get customerTransferOff => '尚未开通银行转账';
 
   @override
-  String customerOrderPlaced(String name) {
-    return '下单成功，$name！';
+  String customerCashOrderPlaced(String name) {
+    return '谢谢，$name！店家已收到你的订单，并会确认你的付款。';
   }
 
   @override

@@ -195,6 +195,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get orderConfirmTransferReceived => 'Перевод получен';
 
   @override
+  String get orderConfirmCashReceived => 'Наличные получены';
+
+  @override
   String get orderSwitchToCash => 'Перейти на наличные';
 
   @override
@@ -372,8 +375,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get customerTransferOff => 'Банковский перевод не включён';
 
   @override
-  String customerOrderPlaced(String name) {
-    return 'Заказ оформлен, $name!';
+  String customerCashOrderPlaced(String name) {
+    return 'Спасибо, $name! Заказ получен, заведение подтвердит оплату.';
   }
 
   @override

@@ -1,7 +1,8 @@
 import 'display_text.dart';
 
-/// The order lifecycle. A cash order starts `preparing`; a bank-transfer
-/// order starts `awaiting_payment` and moves on through the payment routes.
+/// The order lifecycle. Every order starts `awaiting_payment`. Staff confirm
+/// cash with a status change; a bank transfer moves on through the payment
+/// routes.
 /// Later steps happen on the restaurant side via
 /// [OrderRepository.updateStatus]. `paid` ("Đã thanh toán") means a transfer
 /// was received and the order is in the kitchen queue (a `bank_transfer_static`

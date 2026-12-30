@@ -184,6 +184,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get orderConfirmTransferReceived => 'Đã nhận chuyển khoản';
 
   @override
+  String get orderConfirmCashReceived => 'Đã nhận tiền mặt';
+
+  @override
   String get orderSwitchToCash => 'Chuyển sang tiền mặt';
 
   @override
@@ -355,8 +358,8 @@ class AppLocalizationsVi extends AppLocalizations {
   String get customerTransferOff => 'Chuyển khoản chưa được bật';
 
   @override
-  String customerOrderPlaced(String name) {
-    return 'Đặt hàng thành công, $name!';
+  String customerCashOrderPlaced(String name) {
+    return 'Cảm ơn $name! Quán đã nhận đơn và sẽ xác nhận thanh toán của bạn.';
   }
 
   @override

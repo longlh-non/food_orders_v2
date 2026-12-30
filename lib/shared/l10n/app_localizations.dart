@@ -426,6 +426,12 @@ abstract class AppLocalizations {
   /// **'Đã nhận chuyển khoản'**
   String get orderConfirmTransferReceived;
 
+  /// Button: staff confirm they were given the cash for this order; it then goes to the kitchen.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã nhận tiền mặt'**
+  String get orderConfirmCashReceived;
+
   /// Button: staff switch an unpaid transfer order to cash.
   ///
   /// In vi, this message translates to:
@@ -696,11 +702,11 @@ abstract class AppLocalizations {
   /// **'Chuyển khoản chưa được bật'**
   String get customerTransferOff;
 
-  /// Snackbar after a cash order was accepted; {name} is the customer name.
+  /// Thank-you snackbar after a cash order was accepted; the shop still has to confirm the cash. {name} is the customer name.
   ///
   /// In vi, this message translates to:
-  /// **'Đặt hàng thành công, {name}!'**
-  String customerOrderPlaced(String name);
+  /// **'Cảm ơn {name}! Quán đã nhận đơn và sẽ xác nhận thanh toán của bạn.'**
+  String customerCashOrderPlaced(String name);
 
   /// Add dialog: heading of the toppings list.
   ///
