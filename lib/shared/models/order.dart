@@ -174,6 +174,12 @@ class Order {
   /// was cancelled by expiry (see [expiredUnpaid]).
   final DateTime? paymentDueAt;
 
+  /// When the payment was finished (UTC, the server's clock), cash or
+  /// transfer. Null while unpaid, and for orders paid before the server kept
+  /// this time. Never sent by the app and never made up here: only a server
+  /// reply sets it.
+  final DateTime? paymentFinishedAt;
+
   /// How long after [paymentDueAt] the customer can still renew or switch
   /// to cash. The server decides; this is only for display.
   static const renewWindow = Duration(minutes: 15);
@@ -186,7 +192,13 @@ class Order {
     required this.placedAt,
     this.paymentMethod = PaymentMethod.cash,
     this.paymentDueAt,
+    this.paymentFinishedAt,
   });
+
+  /// The time to sort paid orders by: when the payment was finished, or, when
+  /// that isn't known, when the order was placed ([placedAt], the customer's
+  /// phone clock). The only place this fallback is written.
+  DateTime get sortTime => paymentFinishedAt ?? placedAt;
 
   /// True for an order the server cancelled because the transfer wasn't made
   /// in time (a staff cancel clears [paymentDueAt]). Only the old
@@ -206,6 +218,7 @@ class Order {
 
   /// Returns a copy with the given fields replaced. [paymentDueAt] can't be
   /// cleared to null with this; build a new [Order] for that.
+  /// [paymentFinishedAt] is kept as it is: only the server changes it.
   Order copyWith({
     OrderStatus? status,
     PaymentMethod? paymentMethod,
@@ -218,10 +231,12 @@ class Order {
     placedAt: placedAt,
     paymentMethod: paymentMethod ?? this.paymentMethod,
     paymentDueAt: paymentDueAt ?? this.paymentDueAt,
+    paymentFinishedAt: paymentFinishedAt,
   );
 
-  /// Shape sent to the backend at POST /orders. [paymentDueAt] is left out
-  /// on purpose: the server sets it and rejects any order that sends it.
+  /// Shape sent to the backend at POST /orders. [paymentDueAt] and
+  /// [paymentFinishedAt] are left out on purpose: the server sets them and
+  /// rejects any order that sends one.
   Map<String, dynamic> toJson() => {
     'id': id,
     'customerName': customerName,
@@ -229,8 +244,8 @@ class Order {
     'status': status.name,
     'placedAt': placedAt.toIso8601String(),
     'paymentMethod': paymentMethod.name,
-    // paymentDueAt is never sent: the server owns it (an unknown field is a
-    // 400 at POST /orders).
+    // paymentDueAt and paymentFinishedAt are never sent: the server owns them
+    // (an unknown field is a 400 at POST /orders).
   };
 
   /// Inverse of [toJson], plus the server-only fields: parses one order from
@@ -244,7 +259,8 @@ class Order {
     status: OrderStatus.values.byName(json['status'] as String),
     placedAt: DateTime.parse(json['placedAt'] as String),
     paymentMethod: _readPaymentMethod(json),
-    paymentDueAt: _readPaymentDueAt(json),
+    paymentDueAt: _readServerTime(json, 'paymentDueAt'),
+    paymentFinishedAt: _readServerTime(json, 'paymentFinishedAt'),
   );
 }
 
@@ -259,12 +275,13 @@ PaymentMethod _readPaymentMethod(Map<String, dynamic> json) {
   throw const FormatException('order paymentMethod is not a known method');
 }
 
-/// Null or missing means no deadline; a string is parsed as an instant (UTC).
-DateTime? _readPaymentDueAt(Map<String, dynamic> json) {
-  final raw = json['paymentDueAt'];
+/// Reads an optional time the server set, [key]. Null or missing (an older
+/// server) means there is none; a string is parsed as an instant (UTC).
+DateTime? _readServerTime(Map<String, dynamic> json, String key) {
+  final raw = json[key];
   if (raw == null) return null;
   if (raw is! String) {
-    throw const FormatException('order paymentDueAt must be a string');
+    throw FormatException('order $key must be a string');
   }
   return DateTime.parse(raw).toUtc();
 }

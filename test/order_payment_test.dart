@@ -21,6 +21,7 @@ Order build({
   OrderStatus status = OrderStatus.preparing,
   PaymentMethod method = PaymentMethod.cash,
   DateTime? due,
+  DateTime? finished,
   String id = 'abc',
 }) => Order(
   id: id,
@@ -30,6 +31,7 @@ Order build({
   placedAt: DateTime(2026, 11, 19, 12),
   paymentMethod: method,
   paymentDueAt: due,
+  paymentFinishedAt: finished,
 );
 
 http.Response reply(Object body, [int status = 200]) => http.Response.bytes(
@@ -142,6 +144,64 @@ void main() {
       expect(o.paymentDueAt, due);
       expect(o.status, OrderStatus.awaiting_payment);
       expect(o.copyWith().paymentDueAt, due);
+    });
+  });
+
+  group('paymentFinishedAt and sortTime', () {
+    final finished = DateTime.utc(2026, 11, 19, 13, 30);
+
+    test('a server time parses as UTC', () {
+      for (final raw in [
+        '2026-11-19T13:30:00.000Z',
+        '2026-11-19T20:30:00.000+07:00',
+      ]) {
+        final o = Order.fromJson({...baseJson(), 'paymentFinishedAt': raw});
+        expect(o.paymentFinishedAt, finished);
+        expect(o.paymentFinishedAt!.isUtc, isTrue);
+        expect(o.paymentDueAt, isNull);
+      }
+    });
+
+    test('null, or missing (an older server), is null', () {
+      expect(
+        Order.fromJson({...baseJson(), 'paymentFinishedAt': null})
+            .paymentFinishedAt,
+        isNull,
+      );
+      expect(Order.fromJson(baseJson()).paymentFinishedAt, isNull);
+    });
+
+    for (final bad in <Object>[5, true, <Object>[], 'not a date']) {
+      test('a bad value ($bad) throws FormatException', () {
+        expect(
+          () => Order.fromJson({...baseJson(), 'paymentFinishedAt': bad}),
+          throwsFormatException,
+        );
+      });
+    }
+
+    test('toJson never has it', () {
+      final json = build(finished: finished).toJson();
+      expect(json.containsKey('paymentFinishedAt'), isFalse);
+    });
+
+    test('sortTime is the payment time, or placedAt when there is none', () {
+      expect(build(finished: finished).sortTime, finished);
+      expect(build().sortTime, build().placedAt);
+    });
+
+    test('copyWith keeps it and never makes one up', () {
+      final paid = build(finished: finished);
+      expect(paid.copyWith().paymentFinishedAt, finished);
+      expect(
+        paid.copyWith(status: OrderStatus.finished).paymentFinishedAt,
+        finished,
+      );
+      final unpaid = build(status: OrderStatus.awaiting_payment);
+      expect(
+        unpaid.copyWith(status: OrderStatus.preparing).paymentFinishedAt,
+        isNull,
+      );
     });
   });
 
@@ -431,6 +491,7 @@ void main() {
               ...baseJson(),
               'paymentMethod': 'bank_transfer',
               'paymentDueAt': null,
+              'paymentFinishedAt': '2026-11-19T12:03:00.000Z',
             }),
           ),
         ),
@@ -441,6 +502,10 @@ void main() {
       expect(repo.orders.single.status, OrderStatus.preparing);
       expect(repo.orders.single.paymentMethod, PaymentMethod.bank_transfer);
       expect(repo.orders.single.paymentDueAt, isNull);
+      expect(
+        repo.orders.single.paymentFinishedAt,
+        DateTime.utc(2026, 11, 19, 12, 3),
+      );
     });
   });
 }
