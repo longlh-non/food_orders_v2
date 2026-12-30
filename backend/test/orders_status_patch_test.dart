@@ -31,7 +31,7 @@ Map<String, dynamic> _order(String id, {Map<String, dynamic>? extra}) => {
   'items': [
     {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
   ],
-  'status': 'preparing',
+  'status': 'awaiting_payment',
   'placedAt': '2026-11-19T12:00:00.000',
   ...?extra,
 };
@@ -143,7 +143,7 @@ void main() {
     test('no headers -> 401 and nothing changes', () async {
       final r = await send('PATCH', '/orders/c', body: {'status': 'finished'});
       expect(r.statusCode, 401);
-      expect(row('c')['status'], 'preparing');
+      expect(row('c')['status'], 'awaiting_payment');
     });
 
     test('wrong password -> 401', () async {
@@ -154,7 +154,7 @@ void main() {
         headers: {'x-staff-id': _staffId, 'x-staff-password': 'wrong-12345678'},
       );
       expect(r.statusCode, 401);
-      expect(row('c')['status'], 'preparing');
+      expect(row('c')['status'], 'awaiting_payment');
     });
 
     test('staff routes disabled -> 403', () async {
@@ -169,7 +169,7 @@ void main() {
         headers: _staff,
       );
       expect(r.statusCode, 403);
-      expect(row('c')['status'], 'preparing');
+      expect(row('c')['status'], 'awaiting_payment');
     });
 
     test(
@@ -216,7 +216,7 @@ void main() {
         final locked = await patch('c', 'finished');
         expect(locked.statusCode, 429);
         expect(locked.headers['retry-after'], isNotNull);
-        expect(row('c')['status'], 'preparing');
+        expect(row('c')['status'], 'awaiting_payment');
       },
     );
 
@@ -230,7 +230,7 @@ void main() {
   group('PATCH moves', () {
     test('preparing <-> finished, method untouched', () async {
       await place(_order('c'));
-      for (final s in ['finished', 'preparing', 'finished']) {
+      for (final s in ['preparing', 'finished', 'preparing', 'finished']) {
         final r = await patch('c', s);
         expect(r.statusCode, 200);
         final o = await json(r);
@@ -242,6 +242,7 @@ void main() {
 
     test('same status is a 200 no-op', () async {
       await place(_order('c'));
+      await patch('c', 'preparing');
       final before = row('c');
       final r = await patch('c', 'preparing');
       expect(r.statusCode, 200);
@@ -252,6 +253,7 @@ void main() {
       'every non-cancelled status can be cancelled, also finished',
       () async {
         await place(_order('prep'));
+        await patch('prep', 'preparing');
         await place(_order('fin'));
         await patch('fin', 'finished');
         await place(_transfer('aw'));
@@ -301,6 +303,7 @@ void main() {
       () async {
         for (final target in ['preparing', 'finished', 'cancelled']) {
           await place(_order(target));
+          await patch(target, 'preparing');
           final r = await patch(target, 'awaiting_payment');
           expect(r.statusCode, 200);
           final o = await json(r);
@@ -414,6 +417,7 @@ void main() {
   group('cash order in awaiting_payment (owner option A)', () {
     setUp(() async {
       await place(_order('cash'));
+      expect((await patch('cash', 'preparing')).statusCode, 200);
       expect((await patch('cash', 'awaiting_payment')).statusCode, 200);
     });
 
@@ -484,7 +488,7 @@ void main() {
         expect((await json(renewed))['status'], 'awaiting_payment');
         final switched = await send('POST', '/orders/s/switch-to-cash');
         expect(switched.statusCode, 200);
-        expect((await json(switched))['status'], 'preparing');
+        expect((await json(switched))['status'], 'awaiting_payment');
       },
     );
   });
@@ -510,6 +514,7 @@ void main() {
 
     test('preparing, awaiting_payment and cancelled count nowhere', () async {
       await place(_order('p'));
+      await patch('p', 'preparing');
       await place(_transfer('a'));
       await place(_order('x'));
       await patch('x', 'cancelled');
@@ -553,7 +558,7 @@ void main() {
       }
 
       await place(_order('c'));
-      expect((await nextEvent())['status'], 'preparing');
+      expect((await nextEvent())['status'], 'awaiting_payment');
       await patch('c', 'finished');
       final e = await nextEvent();
       expect(e['id'], 'c');

@@ -32,7 +32,7 @@ Map<String, dynamic> _order(String id, {Map<String, dynamic>? extra}) => {
   'items': [
     {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
   ],
-  'status': 'preparing',
+  'status': 'awaiting_payment',
   'placedAt': '2026-11-19T12:00:00.000',
   ...?extra,
 };
@@ -190,7 +190,7 @@ void main() {
         await place(_static('x'));
         await confirm('x');
       },
-      'preparing (switched to cash)': () async {
+      'switched to cash': () async {
         await place(_static('x'));
         await customerSwitch('x');
       },
@@ -250,14 +250,14 @@ void main() {
       ('staff', staffSwitch),
     ]) {
       test(
-        '$label: awaiting_payment -> cash preparing, deadline cleared',
+        '$label: awaiting_payment -> cash awaiting_payment, deadline cleared',
         () async {
           await place(_static('s'));
           final r = await switcher('s');
           expect(r.statusCode, 200);
           final o = await json(r);
           expect(o['paymentMethod'], 'cash');
-          expect(o['status'], 'preparing');
+          expect(o['status'], 'awaiting_payment');
           expect(o['paymentDueAt'], isNull);
         },
       );
@@ -383,6 +383,7 @@ void main() {
 
     test('cash -> awaiting_payment is still 200 (unchanged)', () async {
       await place(_order('c'));
+      await patch('c', 'preparing');
       final r = await patch('c', 'awaiting_payment');
       expect(r.statusCode, 200);
       final o = await json(r);
@@ -458,7 +459,7 @@ void main() {
     await place(_static('s')); // 1: POST
     await confirm('s'); // 2: paid
     await patch('s', 'awaiting_payment'); // 3: back open
-    await customerSwitch('s'); // 4: cash preparing
+    await customerSwitch('s'); // 4: cash, still awaiting
     await place(_static('v')); // 5
     await staffSwitch('v'); // 6
     await customerSwitch('v'); // 409: no event
@@ -471,9 +472,9 @@ void main() {
       's:awaiting_payment',
       's:paid',
       's:awaiting_payment',
-      's:preparing',
+      's:awaiting_payment',
       'v:awaiting_payment',
-      'v:preparing',
+      'v:awaiting_payment',
     ]);
   });
 }

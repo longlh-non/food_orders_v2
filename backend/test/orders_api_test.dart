@@ -31,8 +31,19 @@ Map<String, dynamic> sampleOrder(String id) => {
     // from the menu, MENU-DB3) equals what was sent.
     {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
   ],
-  'status': 'preparing',
+  'status': 'awaiting_payment',
   'placedAt': '2026-10-30T12:00:00.000',
+};
+
+/// The server clock of these tests.
+final _clock = DateTime.utc(2026, 10, 30, 5);
+
+/// [order] (as sent) after staff moved it from `awaiting_payment` to
+/// `finished` at [_clock].
+Map<String, dynamic> _served(Map<String, dynamic> order) => {
+  ...stored(order),
+  'status': 'finished',
+  'paymentFinishedAt': '2026-10-30T05:00:00.000Z',
 };
 
 /// What the API returns for an order posted without a payment method.
@@ -40,6 +51,7 @@ Map<String, dynamic> stored(Map<String, dynamic> order) => {
   ...order,
   'paymentMethod': 'cash',
   'paymentDueAt': null,
+  'paymentFinishedAt': null,
 };
 
 /// Request bodies that are not a JSON object. POST and PATCH must reject
@@ -61,7 +73,7 @@ void main() {
   setUp(() {
     db = openDatabase(':memory:');
     feed = feedSession(db);
-    api = OrdersApi(db, staffGate: feed.gate);
+    api = OrdersApi(db, staffGate: feed.gate, now: () => _clock);
     handler = api.handler;
   });
 
@@ -692,10 +704,10 @@ void main() {
         body: {'status': 'finished'},
       );
 
-      final expected = {...sampleOrder('1'), 'status': 'finished'};
+      final expected = _served(sampleOrder('1'));
       expect(response.statusCode, 200);
-      expect(await readJson(response), stored(expected));
-      expect(await listOrders(), [stored(expected)]);
+      expect(await readJson(response), expected);
+      expect(await listOrders(), [expected]);
     });
 
     test('changes only status, ignoring every other field', () async {
@@ -710,10 +722,10 @@ void main() {
         },
       );
 
-      final expected = {...sampleOrder('1'), 'status': 'finished'};
+      final expected = _served(sampleOrder('1'));
       expect(response.statusCode, 200);
-      expect(await readJson(response), stored(expected));
-      expect(await listOrders(), [stored(expected)]);
+      expect(await readJson(response), expected);
+      expect(await listOrders(), [expected]);
     });
 
     for (final (label, body) in [
@@ -809,7 +821,11 @@ void main() {
 
     test('orders and status changes survive closing and reopening', () async {
       final firstDb = openDatabase(dbPath);
-      final first = OrdersApi(firstDb, staffGate: testGate());
+      final first = OrdersApi(
+        firstDb,
+        staffGate: testGate(),
+        now: () => _clock,
+      );
       await sendTo(first, 'POST', '/orders', body: sampleOrder('1'));
       await sendTo(first, 'POST', '/orders', body: sampleOrder('2'));
       await sendTo(first, 'PATCH', '/orders/1', body: {'status': 'finished'});
@@ -834,7 +850,7 @@ void main() {
 
       expect(jsonDecode(await response.readAsString()), [
         stored(sampleOrder('2')),
-        stored({...sampleOrder('1'), 'status': 'finished'}),
+        _served(sampleOrder('1')),
       ]);
     });
 
@@ -845,19 +861,23 @@ void main() {
       final fileDb = openDatabase(dbPath);
       addTearDown(fileDb.close);
 
-      expect(fileDb.userVersion, 13);
+      expect(fileDb.userVersion, 14);
     });
 
     test('reopening does not re-run the migration or lose data', () async {
       final firstDb = openDatabase(dbPath);
-      final first = OrdersApi(firstDb, staffGate: testGate());
+      final first = OrdersApi(
+        firstDb,
+        staffGate: testGate(),
+        now: () => _clock,
+      );
       await sendTo(first, 'POST', '/orders', body: sampleOrder('1'));
       await first.close();
       firstDb.close();
 
       final reopenedDb = openDatabase(dbPath);
       addTearDown(reopenedDb.close);
-      expect(reopenedDb.userVersion, 13);
+      expect(reopenedDb.userVersion, 14);
       expect(reopenedDb.select('SELECT id FROM orders').length, 1);
     });
 

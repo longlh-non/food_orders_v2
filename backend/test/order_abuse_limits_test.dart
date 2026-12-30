@@ -28,7 +28,7 @@ Map<String, dynamic> _order(String id, {bool static = false}) => {
   'items': [
     {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 1, 'price': 25000},
   ],
-  'status': static ? 'awaiting_payment' : 'preparing',
+  'status': 'awaiting_payment',
   'placedAt': '2026-12-05T08:00:00.000',
   if (static) 'paymentMethod': 'bank_transfer_static',
 };
@@ -501,6 +501,52 @@ void main() {
       final cancel = await staff('PATCH', '/orders/a1', {'status': 'finished'});
       expect(cancel.statusCode, 200);
       expect((await post(_order('a3', static: true))).statusCode, 200);
+    });
+
+    test('a cash order in awaiting_payment is never counted, in total or per '
+        'address', () async {
+      for (var i = 0; i < 5; i++) {
+        final r = await post(_order('c$i'));
+        expect(r.statusCode, 200);
+      }
+      // Same address, after 5 unpaid cash orders: its full 2 places are free.
+      expect((await post(_order('s1', static: true))).statusCode, 200);
+      expect((await post(_order('s2', static: true))).statusCode, 200);
+      await expectStaticFull(await post(_order('s3', static: true)));
+    });
+
+    test('a customer or staff switch to cash frees the place, in total and '
+        'per address', () async {
+      final placed = await post(_order('a1', static: true));
+      expect(placed.statusCode, 200);
+      final key =
+          (jsonDecode(await placed.readAsString()) as Map)['customerKey']
+              as String;
+      expect((await post(_order('a2', static: true))).statusCode, 200);
+      expect(
+        (await post(_order('b1', static: true), peer: '10.0.0.9')).statusCode,
+        200,
+      );
+      // 3 in total and 2 for the default address: both caps are reached.
+      await expectStaticFull(await post(_order('a3', static: true)));
+      await expectStaticFull(
+        await post(_order('c1', static: true), peer: '10.0.0.8'),
+      );
+
+      final byCustomer = await api.handler(
+        Request(
+          'POST',
+          Uri.parse('http://localhost/orders/a1/switch-to-cash'),
+          headers: {orderKeyHeader: key},
+        ),
+      );
+      expect(byCustomer.statusCode, 200);
+      expect((await post(_order('a3', static: true))).statusCode, 200);
+      await expectStaticFull(await post(_order('a4', static: true)));
+
+      final byStaff = await staff('POST', '/orders/a2/staff-switch-to-cash');
+      expect(byStaff.statusCode, 200);
+      expect((await post(_order('a4', static: true))).statusCode, 200);
     });
 
     test('the overflow bucket shares one per-address count', () async {

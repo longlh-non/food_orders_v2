@@ -28,7 +28,7 @@ Map<String, dynamic> _order(String id, {Map<String, dynamic>? extra}) => {
   'items': [
     {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
   ],
-  'status': 'preparing',
+  'status': 'awaiting_payment',
   'placedAt': '2026-11-19T12:00:00.000',
   ...?extra,
 };
@@ -266,7 +266,7 @@ void main() {
       final r = await send(
         'POST',
         '/orders',
-        body: _order('t1', extra: {'paymentMethod': 'bank_transfer'}),
+        body: {..._old('t1'), 'status': 'preparing'},
       );
       expect(r.statusCode, 400);
     });
@@ -445,7 +445,7 @@ void main() {
         expect(staticBody['paymentMethod'], 'bank_transfer_static');
 
         final statuses = db.select('SELECT status FROM orders ORDER BY rowid');
-        expect(statuses.map((r) => r['status']), ['preparing', 'paid']);
+        expect(statuses.map((r) => r['status']), ['awaiting_payment', 'paid']);
       },
     );
 

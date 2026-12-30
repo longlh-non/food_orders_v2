@@ -42,7 +42,7 @@ Map<String, dynamic> _order(String id, {bool transfer = false}) => {
   'items': [
     {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
   ],
-  'status': transfer ? 'awaiting_payment' : 'preparing',
+  'status': 'awaiting_payment',
   'placedAt': '2026-12-04T12:00:00.000',
   if (transfer) 'paymentMethod': 'bank_transfer',
 };
@@ -208,6 +208,8 @@ void main() {
       addTearDown(v12.close);
       v12.execute('DROP INDEX orders_customer_key_hash');
       v12.execute('ALTER TABLE orders DROP COLUMN customer_key_hash');
+      // Step 14 runs again.
+      v12.execute('ALTER TABLE orders DROP COLUMN payment_finished_at');
       v12.userVersion = 12;
       for (final id in ['o1', 'o2']) {
         v12.execute(
@@ -220,7 +222,7 @@ void main() {
 
       migrate(v12);
 
-      expect(v12.userVersion, 13);
+      expect(v12.userVersion, 14);
       final rows = v12.select(
         'SELECT id, customer_key_hash FROM orders ORDER BY rowid',
       );
@@ -236,7 +238,7 @@ void main() {
 
       final before = v12.select('SELECT rowid, * FROM orders').toList();
       migrate(v12);
-      expect(v12.userVersion, 13);
+      expect(v12.userVersion, 14);
       expect(v12.select('SELECT rowid, * FROM orders').toList(), before);
     });
 

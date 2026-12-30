@@ -33,7 +33,7 @@ Map<String, dynamic> _order(String id, {Map<String, dynamic>? extra}) => {
   'items': [
     {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
   ],
-  'status': 'preparing',
+  'status': 'awaiting_payment',
   'placedAt': '2026-11-19T12:00:00.000',
   ...?extra,
 };
@@ -181,11 +181,13 @@ void main() {
       ('paymentMethod 5', {'paymentMethod': 5}),
       ('paymentMethod null', {'paymentMethod': null}),
       ('paymentMethod "CASH"', {'paymentMethod': 'CASH'}),
+      ('cash + preparing', {'paymentMethod': 'cash', 'status': 'preparing'}),
+      ('no method + preparing', {'status': 'preparing'}),
       (
-        'cash + awaiting_payment',
-        {'paymentMethod': 'cash', 'status': 'awaiting_payment'},
+        'paymentFinishedAt in the body',
+        {'paymentFinishedAt': '2030-01-01T00:00:00.000Z'},
       ),
-      ('no method + awaiting_payment', {'status': 'awaiting_payment'}),
+      ('paymentFinishedAt null in the body', {'paymentFinishedAt': null}),
       (
         'bank_transfer + preparing',
         {'paymentMethod': 'bank_transfer', 'status': 'preparing'},
@@ -312,7 +314,7 @@ void main() {
         final r = await send(
           'POST',
           '/orders',
-          body: _order('x', extra: {'paymentMethod': 'bank_transfer'}),
+          body: {..._transfer('x'), 'status': 'preparing'},
         );
         expect(r.statusCode, 400);
       },
@@ -505,7 +507,7 @@ void main() {
 
   group('migration', () {
     test('a fresh database reaches version 10', () {
-      expect(db.userVersion, 13);
+      expect(db.userVersion, 14);
     });
 
     test(
@@ -518,6 +520,8 @@ void main() {
         // Step 13 runs again.
         v6.execute('DROP INDEX orders_customer_key_hash');
         v6.execute('ALTER TABLE orders DROP COLUMN customer_key_hash');
+        // Step 14 runs again.
+        v6.execute('ALTER TABLE orders DROP COLUMN payment_finished_at');
         v6.execute('ALTER TABLE orders DROP COLUMN payment_method');
         v6.execute('ALTER TABLE orders DROP COLUMN payment_due_at');
         v6.userVersion = 6;
@@ -540,7 +544,7 @@ void main() {
 
         migrate(v6);
 
-        expect(v6.userVersion, 13);
+        expect(v6.userVersion, 14);
         final rows = v6.select(
           'SELECT id, status, payment_method, payment_due_at FROM orders ORDER BY rowid',
         );

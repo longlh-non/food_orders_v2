@@ -43,7 +43,7 @@ Map<String, dynamic> _order(
   'id': id,
   'customerName': 'Alice',
   'items': items,
-  'status': method == 'cash' ? 'preparing' : 'awaiting_payment',
+  'status': 'awaiting_payment',
   'placedAt': '2026-12-04T12:00:00.000',
   'paymentMethod': method,
 };
@@ -483,7 +483,7 @@ void main() {
     test('unknown item and a bad method/status pair -> 400', () async {
       final r = await post({
         ..._order('b2', [_line(_evil)]),
-        'status': 'awaiting_payment',
+        'status': 'preparing',
       });
 
       expect(r.statusCode, 400);
