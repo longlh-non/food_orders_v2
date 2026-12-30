@@ -104,6 +104,28 @@ class AppLocalizationsVi extends AppLocalizations {
   String get ordersEmpty => 'Chưa có đơn hàng nào. Đang chờ khách…';
 
   @override
+  String get ordersColumnHandled => 'Đơn đã nhận';
+
+  @override
+  String get ordersColumnWaiting => 'Chờ xác nhận thanh toán';
+
+  @override
+  String get ordersHandledEmpty => 'Chưa có đơn nào đã nhận.';
+
+  @override
+  String get ordersWaitingEmpty => 'Không có đơn nào chờ xác nhận thanh toán.';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count đơn chờ xác nhận thanh toán',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => 'Chỉnh sửa thực đơn';
 
   @override

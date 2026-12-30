@@ -102,6 +102,28 @@ class AppLocalizationsKo extends AppLocalizations {
   String get ordersEmpty => '아직 주문이 없습니다. 손님을 기다리는 중…';
 
   @override
+  String get ordersColumnHandled => '접수된 주문';
+
+  @override
+  String get ordersColumnWaiting => '결제 확인 대기';
+
+  @override
+  String get ordersHandledEmpty => '아직 접수된 주문이 없습니다.';
+
+  @override
+  String get ordersWaitingEmpty => '결제 확인을 기다리는 주문이 없습니다.';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '결제 확인 대기 주문 $count건',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => '메뉴 편집';
 
   @override

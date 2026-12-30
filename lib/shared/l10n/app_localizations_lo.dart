@@ -103,6 +103,28 @@ class AppLocalizationsLo extends AppLocalizations {
   String get ordersEmpty => 'ຍັງບໍ່ມີຄຳສັ່ງຊື້. ກຳລັງລໍຖ້າລູກຄ້າ…';
 
   @override
+  String get ordersColumnHandled => 'ຄຳສັ່ງຊື້ທີ່ໄດ້ຮັບແລ້ວ';
+
+  @override
+  String get ordersColumnWaiting => 'ລໍຖ້າຢືນຢັນການຊຳລະ';
+
+  @override
+  String get ordersHandledEmpty => 'ຍັງບໍ່ມີຄຳສັ່ງຊື້ທີ່ໄດ້ຮັບ.';
+
+  @override
+  String get ordersWaitingEmpty => 'ບໍ່ມີຄຳສັ່ງຊື້ທີ່ລໍຖ້າຢືນຢັນການຊຳລະ.';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ຄຳສັ່ງຊື້ລໍຖ້າຢືນຢັນການຊຳລະ',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => 'ແກ້ໄຂເມນູ';
 
   @override

@@ -110,6 +110,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ordersEmpty => 'No orders yet. Waiting for customers…';
 
   @override
+  String get ordersColumnHandled => 'Orders received';
+
+  @override
+  String get ordersColumnWaiting => 'Awaiting payment confirmation';
+
+  @override
+  String get ordersHandledEmpty => 'No orders received yet.';
+
+  @override
+  String get ordersWaitingEmpty => 'No orders awaiting payment confirmation.';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count orders awaiting payment confirmation',
+      one: '$count order awaiting payment confirmation',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => 'Edit menu';
 
   @override

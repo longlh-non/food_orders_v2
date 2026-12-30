@@ -102,6 +102,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ordersEmpty => '还没有订单，正在等待顾客…';
 
   @override
+  String get ordersColumnHandled => '已接订单';
+
+  @override
+  String get ordersColumnWaiting => '等待确认付款';
+
+  @override
+  String get ordersHandledEmpty => '还没有已接订单。';
+
+  @override
+  String get ordersWaitingEmpty => '没有等待确认付款的订单。';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个订单等待确认付款',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => '编辑菜单';
 
   @override

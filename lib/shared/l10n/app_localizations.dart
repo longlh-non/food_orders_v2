@@ -294,6 +294,36 @@ abstract class AppLocalizations {
   /// **'Chưa có đơn hàng nào. Đang chờ khách…'**
   String get ordersEmpty;
 
+  /// Orders screen: header of the left column, and the first tab on a narrow screen: orders the shop has taken on (preparing, paid, served or cancelled).
+  ///
+  /// In vi, this message translates to:
+  /// **'Đơn đã nhận'**
+  String get ordersColumnHandled;
+
+  /// Orders screen: header of the right column, and the second tab on a narrow screen: orders whose payment staff still have to confirm. Keep it short.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chờ xác nhận thanh toán'**
+  String get ordersColumnWaiting;
+
+  /// Orders screen: message in the left column when it has no orders.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chưa có đơn nào đã nhận.'**
+  String get ordersHandledEmpty;
+
+  /// Orders screen: message in the right column when it has no orders.
+  ///
+  /// In vi, this message translates to:
+  /// **'Không có đơn nào chờ xác nhận thanh toán.'**
+  String get ordersWaitingEmpty;
+
+  /// Screen-reader label of the red count circle: {count} orders are waiting for payment confirmation.
+  ///
+  /// In vi, this message translates to:
+  /// **'{count, plural, other{{count} đơn chờ xác nhận thanh toán}}'**
+  String ordersWaitingCountSemantics(int count);
+
   /// Tooltip of the app-bar button that opens the menu editor.
   ///
   /// In vi, this message translates to:

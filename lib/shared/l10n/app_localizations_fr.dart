@@ -113,6 +113,30 @@ class AppLocalizationsFr extends AppLocalizations {
       'Aucune commande pour l\'instant. En attente de clients…';
 
   @override
+  String get ordersColumnHandled => 'Commandes reçues';
+
+  @override
+  String get ordersColumnWaiting => 'En attente de confirmation du paiement';
+
+  @override
+  String get ordersHandledEmpty => 'Aucune commande reçue pour le moment.';
+
+  @override
+  String get ordersWaitingEmpty =>
+      'Aucune commande en attente de confirmation du paiement.';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commandes en attente de confirmation du paiement',
+      one: '$count commande en attente de confirmation du paiement',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => 'Modifier le menu';
 
   @override

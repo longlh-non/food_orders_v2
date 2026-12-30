@@ -102,6 +102,28 @@ class AppLocalizationsJa extends AppLocalizations {
   String get ordersEmpty => 'まだ注文はありません。お客様をお待ちしています…';
 
   @override
+  String get ordersColumnHandled => '受付済みの注文';
+
+  @override
+  String get ordersColumnWaiting => '支払い確認待ち';
+
+  @override
+  String get ordersHandledEmpty => '受付済みの注文はまだありません。';
+
+  @override
+  String get ordersWaitingEmpty => '支払い確認待ちの注文はありません。';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '支払い確認待ちの注文 $count件',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => 'メニューを編集';
 
   @override

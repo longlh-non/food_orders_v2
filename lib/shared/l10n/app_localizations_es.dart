@@ -114,6 +114,30 @@ class AppLocalizationsEs extends AppLocalizations {
   String get ordersEmpty => 'Aún no hay pedidos. Esperando clientes…';
 
   @override
+  String get ordersColumnHandled => 'Pedidos recibidos';
+
+  @override
+  String get ordersColumnWaiting => 'Pendientes de confirmar el pago';
+
+  @override
+  String get ordersHandledEmpty => 'Aún no hay pedidos recibidos.';
+
+  @override
+  String get ordersWaitingEmpty =>
+      'No hay pedidos pendientes de confirmar el pago.';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pedidos pendientes de confirmar el pago',
+      one: '$count pedido pendiente de confirmar el pago',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => 'Editar menú';
 
   @override

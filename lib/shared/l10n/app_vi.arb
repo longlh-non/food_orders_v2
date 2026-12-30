@@ -125,6 +125,31 @@
   "@ordersEmpty": {
     "description": "Message when there are no orders yet."
   },
+  "ordersColumnHandled": "Đơn đã nhận",
+  "@ordersColumnHandled": {
+    "description": "Orders screen: header of the left column, and the first tab on a narrow screen: orders the shop has taken on (preparing, paid, served or cancelled)."
+  },
+  "ordersColumnWaiting": "Chờ xác nhận thanh toán",
+  "@ordersColumnWaiting": {
+    "description": "Orders screen: header of the right column, and the second tab on a narrow screen: orders whose payment staff still have to confirm. Keep it short."
+  },
+  "ordersHandledEmpty": "Chưa có đơn nào đã nhận.",
+  "@ordersHandledEmpty": {
+    "description": "Orders screen: message in the left column when it has no orders."
+  },
+  "ordersWaitingEmpty": "Không có đơn nào chờ xác nhận thanh toán.",
+  "@ordersWaitingEmpty": {
+    "description": "Orders screen: message in the right column when it has no orders."
+  },
+  "ordersWaitingCountSemantics": "{count, plural, other{{count} đơn chờ xác nhận thanh toán}}",
+  "@ordersWaitingCountSemantics": {
+    "description": "Screen-reader label of the red count circle: {count} orders are waiting for payment confirmation.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "ordersEditMenuTooltip": "Chỉnh sửa thực đơn",
   "@ordersEditMenuTooltip": {
     "description": "Tooltip of the app-bar button that opens the menu editor."

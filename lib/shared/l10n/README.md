@@ -13,7 +13,8 @@ do not edit them by hand. Every language must have the same keys
 - `vi`: the Vietnamese the owner already accepted, copied verbatim. Strings
   that appeared after that acceptance (menu editor, export dialog, payment
   buttons) were drafted by the same translation pass; owner acceptance of
-  them is pending (unverified).
+  them is pending (unverified). Strings added later have their own section
+  below with their status; the newest is "Two-column orders screen".
 - `en`: restored from the old English where git history had it (orders page,
   export dialog, staff login, status labels, titles); everything else is
   redrafted, not restored (menu editor, payment texts, new strings).
@@ -239,6 +240,23 @@ thank-you used it.
 - `en`: drafted.
 - `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
   **unverified**. No plural messages, no apostrophes.
+
+## Two-column orders screen (orders-split-l10n-strings)
+
+5 keys were added to all 10 files: `ordersColumnHandled`,
+`ordersColumnWaiting`, `ordersHandledEmpty`, `ordersWaitingEmpty` and
+`ordersWaitingCountSemantics` (placeholder `count`, a plural message: the
+screen-reader label of the red count circle). No widget uses them yet;
+`orders-split-restaurant-layout` will.
+
+- `vi`: agent drafts from the card, awaiting owner acceptance, except
+  `ordersColumnHandled` ("Đơn đã nhận") and `ordersHandledEmpty` ("Chưa có đơn
+  nào đã nhận."), which the owner chose on 2026-12-30 (the card's drafts said
+  "đang xử lý"), because the column also lists served and cancelled orders.
+- `en`: drafted.
+- `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
+  **unverified**. The plural has `one`/`other` for en, es, fr, de;
+  `one`/`few`/`many`/`other` for ru; only `other` for vi, lo, ja, zh, ko.
 
 ## Where to record a review
 

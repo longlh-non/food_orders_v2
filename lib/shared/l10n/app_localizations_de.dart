@@ -112,6 +112,30 @@ class AppLocalizationsDe extends AppLocalizations {
   String get ordersEmpty => 'Noch keine Bestellungen. Warten auf Kunden …';
 
   @override
+  String get ordersColumnHandled => 'Angenommene Bestellungen';
+
+  @override
+  String get ordersColumnWaiting => 'Zahlungsbestätigung ausstehend';
+
+  @override
+  String get ordersHandledEmpty => 'Noch keine angenommenen Bestellungen.';
+
+  @override
+  String get ordersWaitingEmpty =>
+      'Keine Bestellungen mit ausstehender Zahlungsbestätigung.';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Bestellungen mit ausstehender Zahlungsbestätigung',
+      one: '$count Bestellung mit ausstehender Zahlungsbestätigung',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => 'Speisekarte bearbeiten';
 
   @override

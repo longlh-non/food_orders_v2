@@ -115,6 +115,32 @@ class AppLocalizationsRu extends AppLocalizations {
   String get ordersEmpty => 'Заказов пока нет. Ждём клиентов…';
 
   @override
+  String get ordersColumnHandled => 'Принятые заказы';
+
+  @override
+  String get ordersColumnWaiting => 'Ожидают подтверждения оплаты';
+
+  @override
+  String get ordersHandledEmpty => 'Принятых заказов пока нет.';
+
+  @override
+  String get ordersWaitingEmpty =>
+      'Нет заказов, ожидающих подтверждения оплаты.';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count заказа ожидают подтверждения оплаты',
+      many: '$count заказов ожидают подтверждения оплаты',
+      few: '$count заказа ожидают подтверждения оплаты',
+      one: '$count заказ ожидает подтверждения оплаты',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => 'Редактировать меню';
 
   @override

@@ -52,6 +52,7 @@ This log starts on 2026-12-06 and was filled in from the public-site work of 202
 | 2026-12-30 | `paymentFinishedAt` is `null` while `awaiting_payment` and set the first time an order leaves it for `preparing`, `paid` or `finished`; switch-to-cash doesn't set it, a staff PATCH back to `awaiting_payment` clears it, an unpaid cancel leaves it `null`, a cancel of a paid order keeps it. | One rule for cash and transfer, set by the server clock. | owner (D2) | `CLAUDE.md` ("Order rules") |
 | 2026-12-30 | `POST /orders` with cash now needs status `awaiting_payment`; cash with `preparing` is 400, with no compatibility window. | A cash order waits for staff to confirm the cash; a stale customer tab fails until reloaded. | owner (D12) | `CLAUDE.md` ("Order rules", "Payment by bank transfer") |
 | 2026-12-30 | `switch-to-cash` and `staff-switch-to-cash` now end in `awaiting_payment` (method `cash`, `paymentDueAt` null) instead of `preparing`. | A switched order also waits for staff to confirm the cash. | owner (D13) | `CLAUDE.md` (API table) |
+| 2026-12-30 | The left column of the orders screen is headed "Đơn đã nhận", not "Đơn đang xử lý"; when empty it says "Chưa có đơn nào đã nhận.". | The column also lists served and cancelled orders. | owner | `lib/shared/l10n/README.md` ("Two-column orders screen") |
 
 ## Not decided yet
 
