@@ -48,6 +48,10 @@ This log starts on 2026-12-06 and was filled in from the public-site work of 202
 | 2026-12-10 | Bundle Roboto Regular and Bold (`fonts/`) and use it in both apps. | Without a bundled font the web build did not draw bold text visibly bolder. | owner | `pubspec.yaml`, `lib/shared/theme.dart` |
 | 2026-12-10 | Bundle Noto Sans Lao Regular and Bold; Japanese, Chinese and Korean fonts are not bundled. | Lao files are about 36 KB each; the CJK ones are far larger. | owner | `pubspec.yaml`, `lib/shared/theme.dart` |
 | 2026-12-10 | Tapping a food in the cart edits its toppings; the change applies to all units of that line. Drinks stay separate lines. | Owner asked to edit a dish in the order by tapping it; applying to the whole line is the agent's choice. | owner / agent | `lib/customer/pages/cart_page.dart` |
+| 2026-12-30 | New server-clock field `paymentFinishedAt` (read-only, ISO-8601 UTC or `null`), stored in `orders.payment_finished_at` (schema step 14, no backfill), for sorting the restaurant's payment columns. | The existing time fields (`placedAt`, `paymentDueAt`) don't say when payment was finished. | owner (D1) | `CLAUDE.md` ("Order rules", "Storage") |
+| 2026-12-30 | `paymentFinishedAt` is `null` while `awaiting_payment` and set the first time an order leaves it for `preparing`, `paid` or `finished`; switch-to-cash doesn't set it, a staff PATCH back to `awaiting_payment` clears it, an unpaid cancel leaves it `null`, a cancel of a paid order keeps it. | One rule for cash and transfer, set by the server clock. | owner (D2) | `CLAUDE.md` ("Order rules") |
+| 2026-12-30 | `POST /orders` with cash now needs status `awaiting_payment`; cash with `preparing` is 400, with no compatibility window. | A cash order waits for staff to confirm the cash; a stale customer tab fails until reloaded. | owner (D12) | `CLAUDE.md` ("Order rules", "Payment by bank transfer") |
+| 2026-12-30 | `switch-to-cash` and `staff-switch-to-cash` now end in `awaiting_payment` (method `cash`, `paymentDueAt` null) instead of `preparing`. | A switched order also waits for staff to confirm the cash. | owner (D13) | `CLAUDE.md` (API table) |
 
 ## Not decided yet
 
