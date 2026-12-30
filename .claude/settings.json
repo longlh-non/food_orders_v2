@@ -12,7 +12,16 @@
       "Edit(.claude/agents/**)",
       "Edit(.claude/commands/**)",
       "Edit(.claude/memories/**)",
-      "Edit(.claude/skills/**)"
+      "Edit(.claude/skills/**)",
+      "Edit(docs/reviews/**)",
+      "Edit(docs/tasks/done/**)",
+      "Edit(.claude/commands/execute-tasks.md)",
+      "Edit(.claude/commands/review-changes.md)",
+      "Edit(.claude/commands/review-security.md)",
+      "Edit(.claude/commands/fix-review-findings.md)",
+      "Edit(.claude/agents/task-executor.md)",
+      "Edit(.claude/agents/code-reviewer.md)",
+      "Edit(.claude/agents/security-reviewer.md)"
     ],
     "ask": [
       "Bash",
@@ -31,16 +40,7 @@
       "Edit(backend/pubspec.yaml)",
       "Edit(analysis_options.yaml)",
       "Edit(backend/analysis_options.yaml)",
-      "Edit(web/**)",
-      "Edit(docs/reviews/**)",
-      "Edit(docs/tasks/done/**)",
-      "Edit(.claude/commands/execute-tasks.md)",
-      "Edit(.claude/commands/review-changes.md)",
-      "Edit(.claude/commands/review-security.md)",
-      "Edit(.claude/commands/fix-review-findings.md)",
-      "Edit(.claude/agents/task-executor.md)",
-      "Edit(.claude/agents/code-reviewer.md)",
-      "Edit(.claude/agents/security-reviewer.md)"
+      "Edit(web/**)"
     ],
     "deny": [
       "Read(.env*)",
