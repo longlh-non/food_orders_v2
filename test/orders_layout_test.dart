@@ -83,16 +83,53 @@ void main() {
       expect(ids(split.handled), ['lapsed']);
     });
 
-    test('handled: the newest payment first, whatever the status', () {
+    test('handled: by status first, whatever the payment time', () {
+      DateTime at(int minutes) => now.add(Duration(minutes: minutes));
       final split = splitOrders([
-        make('a', OrderStatus.preparing, paidAt: now),
+        make('cancelled', OrderStatus.cancelled, paidAt: at(1)),
+        make('finished', OrderStatus.finished, paidAt: at(2)),
+        make('paid', OrderStatus.paid, paidAt: at(3)),
+        make('preparing', OrderStatus.preparing, paidAt: at(4)),
+      ], now);
+      expect(ids(split.handled), [
+        'preparing',
+        'paid',
+        'finished',
+        'cancelled',
+      ]);
+    });
+
+    test('handled: inside each status the earliest payment is on top', () {
+      for (final status in [
+        OrderStatus.preparing,
+        OrderStatus.paid,
+        OrderStatus.finished,
+        OrderStatus.cancelled,
+      ]) {
+        final split = splitOrders([
+          make('1', status, paidAt: now.add(const Duration(minutes: 5))),
+          make('2', status, paidAt: now),
+          make('3', status, paidAt: now.add(const Duration(minutes: 2))),
+        ], now);
+        expect(ids(split.handled), ['2', '3', '1'], reason: status.name);
+      }
+    });
+
+    test('handled: a lapsed order sorts among the cancelled by time', () {
+      final split = splitOrders([
         make(
-          'b',
-          OrderStatus.finished,
-          paidAt: now.add(const Duration(minutes: 5)),
+          'late',
+          OrderStatus.cancelled,
+          placedAt: now.subtract(const Duration(minutes: 5)),
+        ),
+        lapsed('mid', placedAt: now.subtract(const Duration(minutes: 10))),
+        make(
+          'early',
+          OrderStatus.cancelled,
+          placedAt: now.subtract(const Duration(minutes: 15)),
         ),
       ], now);
-      expect(ids(split.handled), ['b', 'a']);
+      expect(ids(split.handled), ['early', 'mid', 'late']);
     });
 
     test('handled: without a payment time the placed time counts', () {
@@ -111,11 +148,11 @@ void main() {
           paidAt: now.subtract(const Duration(minutes: 1)),
         ),
       ], now);
-      expect(ids(split.handled), ['later', 'old', 'earlier']);
+      expect(ids(split.handled), ['earlier', 'old', 'later']);
     });
 
-    test('handled: equal times go by status, a lapsed order last with the '
-        'cancelled, then by id', () {
+    test('handled: equal status and time go by id, a lapsed order counts as '
+        'cancelled', () {
       final orders = [
         make('1', OrderStatus.cancelled, placedAt: now),
         lapsed('2', placedAt: now),
@@ -124,17 +161,22 @@ void main() {
         make('5', OrderStatus.preparing, placedAt: now),
         make('6', OrderStatus.preparing, placedAt: now),
       ];
-      const sorted = ['6', '5', '4', '3', '2', '1'];
+      const sorted = ['5', '6', '4', '3', '1', '2'];
       expect(ids(splitOrders(orders, now).handled), sorted);
       expect(ids(splitOrders(orders.reversed.toList(), now).handled), sorted);
     });
 
     test('the same moment in UTC and in local time is a tie', () {
-      final split = splitOrders([
-        make('1', OrderStatus.finished, paidAt: now),
+      // Same status, so only the time and then the id can decide.
+      final orders = [
+        make('1', OrderStatus.preparing, paidAt: now),
         make('2', OrderStatus.preparing, placedAt: now.toLocal()),
-      ], now);
-      expect(ids(split.handled), ['2', '1']);
+      ];
+      expect(ids(splitOrders(orders, now).handled), ['1', '2']);
+      expect(ids(splitOrders(orders.reversed.toList(), now).handled), [
+        '1',
+        '2',
+      ]);
     });
 
     test('waiting: the newest placed first, then by id', () {
@@ -316,6 +358,25 @@ void main() {
         );
       });
     }
+
+    testWidgets('marking the top order as served moves it below the ones '
+        'still cooking', (tester) async {
+      await pump(tester, [
+        make(
+          'second',
+          OrderStatus.preparing,
+          paidAt: now.add(const Duration(minutes: 1)),
+        ),
+        make('first', OrderStatus.preparing, paidAt: now),
+      ], width: 1000);
+      double top(String id) => tester.getTopLeft(card(id)).dy;
+      expect(top('first'), lessThan(top('second')));
+
+      await tester.tap(find.text('Đánh dấu đã phục vụ').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Đánh dấu đã phục vụ'), findsOneWidget);
+      expect(top('first'), greaterThan(top('second')));
+    });
 
     testWidgets('a cancel removes the circle too', (tester) async {
       await pump(tester, [unpaid], width: 1000);
