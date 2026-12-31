@@ -693,4 +693,54 @@ class AppLocalizationsLo extends AppLocalizations {
   @override
   String get paymentStaticSavedToDownloads =>
       'ບັນທຶກ QR ໄວ້ໃນການດາວໂຫຼດຂອງບຣາວເຊີແລ້ວ ທ່ານສາມາດເປີດຮູບນັ້ນ ແລ້ວບັນທຶກລົງໃນຮູບຖ່າຍໄດ້.';
+
+  @override
+  String get orderPaymentReceived => 'ໄດ້ຮັບການຊຳລະແລ້ວ';
+
+  @override
+  String get orderCancelThisOrder => 'ຍົກເລີກອໍເດີນີ້';
+
+  @override
+  String get orderCancelQuestion =>
+      'ທ່ານຕ້ອງການຍົກເລີກອໍເດີນີ້ແທ້ບໍ? ກະລຸນາກວດສອບກັບລູກຄ້າອີກຄັ້ງ.';
+
+  @override
+  String get commonYes => 'ແມ່ນ';
+
+  @override
+  String get commonNo => 'ບໍ່';
+
+  @override
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  ) {
+    return 'ທ່ານໄດ້ຮັບການຊຳລະສຳລັບອໍເດີ $items ຈຳນວນ $total ຂອງລູກຄ້າ $customer ແລ້ວບໍ? ກະລຸນາເລືອກສະຖານະໃໝ່ຂອງອໍເດີ.';
+  }
+
+  @override
+  String orderMoveToStatus(String status) {
+    return 'ປ່ຽນເປັນ $status';
+  }
+
+  @override
+  String get orderCustomerNameMissing => 'ບໍ່ຮູ້ຊື່';
+
+  @override
+  String orderStatusChangeQuestion(String from, String to) {
+    return 'ທ່ານແນ່ໃຈບໍວ່າຕ້ອງການປ່ຽນສະຖານະອໍເດີຈາກ $from ເປັນ $to?';
+  }
+
+  @override
+  String get orderSwitchPaymentMethod => 'ປ່ຽນວິທີຊຳລະເງິນ';
+
+  @override
+  String orderSwitchMethodQuestion(String current, String other) {
+    return 'ທ່ານຕ້ອງການປ່ຽນວິທີຊຳລະເງິນຈາກ $current ເປັນ $other ບໍ?';
+  }
+
+  @override
+  String get orderSwitchStaticNotSetUp =>
+      'ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ QR ໂອນເງິນໃນເຊີບເວີ';
 }

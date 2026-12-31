@@ -57,7 +57,8 @@ confirm button) were added to all 10 files. The category names reuse the
 `orderCancelPaidNote`, `orderCancelFinalNote`, `orderChangeStatus`,
 `orderChangeStatusFinishedNote`, `orderChangeStatusNotAllowed`,
 `orderChangeStatusCancelled`. The restaurant orders page uses them
-(status-finished-restaurant).
+(status-finished-restaurant), except the three that are unused since
+`restaurant-confirm-payment-popup` (see its section below).
 
 - `vi`: `statusFinished` ("Đã phục vụ"), `orderMarkFinished` ("Đánh dấu đã phục vụ")
   and `orderCheckPaidNote` ("Vui lòng kiểm tra nếu đơn hàng đã được thanh toán")
@@ -231,8 +232,8 @@ it were exact; the `@key` descriptions in `app_vi.arb` say so for translators.
 2 keys were added to all 10 files: `customerCashOrderPlaced` (placeholder
 `name`; the thank-you after a cash order, which says the shop will confirm the
 payment) and `orderConfirmCashReceived` ("Đã nhận tiền mặt", the staff button
-on an unpaid cash order; interim, `restaurant-confirm-payment-popup` retires
-it). `customerOrderPlaced` was removed from all 10 files: only the old cash
+on an unpaid cash order; interim, unused since
+`restaurant-confirm-payment-popup`). `customerOrderPlaced` was removed from all 10 files: only the old cash
 thank-you used it.
 
 - `vi`: agent drafts, awaiting owner acceptance ("Đã nhận tiền mặt" is the
@@ -257,6 +258,29 @@ them (`orders-split-restaurant-layout`).
 - `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
   **unverified**. The plural has `one`/`other` for en, es, fr, de;
   `one`/`few`/`many`/`other` for ru; only `other` for vi, lo, ja, zh, ko.
+
+## Unpaid order card and its popups (restaurant-confirm-payment-popup)
+
+12 keys were added to all 10 files: `orderPaymentReceived`,
+`orderCancelThisOrder`, `orderCancelQuestion`, `commonYes`, `commonNo`,
+`orderPaymentReceivedQuestion` (`items`, `total`, `customer`),
+`orderMoveToStatus` (`status`), `orderCustomerNameMissing`,
+`orderStatusChangeQuestion` (`from`, `to`), `orderSwitchPaymentMethod`,
+`orderSwitchMethodQuestion` (`current`, `other`) and
+`orderSwitchStaticNotSetUp`. The restaurant orders page uses them.
+
+No code uses these older keys any more; removing them is a follow-up:
+`orderConfirmTransferReceived`, `orderConfirmCashReceived`,
+`orderCancelConfirm`, `orderCheckPaidNote`, `orderChangeStatusFinishedNote`.
+
+- `vi`: the owner's own words for the cancel question, "Có" / "Không", "Đã nhận
+  thanh toán", "Hủy đơn này" and the method question; the rest (the last
+  sentence of the payment popup, "Đổi phương thức thanh toán", "không rõ tên",
+  the status question, the missing QR text) are drafts awaiting owner
+  acceptance.
+- `en`: drafted.
+- `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
+  **unverified**. No plural messages.
 
 ## Where to record a review
 

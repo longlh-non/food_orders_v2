@@ -193,5 +193,17 @@
   "paymentStaticQrZoomHint": "用两根手指放大或缩小",
   "commonClose": "关闭",
   "paymentStaticSaveShareHint": "在手机的分享菜单中选择保存图片，即可把二维码存入相册。",
-  "paymentStaticSavedToDownloads": "二维码已保存到浏览器的下载内容。您可以在那里打开并保存到相册。"
+  "paymentStaticSavedToDownloads": "二维码已保存到浏览器的下载内容。您可以在那里打开并保存到相册。",
+  "orderPaymentReceived": "已收到付款",
+  "orderCancelThisOrder": "取消此订单",
+  "orderCancelQuestion": "您确定要取消此订单吗？请再次与顾客确认。",
+  "commonYes": "是",
+  "commonNo": "否",
+  "orderPaymentReceivedQuestion": "您是否已收到顾客 {customer} 的订单付款（{items}，金额 {total}）？请选择订单的新状态。",
+  "orderMoveToStatus": "改为“{status}”",
+  "orderCustomerNameMissing": "姓名未知",
+  "orderStatusChangeQuestion": "确定要将订单状态从“{from}”改为“{to}”吗？",
+  "orderSwitchPaymentMethod": "更改付款方式",
+  "orderSwitchMethodQuestion": "要将付款方式从“{current}”改为“{other}”吗？",
+  "orderSwitchStaticNotSetUp": "服务器上尚未设置转账二维码"
 }

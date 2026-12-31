@@ -193,5 +193,17 @@
   "paymentStaticQrZoomHint": "Zoomen Sie mit zwei Fingern hinein oder heraus",
   "commonClose": "Schließen",
   "paymentStaticSaveShareHint": "Wählen Sie im Teilen-Menü Ihres Telefons, das Bild zu speichern, damit der QR-Code in Ihre Fotos gelangt.",
-  "paymentStaticSavedToDownloads": "Der QR-Code wurde in den Downloads Ihres Browsers gespeichert. Sie können ihn dort öffnen und in Ihren Fotos sichern."
+  "paymentStaticSavedToDownloads": "Der QR-Code wurde in den Downloads Ihres Browsers gespeichert. Sie können ihn dort öffnen und in Ihren Fotos sichern.",
+  "orderPaymentReceived": "Zahlung erhalten",
+  "orderCancelThisOrder": "Diese Bestellung stornieren",
+  "orderCancelQuestion": "Möchten Sie diese Bestellung wirklich stornieren? Bitte fragen Sie noch einmal beim Kunden nach.",
+  "commonYes": "Ja",
+  "commonNo": "Nein",
+  "orderPaymentReceivedQuestion": "Haben Sie die Zahlung für die Bestellung mit {items} über {total} von {customer} erhalten? Wählen Sie den neuen Status der Bestellung.",
+  "orderMoveToStatus": "Weiter zu: {status}",
+  "orderCustomerNameMissing": "Name nicht angegeben",
+  "orderStatusChangeQuestion": "Möchten Sie den Status der Bestellung wirklich von „{from}“ auf „{to}“ ändern?",
+  "orderSwitchPaymentMethod": "Zahlungsart ändern",
+  "orderSwitchMethodQuestion": "Möchten Sie die Zahlungsart von „{current}“ auf „{other}“ ändern?",
+  "orderSwitchStaticNotSetUp": "Der QR-Code für Überweisungen ist auf dem Server nicht eingerichtet"
 }

@@ -193,5 +193,17 @@
   "paymentStaticQrZoomHint": "Используйте два пальца, чтобы увеличить или уменьшить",
   "commonClose": "Закрыть",
   "paymentStaticSaveShareHint": "В меню отправки на телефоне выберите сохранение изображения, чтобы QR-код попал в ваши фото.",
-  "paymentStaticSavedToDownloads": "QR-код сохранён в загрузках браузера. Вы можете открыть его там и сохранить в свои фото."
+  "paymentStaticSavedToDownloads": "QR-код сохранён в загрузках браузера. Вы можете открыть его там и сохранить в свои фото.",
+  "orderPaymentReceived": "Оплата получена",
+  "orderCancelThisOrder": "Отменить этот заказ",
+  "orderCancelQuestion": "Вы действительно хотите отменить этот заказ? Уточните ещё раз у клиента.",
+  "commonYes": "Да",
+  "commonNo": "Нет",
+  "orderPaymentReceivedQuestion": "Вы получили оплату за заказ: {items}, сумма {total}, клиент: {customer}? Выберите новый статус заказа.",
+  "orderMoveToStatus": "Перевести в статус «{status}»",
+  "orderCustomerNameMissing": "имя не указано",
+  "orderStatusChangeQuestion": "Вы уверены, что хотите изменить статус заказа с «{from}» на «{to}»?",
+  "orderSwitchPaymentMethod": "Изменить способ оплаты",
+  "orderSwitchMethodQuestion": "Изменить способ оплаты с «{current}» на «{other}»?",
+  "orderSwitchStaticNotSetUp": "QR-код для перевода не настроен на сервере"
 }

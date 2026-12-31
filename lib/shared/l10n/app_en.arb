@@ -193,5 +193,17 @@
   "paymentStaticQrZoomHint": "Use two fingers to zoom in or out",
   "commonClose": "Close",
   "paymentStaticSaveShareHint": "In your phone's share menu, choose to save the image to put the QR code in your photos.",
-  "paymentStaticSavedToDownloads": "The QR code was saved to your browser's downloads. You can open it there and save it to your photos."
+  "paymentStaticSavedToDownloads": "The QR code was saved to your browser's downloads. You can open it there and save it to your photos.",
+  "orderPaymentReceived": "Payment received",
+  "orderCancelThisOrder": "Cancel this order",
+  "orderCancelQuestion": "Do you really want to cancel this order? Please check with the customer again.",
+  "commonYes": "Yes",
+  "commonNo": "No",
+  "orderPaymentReceivedQuestion": "Have you received the payment for the order of {items}, total {total}, from customer {customer}? Choose the new status for the order.",
+  "orderMoveToStatus": "Move to {status}",
+  "orderCustomerNameMissing": "name not given",
+  "orderStatusChangeQuestion": "Are you sure you want to change the order status from {from} to {to}?",
+  "orderSwitchPaymentMethod": "Change payment method",
+  "orderSwitchMethodQuestion": "Do you want to change the payment method from {current} to {other}?",
+  "orderSwitchStaticNotSetUp": "The transfer QR code is not set up on the server"
 }

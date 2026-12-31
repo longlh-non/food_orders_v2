@@ -1277,6 +1277,82 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Đã tải mã QR về mục Tải xuống của trình duyệt. Bạn có thể mở ảnh đó và lưu vào thư viện ảnh.'**
   String get paymentStaticSavedToDownloads;
+
+  /// Restaurant, unpaid order card: first main button. Opens the payment-received popup (orderPaymentReceivedQuestion).
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã nhận thanh toán'**
+  String get orderPaymentReceived;
+
+  /// Restaurant, unpaid order card: second main button, in the error colour. Opens the cancel question.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hủy đơn này'**
+  String get orderCancelThisOrder;
+
+  /// Restaurant: the question before cancelling an order, answered with commonYes / commonNo.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bạn có thực sự muốn hủy đơn hàng này? Vui lòng kiểm tra lại với khách hàng.'**
+  String get orderCancelQuestion;
+
+  /// Yes button of a yes/no question.
+  ///
+  /// In vi, this message translates to:
+  /// **'Có'**
+  String get commonYes;
+
+  /// No button of a yes/no question.
+  ///
+  /// In vi, this message translates to:
+  /// **'Không'**
+  String get commonNo;
+
+  /// Restaurant: text of the payment-received popup. items is the order's lines, e.g. "2× Xôi thịt (+ Thêm chả), 1× Trà đá"; total is a formatted price; customer is the name as typed, or orderCustomerNameMissing.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bạn đã nhận được thanh toán cho đơn hàng gồm {items} với số tiền {total} của khách {customer} chưa? Hãy chọn trạng thái mới cho đơn hàng.'**
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  );
+
+  /// Restaurant: button of the payment-received popup. status is a localized order status.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chuyển sang {status}'**
+  String orderMoveToStatus(String status);
+
+  /// Restaurant: stands in for the customer's name in orderPaymentReceivedQuestion when it is empty.
+  ///
+  /// In vi, this message translates to:
+  /// **'không rõ tên'**
+  String get orderCustomerNameMissing;
+
+  /// Restaurant: the question after a pick in the status picker (not for a cancel). from and to are localized order statuses.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bạn có chắc muốn đổi trạng thái của đơn hàng từ {from} sang {to} không?'**
+  String orderStatusChangeQuestion(String from, String to);
+
+  /// Restaurant, unpaid order card: secondary button that switches the payment method between cash and bank transfer.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đổi phương thức thanh toán'**
+  String get orderSwitchPaymentMethod;
+
+  /// Restaurant: the question before switching the payment method, answered with commonYes / commonNo. current and other are localized payment methods.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bạn có muốn đổi phương thức thanh toán từ {current} sang {other} không?'**
+  String orderSwitchMethodQuestion(String current, String other);
+
+  /// Restaurant: snackbar when a cash order can't be switched to transfer because the server has no transfer QR picture (503).
+  ///
+  /// In vi, this message translates to:
+  /// **'Chưa cài đặt mã QR chuyển khoản trên máy chủ'**
+  String get orderSwitchStaticNotSetUp;
 }
 
 class _AppLocalizationsDelegate

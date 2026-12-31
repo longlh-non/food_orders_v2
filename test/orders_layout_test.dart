@@ -305,7 +305,9 @@ void main() {
         await pump(tester, [unpaid], width: width);
         if (width < kTwoColumnMinWidth) await openWaitingTab(tester);
         expect(waitingCount('1'), findsOneWidget);
-        await tester.tap(find.text('Đã nhận tiền mặt'));
+        await tester.tap(find.text('Đã nhận thanh toán'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Chuyển sang Đang chuẩn bị'));
         await tester.pumpAndSettle();
         expect(find.byType(WaitingCountCircle), findsNothing);
         expect(
@@ -317,9 +319,9 @@ void main() {
 
     testWidgets('a cancel removes the circle too', (tester) async {
       await pump(tester, [unpaid], width: 1000);
-      await tester.tap(find.widgetWithText(TextButton, 'Hủy đơn'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Hủy đơn này'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Hủy đơn'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Có'));
       await tester.pumpAndSettle();
       expect(find.byType(WaitingCountCircle), findsNothing);
       expect(tester.getRect(card('wait')).right, lessThan(600));
@@ -497,7 +499,7 @@ void main() {
           await openWaitingTab(tester);
           expect(tester.takeException(), isNull);
         }
-        expect(find.text('Đã nhận tiền mặt'), findsWidgets);
+        expect(find.text('Đã nhận thanh toán'), findsWidgets);
       });
     }
   });

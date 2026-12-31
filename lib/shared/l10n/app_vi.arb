@@ -966,5 +966,85 @@
   "paymentStaticSavedToDownloads": "Đã tải mã QR về mục Tải xuống của trình duyệt. Bạn có thể mở ảnh đó và lưu vào thư viện ảnh.",
   "@paymentStaticSavedToDownloads": {
     "description": "Snackbar after the fallback download of the QR picture succeeded (the browser could not open the share menu). The location name and any button label on the phone are the phone's own, so do not quote a menu label as if it were exact."
+  },
+  "orderPaymentReceived": "Đã nhận thanh toán",
+  "@orderPaymentReceived": {
+    "description": "Restaurant, unpaid order card: first main button. Opens the payment-received popup (orderPaymentReceivedQuestion)."
+  },
+  "orderCancelThisOrder": "Hủy đơn này",
+  "@orderCancelThisOrder": {
+    "description": "Restaurant, unpaid order card: second main button, in the error colour. Opens the cancel question."
+  },
+  "orderCancelQuestion": "Bạn có thực sự muốn hủy đơn hàng này? Vui lòng kiểm tra lại với khách hàng.",
+  "@orderCancelQuestion": {
+    "description": "Restaurant: the question before cancelling an order, answered with commonYes / commonNo."
+  },
+  "commonYes": "Có",
+  "@commonYes": {
+    "description": "Yes button of a yes/no question."
+  },
+  "commonNo": "Không",
+  "@commonNo": {
+    "description": "No button of a yes/no question."
+  },
+  "orderPaymentReceivedQuestion": "Bạn đã nhận được thanh toán cho đơn hàng gồm {items} với số tiền {total} của khách {customer} chưa? Hãy chọn trạng thái mới cho đơn hàng.",
+  "@orderPaymentReceivedQuestion": {
+    "description": "Restaurant: text of the payment-received popup. items is the order's lines, e.g. \"2× Xôi thịt (+ Thêm chả), 1× Trà đá\"; total is a formatted price; customer is the name as typed, or orderCustomerNameMissing.",
+    "placeholders": {
+      "items": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "customer": {
+        "type": "String"
+      }
+    }
+  },
+  "orderMoveToStatus": "Chuyển sang {status}",
+  "@orderMoveToStatus": {
+    "description": "Restaurant: button of the payment-received popup. status is a localized order status.",
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "orderCustomerNameMissing": "không rõ tên",
+  "@orderCustomerNameMissing": {
+    "description": "Restaurant: stands in for the customer's name in orderPaymentReceivedQuestion when it is empty."
+  },
+  "orderStatusChangeQuestion": "Bạn có chắc muốn đổi trạng thái của đơn hàng từ {from} sang {to} không?",
+  "@orderStatusChangeQuestion": {
+    "description": "Restaurant: the question after a pick in the status picker (not for a cancel). from and to are localized order statuses.",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "orderSwitchPaymentMethod": "Đổi phương thức thanh toán",
+  "@orderSwitchPaymentMethod": {
+    "description": "Restaurant, unpaid order card: secondary button that switches the payment method between cash and bank transfer."
+  },
+  "orderSwitchMethodQuestion": "Bạn có muốn đổi phương thức thanh toán từ {current} sang {other} không?",
+  "@orderSwitchMethodQuestion": {
+    "description": "Restaurant: the question before switching the payment method, answered with commonYes / commonNo. current and other are localized payment methods.",
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "other": {
+        "type": "String"
+      }
+    }
+  },
+  "orderSwitchStaticNotSetUp": "Chưa cài đặt mã QR chuyển khoản trên máy chủ",
+  "@orderSwitchStaticNotSetUp": {
+    "description": "Restaurant: snackbar when a cash order can't be switched to transfer because the server has no transfer QR picture (503)."
   }
 }

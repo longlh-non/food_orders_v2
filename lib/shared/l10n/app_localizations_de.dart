@@ -729,4 +729,54 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get paymentStaticSavedToDownloads =>
       'Der QR-Code wurde in den Downloads Ihres Browsers gespeichert. Sie können ihn dort öffnen und in Ihren Fotos sichern.';
+
+  @override
+  String get orderPaymentReceived => 'Zahlung erhalten';
+
+  @override
+  String get orderCancelThisOrder => 'Diese Bestellung stornieren';
+
+  @override
+  String get orderCancelQuestion =>
+      'Möchten Sie diese Bestellung wirklich stornieren? Bitte fragen Sie noch einmal beim Kunden nach.';
+
+  @override
+  String get commonYes => 'Ja';
+
+  @override
+  String get commonNo => 'Nein';
+
+  @override
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  ) {
+    return 'Haben Sie die Zahlung für die Bestellung mit $items über $total von $customer erhalten? Wählen Sie den neuen Status der Bestellung.';
+  }
+
+  @override
+  String orderMoveToStatus(String status) {
+    return 'Weiter zu: $status';
+  }
+
+  @override
+  String get orderCustomerNameMissing => 'Name nicht angegeben';
+
+  @override
+  String orderStatusChangeQuestion(String from, String to) {
+    return 'Möchten Sie den Status der Bestellung wirklich von „$from“ auf „$to“ ändern?';
+  }
+
+  @override
+  String get orderSwitchPaymentMethod => 'Zahlungsart ändern';
+
+  @override
+  String orderSwitchMethodQuestion(String current, String other) {
+    return 'Möchten Sie die Zahlungsart von „$current“ auf „$other“ ändern?';
+  }
+
+  @override
+  String get orderSwitchStaticNotSetUp =>
+      'Der QR-Code für Überweisungen ist auf dem Server nicht eingerichtet';
 }

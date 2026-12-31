@@ -193,5 +193,17 @@
   "paymentStaticQrZoomHint": "2本の指で拡大・縮小できます",
   "commonClose": "閉じる",
   "paymentStaticSaveShareHint": "スマートフォンの共有メニューで画像の保存を選ぶと、QRコードが写真に保存されます。",
-  "paymentStaticSavedToDownloads": "QRコードをブラウザのダウンロードに保存しました。そこから開いて写真に保存できます。"
+  "paymentStaticSavedToDownloads": "QRコードをブラウザのダウンロードに保存しました。そこから開いて写真に保存できます。",
+  "orderPaymentReceived": "支払いを受領",
+  "orderCancelThisOrder": "この注文をキャンセル",
+  "orderCancelQuestion": "この注文を本当にキャンセルしますか？お客様にもう一度ご確認ください。",
+  "commonYes": "はい",
+  "commonNo": "いいえ",
+  "orderPaymentReceivedQuestion": "{customer} 様のご注文（{items}、合計 {total}）の支払いを受け取りましたか？注文の新しいステータスを選んでください。",
+  "orderMoveToStatus": "「{status}」に変更",
+  "orderCustomerNameMissing": "名前不明",
+  "orderStatusChangeQuestion": "注文のステータスを「{from}」から「{to}」に変更しますか？",
+  "orderSwitchPaymentMethod": "支払い方法を変更",
+  "orderSwitchMethodQuestion": "支払い方法を「{current}」から「{other}」に変更しますか？",
+  "orderSwitchStaticNotSetUp": "振込用QRコードがサーバーに設定されていません"
 }

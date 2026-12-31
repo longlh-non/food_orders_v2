@@ -444,9 +444,9 @@ void main() {
       onOrderCall = (_) async => http.Response('x', 401);
       OrderRepository.instance.setOrdersForTest([transfer()]);
       await tester.pumpWidget(const RestaurantApp());
-      await tester.tap(
-        find.widgetWithText(OutlinedButton, 'Đã nhận chuyển khoản'),
-      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Đã nhận thanh toán'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chuyển sang Đang chuẩn bị'));
       await tester.pumpAndSettle();
 
       expect(find.byType(StaffLoginPage), findsOneWidget);

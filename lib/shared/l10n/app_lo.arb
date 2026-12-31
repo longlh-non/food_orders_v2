@@ -193,5 +193,17 @@
   "paymentStaticQrZoomHint": "ໃຊ້ສອງນິ້ວເພື່ອຂະຫຍາຍ ຫຼື ຫຍໍ້",
   "commonClose": "ປິດ",
   "paymentStaticSaveShareHint": "ໃນເມນູແບ່ງປັນຂອງໂທລະສັບ ເລືອກບັນທຶກຮູບ ເພື່ອເກັບ QR ໄວ້ໃນຮູບຖ່າຍຂອງທ່ານ.",
-  "paymentStaticSavedToDownloads": "ບັນທຶກ QR ໄວ້ໃນການດາວໂຫຼດຂອງບຣາວເຊີແລ້ວ ທ່ານສາມາດເປີດຮູບນັ້ນ ແລ້ວບັນທຶກລົງໃນຮູບຖ່າຍໄດ້."
+  "paymentStaticSavedToDownloads": "ບັນທຶກ QR ໄວ້ໃນການດາວໂຫຼດຂອງບຣາວເຊີແລ້ວ ທ່ານສາມາດເປີດຮູບນັ້ນ ແລ້ວບັນທຶກລົງໃນຮູບຖ່າຍໄດ້.",
+  "orderPaymentReceived": "ໄດ້ຮັບການຊຳລະແລ້ວ",
+  "orderCancelThisOrder": "ຍົກເລີກອໍເດີນີ້",
+  "orderCancelQuestion": "ທ່ານຕ້ອງການຍົກເລີກອໍເດີນີ້ແທ້ບໍ? ກະລຸນາກວດສອບກັບລູກຄ້າອີກຄັ້ງ.",
+  "commonYes": "ແມ່ນ",
+  "commonNo": "ບໍ່",
+  "orderPaymentReceivedQuestion": "ທ່ານໄດ້ຮັບການຊຳລະສຳລັບອໍເດີ {items} ຈຳນວນ {total} ຂອງລູກຄ້າ {customer} ແລ້ວບໍ? ກະລຸນາເລືອກສະຖານະໃໝ່ຂອງອໍເດີ.",
+  "orderMoveToStatus": "ປ່ຽນເປັນ {status}",
+  "orderCustomerNameMissing": "ບໍ່ຮູ້ຊື່",
+  "orderStatusChangeQuestion": "ທ່ານແນ່ໃຈບໍວ່າຕ້ອງການປ່ຽນສະຖານະອໍເດີຈາກ {from} ເປັນ {to}?",
+  "orderSwitchPaymentMethod": "ປ່ຽນວິທີຊຳລະເງິນ",
+  "orderSwitchMethodQuestion": "ທ່ານຕ້ອງການປ່ຽນວິທີຊຳລະເງິນຈາກ {current} ເປັນ {other} ບໍ?",
+  "orderSwitchStaticNotSetUp": "ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ QR ໂອນເງິນໃນເຊີບເວີ"
 }

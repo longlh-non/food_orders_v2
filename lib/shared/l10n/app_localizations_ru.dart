@@ -722,4 +722,54 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get paymentStaticSavedToDownloads =>
       'QR-код сохранён в загрузках браузера. Вы можете открыть его там и сохранить в свои фото.';
+
+  @override
+  String get orderPaymentReceived => 'Оплата получена';
+
+  @override
+  String get orderCancelThisOrder => 'Отменить этот заказ';
+
+  @override
+  String get orderCancelQuestion =>
+      'Вы действительно хотите отменить этот заказ? Уточните ещё раз у клиента.';
+
+  @override
+  String get commonYes => 'Да';
+
+  @override
+  String get commonNo => 'Нет';
+
+  @override
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  ) {
+    return 'Вы получили оплату за заказ: $items, сумма $total, клиент: $customer? Выберите новый статус заказа.';
+  }
+
+  @override
+  String orderMoveToStatus(String status) {
+    return 'Перевести в статус «$status»';
+  }
+
+  @override
+  String get orderCustomerNameMissing => 'имя не указано';
+
+  @override
+  String orderStatusChangeQuestion(String from, String to) {
+    return 'Вы уверены, что хотите изменить статус заказа с «$from» на «$to»?';
+  }
+
+  @override
+  String get orderSwitchPaymentMethod => 'Изменить способ оплаты';
+
+  @override
+  String orderSwitchMethodQuestion(String current, String other) {
+    return 'Изменить способ оплаты с «$current» на «$other»?';
+  }
+
+  @override
+  String get orderSwitchStaticNotSetUp =>
+      'QR-код для перевода не настроен на сервере';
 }

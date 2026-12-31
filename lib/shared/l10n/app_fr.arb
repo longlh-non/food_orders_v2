@@ -193,5 +193,17 @@
   "paymentStaticQrZoomHint": "Utilisez deux doigts pour zoomer ou dézoomer",
   "commonClose": "Fermer",
   "paymentStaticSaveShareHint": "Dans le menu de partage du téléphone, choisissez d’enregistrer l’image pour mettre le code QR dans vos photos.",
-  "paymentStaticSavedToDownloads": "Le code QR a été enregistré dans les téléchargements du navigateur. Vous pouvez l’ouvrir là et l’enregistrer dans vos photos."
+  "paymentStaticSavedToDownloads": "Le code QR a été enregistré dans les téléchargements du navigateur. Vous pouvez l’ouvrir là et l’enregistrer dans vos photos.",
+  "orderPaymentReceived": "Paiement reçu",
+  "orderCancelThisOrder": "Annuler cette commande",
+  "orderCancelQuestion": "Voulez-vous vraiment annuler cette commande ? Veuillez vérifier de nouveau avec le client.",
+  "commonYes": "Oui",
+  "commonNo": "Non",
+  "orderPaymentReceivedQuestion": "Avez-vous reçu le paiement de la commande de {items} d’un montant de {total} du client {customer} ? Choisissez le nouveau statut de la commande.",
+  "orderMoveToStatus": "Passer à : {status}",
+  "orderCustomerNameMissing": "nom non indiqué",
+  "orderStatusChangeQuestion": "Voulez-vous vraiment changer le statut de la commande de « {from} » à « {to} » ?",
+  "orderSwitchPaymentMethod": "Changer le mode de paiement",
+  "orderSwitchMethodQuestion": "Voulez-vous changer le mode de paiement de « {current} » à « {other} » ?",
+  "orderSwitchStaticNotSetUp": "Le code QR de virement n’est pas configuré sur le serveur"
 }

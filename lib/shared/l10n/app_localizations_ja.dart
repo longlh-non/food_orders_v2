@@ -678,4 +678,52 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get paymentStaticSavedToDownloads =>
       'QRコードをブラウザのダウンロードに保存しました。そこから開いて写真に保存できます。';
+
+  @override
+  String get orderPaymentReceived => '支払いを受領';
+
+  @override
+  String get orderCancelThisOrder => 'この注文をキャンセル';
+
+  @override
+  String get orderCancelQuestion => 'この注文を本当にキャンセルしますか？お客様にもう一度ご確認ください。';
+
+  @override
+  String get commonYes => 'はい';
+
+  @override
+  String get commonNo => 'いいえ';
+
+  @override
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  ) {
+    return '$customer 様のご注文（$items、合計 $total）の支払いを受け取りましたか？注文の新しいステータスを選んでください。';
+  }
+
+  @override
+  String orderMoveToStatus(String status) {
+    return '「$status」に変更';
+  }
+
+  @override
+  String get orderCustomerNameMissing => '名前不明';
+
+  @override
+  String orderStatusChangeQuestion(String from, String to) {
+    return '注文のステータスを「$from」から「$to」に変更しますか？';
+  }
+
+  @override
+  String get orderSwitchPaymentMethod => '支払い方法を変更';
+
+  @override
+  String orderSwitchMethodQuestion(String current, String other) {
+    return '支払い方法を「$current」から「$other」に変更しますか？';
+  }
+
+  @override
+  String get orderSwitchStaticNotSetUp => '振込用QRコードがサーバーに設定されていません';
 }

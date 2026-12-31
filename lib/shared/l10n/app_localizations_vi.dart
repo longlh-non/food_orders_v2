@@ -701,4 +701,54 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get paymentStaticSavedToDownloads =>
       'Đã tải mã QR về mục Tải xuống của trình duyệt. Bạn có thể mở ảnh đó và lưu vào thư viện ảnh.';
+
+  @override
+  String get orderPaymentReceived => 'Đã nhận thanh toán';
+
+  @override
+  String get orderCancelThisOrder => 'Hủy đơn này';
+
+  @override
+  String get orderCancelQuestion =>
+      'Bạn có thực sự muốn hủy đơn hàng này? Vui lòng kiểm tra lại với khách hàng.';
+
+  @override
+  String get commonYes => 'Có';
+
+  @override
+  String get commonNo => 'Không';
+
+  @override
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  ) {
+    return 'Bạn đã nhận được thanh toán cho đơn hàng gồm $items với số tiền $total của khách $customer chưa? Hãy chọn trạng thái mới cho đơn hàng.';
+  }
+
+  @override
+  String orderMoveToStatus(String status) {
+    return 'Chuyển sang $status';
+  }
+
+  @override
+  String get orderCustomerNameMissing => 'không rõ tên';
+
+  @override
+  String orderStatusChangeQuestion(String from, String to) {
+    return 'Bạn có chắc muốn đổi trạng thái của đơn hàng từ $from sang $to không?';
+  }
+
+  @override
+  String get orderSwitchPaymentMethod => 'Đổi phương thức thanh toán';
+
+  @override
+  String orderSwitchMethodQuestion(String current, String other) {
+    return 'Bạn có muốn đổi phương thức thanh toán từ $current sang $other không?';
+  }
+
+  @override
+  String get orderSwitchStaticNotSetUp =>
+      'Chưa cài đặt mã QR chuyển khoản trên máy chủ';
 }

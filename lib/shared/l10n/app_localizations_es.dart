@@ -724,4 +724,54 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get paymentStaticSavedToDownloads =>
       'El código QR se guardó en las descargas de su navegador. Puede abrirlo allí y guardarlo en sus fotos.';
+
+  @override
+  String get orderPaymentReceived => 'Pago recibido';
+
+  @override
+  String get orderCancelThisOrder => 'Cancelar este pedido';
+
+  @override
+  String get orderCancelQuestion =>
+      '¿De verdad quiere cancelar este pedido? Vuelva a comprobarlo con el cliente.';
+
+  @override
+  String get commonYes => 'Sí';
+
+  @override
+  String get commonNo => 'No';
+
+  @override
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  ) {
+    return '¿Ha recibido el pago del pedido de $items por $total del cliente $customer? Elija el nuevo estado del pedido.';
+  }
+
+  @override
+  String orderMoveToStatus(String status) {
+    return 'Pasar a $status';
+  }
+
+  @override
+  String get orderCustomerNameMissing => 'nombre no indicado';
+
+  @override
+  String orderStatusChangeQuestion(String from, String to) {
+    return '¿Seguro que quiere cambiar el estado del pedido de $from a $to?';
+  }
+
+  @override
+  String get orderSwitchPaymentMethod => 'Cambiar método de pago';
+
+  @override
+  String orderSwitchMethodQuestion(String current, String other) {
+    return '¿Quiere cambiar el método de pago de $current a $other?';
+  }
+
+  @override
+  String get orderSwitchStaticNotSetUp =>
+      'El código QR de transferencia no está configurado en el servidor';
 }
