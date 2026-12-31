@@ -406,7 +406,7 @@ In-app only (while tab is visible). Not web-push, not OS-level.
 **Customer side** (`lib/customer/pages/menu_page.dart`):
 - `MyOrders` singleton (`lib/customer/state/my_orders.dart`) remembers the orders placed in this browser, with their customer keys, in `localStorage` (see "Customer order key"), and follows them through `GET /my-orders` and `GET /my-orders/stream`, not the staff-only order feed.
 - Banner at the top of the menu lists the customer's orders that have not ended (not finished or cancelled) with the current status, plus transfer orders cancelled by the expiry while the 15-minute renew window is still open (by the phone's clock). An old `bank_transfer` order that is waiting for payment, or expired and still in that window, can be tapped to open the payment page (`payment_qr_page.dart`); a `bank_transfer_static` order that is `awaiting_payment` can be tapped to open the new no-amount page instead.
-- When the status of any tracked order changes, a `SnackBar` fires ("Đơn #…: hết hạn thanh toán" for an expiry).
+- When the status of any tracked order changes, a `SnackBar` fires ("Đơn #…: hết hạn thanh toán" for an expiry). It also fires when the shop changes the payment method of an unpaid order (not for a switch made on this device).
 
 ### Audio chime caveat (`lib/shared/chime_web.dart`)
 
