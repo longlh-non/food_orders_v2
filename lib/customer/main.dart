@@ -8,6 +8,7 @@ import '../shared/theme.dart';
 import 'pages/menu_page.dart';
 import 'state/menu_state.dart';
 import 'state/my_orders.dart';
+import 'widgets/first_visit_language_prompt.dart';
 
 /// Entry point for the customer app.
 ///
@@ -31,7 +32,8 @@ void main() {
 }
 
 /// The root widget of the customer app: a `MaterialApp` with the customer
-/// theme whose home screen is the menu page.
+/// theme whose home screen is the menu page. The first visit also asks for the
+/// language ([FirstVisitLanguagePrompt]).
 class CustomerApp extends StatelessWidget {
   const CustomerApp({super.key});
 
@@ -48,7 +50,7 @@ class CustomerApp extends StatelessWidget {
         locale: LocaleController.instance.locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const MenuPage(),
+        home: const FirstVisitLanguagePrompt(child: MenuPage()),
       ),
     );
   }
