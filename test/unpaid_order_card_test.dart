@@ -311,6 +311,45 @@ void main() {
       expect(status(sent.single), 'paid');
     });
 
+    // getRect includes the invisible touch area around a button, so without
+    // the gap these distances are 0.
+    for (final scale in [1.0, 2.0]) {
+      for (final method in [
+        PaymentMethod.bank_transfer_static,
+        PaymentMethod.cash,
+      ]) {
+        testWidgets('${method.name}, 360 px, x$scale: 12 px between the '
+            'stacked buttons', (tester) async {
+          await pump(tester, make(method), width: 360, textScale: scale);
+          await tap(tester, received());
+          expect(tester.takeException(), isNull);
+          final stacked = [
+            toPreparing(),
+            if (method != PaymentMethod.cash) toPaid(),
+            dismiss(),
+          ].map(tester.getRect).toList();
+          for (var i = 1; i < stacked.length; i++) {
+            expect(stacked[i].top - stacked[i - 1].bottom, closeTo(12, 0.01));
+          }
+          if (method == PaymentMethod.cash) expect(toPaid(), findsNothing);
+        });
+      }
+    }
+
+    testWidgets('on a wide screen the buttons stay in one row', (tester) async {
+      await pump(tester, make(PaymentMethod.bank_transfer_static), width: 1400);
+      await tap(tester, received());
+      final row = [
+        toPreparing(),
+        toPaid(),
+        dismiss(),
+      ].map(tester.getRect).toList();
+      for (var i = 1; i < row.length; i++) {
+        expect(row[i].center.dy, closeTo(row[0].center.dy, 0.01));
+        expect(row[i].left, greaterThanOrEqualTo(row[i - 1].right));
+      }
+    });
+
     for (final method in kinds) {
       final transfer = method != PaymentMethod.cash;
       testWidgets(
