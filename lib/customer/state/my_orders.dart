@@ -81,6 +81,9 @@ class MyOrders extends ChangeNotifier {
   int _tick = 0;
   final Map<String, int> _mergedAt = {};
 
+  /// Orders this browser asked to switch to cash (see [switchedToCashHere]).
+  final Set<String> _switchedHere = {};
+
   /// Bumped on every reconnect, so a late callback of an old stream or poll
   /// is ignored.
   int _generation = 0;
@@ -108,6 +111,12 @@ class MyOrders extends ChangeNotifier {
     }
     return null;
   }
+
+  /// Whether the switch of order [id] to cash was asked for on this device,
+  /// not made by staff. True from the moment the request is sent, because the
+  /// stream event can arrive before the reply. A switch back to transfer
+  /// (only staff can do that) clears it.
+  bool switchedToCashHere(String id) => _switchedHere.contains(id);
 
   /// Never shows a key.
   @override
@@ -191,7 +200,7 @@ class MyOrders extends ChangeNotifier {
       final o = byId[pair.id];
       if (o == null) continue;
       if ((_mergedAt[pair.id] ?? 0) > startTick) continue; // newer copy
-      _orders[pair.id] = o;
+      _store(o);
     }
     var changed = !listEquals(before, _pairs.map((p) => p.key).toList());
     var adopted = false;
@@ -207,11 +216,21 @@ class MyOrders extends ChangeNotifier {
     if (adopted && !_disposed) unawaited(refresh());
   }
 
+  /// Keeps [order] as the last known copy.
+  void _store(Order order) {
+    if (_orders[order.id]?.paymentMethod == PaymentMethod.cash &&
+        order.paymentMethod != PaymentMethod.cash) {
+      _switchedHere.remove(order.id);
+    }
+    _orders[order.id] = order;
+  }
+
   /// Forgets the copies (and merge numbers) of orders no longer remembered.
   void _pruneToPairs() {
     final ids = {for (final p in _pairs) p.id};
     _orders.removeWhere((id, _) => !ids.contains(id));
     _mergedAt.removeWhere((id, _) => !ids.contains(id));
+    _switchedHere.removeWhere((id) => !ids.contains(id));
   }
 
   /// Writes the pairs, first merging with what storage holds now (another
@@ -313,8 +332,18 @@ class MyOrders extends ChangeNotifier {
   /// Customer: switches order [id] to cash with its key and merges the
   /// reply. A missing key or a refusal throws [OrderRequestException] (404
   /// without a key, like the server) and changes nothing.
-  Future<void> switchToCash(String id) async =>
-      _merge(await _api.switchToCash(id, key: _requireKey(id)));
+  Future<void> switchToCash(String id) async {
+    final key = _requireKey(id);
+    final first = _switchedHere.add(id);
+    try {
+      _merge(await _api.switchToCash(id, key: key));
+    } on OrderRequestException catch (e) {
+      // Refused: a later switch is not ours. Without an answer the server may
+      // have done it, so the mark stays (also through a retry's 409).
+      if (first && e.statusCode != null) _switchedHere.remove(id);
+      rethrow;
+    }
+  }
 
   /// Customer: renews an expired transfer order; like [switchToCash].
   Future<void> renewPayment(String id) async =>
@@ -329,7 +358,7 @@ class MyOrders extends ChangeNotifier {
 
   void _merge(Order order) {
     if (_disposed || keyFor(order.id) == null) return;
-    _orders[order.id] = order;
+    _store(order);
     _mergedAt[order.id] = ++_tick;
     notifyListeners();
   }
@@ -457,6 +486,7 @@ class MyOrders extends ChangeNotifier {
     _pairs = [];
     _orders.clear();
     _mergedAt.clear();
+    _switchedHere.clear();
     _started = null;
     notifyListeners();
   }

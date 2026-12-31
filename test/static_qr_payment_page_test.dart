@@ -87,9 +87,7 @@ void main() {
     onInfo = () async =>
         json({'transferEnabled': false, 'staticQrImage': 'qr-shop.png'});
     posts = [];
-    onPost = (_) async => json(
-      order(status: OrderStatus.preparing, method: PaymentMethod.cash).toJson(),
-    );
+    onPost = (_) async => json(order(method: PaymentMethod.cash).toJson());
     // The store's own `GET /my-orders`: answers with what it holds.
     onGet = (_) async =>
         json([for (final o in MyOrders.instance.orders) o.toJson()]);
@@ -507,9 +505,7 @@ void main() {
     testWidgets('switched to cash by staff: the cash view', (tester) async {
       await cachePng(tester);
       await open(tester);
-      setOrder(
-        order(status: OrderStatus.preparing, method: PaymentMethod.cash),
-      );
+      setOrder(order(method: PaymentMethod.cash));
       await tester.pump();
       expect(find.text(cashView), findsOneWidget);
       expect(find.byType(Image), findsNothing);

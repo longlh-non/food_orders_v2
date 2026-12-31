@@ -26,10 +26,11 @@ import 'static_qr_payment_page.dart';
 ///      ("Đã phục vụ") and not `cancelled`, plus expired unpaid transfer
 ///      orders that can still be renewed. A transfer order waiting for
 ///      payment (or expired and renewable) can be tapped to open the payment
-///      page; any other row, including a cash order that staff moved to
-///      `awaiting_payment`, opens nothing.
+///      page; any other row, including a cash order waiting for staff to
+///      confirm the money (`awaiting_payment`), opens nothing.
 ///   3. Fire a snackbar when the status of one of this session's orders
-///      changes (for example "Đơn #1234: Đang chuẩn bị", shown live).
+///      changes (for example "Đơn #1234: Đang chuẩn bị", shown live), or
+///      when the shop changes the payment method of one that is unpaid.
 ///
 /// Stateful because it keeps a diff of statuses across [MyOrders] notifications
 /// so it can detect transitions rather than just showing the current state.
@@ -46,8 +47,9 @@ class MenuPage extends StatefulWidget {
 /// State for [MenuPage]: the last-seen order statuses, the menu being shown
 /// and the listeners that keep the page and the cart up to date.
 class _MenuPageState extends State<MenuPage> {
-  /// Last-seen status per tracked order id. Used to detect transitions.
-  final _lastStatuses = <String, OrderStatus>{};
+  /// Last-seen status and payment method per tracked order id. Used to
+  /// detect transitions.
+  final _lastSeen = <String, (OrderStatus, PaymentMethod)>{};
 
   late final MenuState _menu = widget.state ?? MenuState.instance;
 
@@ -107,32 +109,50 @@ class _MenuPageState extends State<MenuPage> {
     setState(() {});
   }
 
-  /// Walks the current orders, compares statuses with [_lastStatuses], and
-  /// fires a snackbar when a status flipped. `initial: true` suppresses the
-  /// snackbar on the first pass so page loads don't spam notifications.
+  /// Walks the current orders, compares them with [_lastSeen], and fires a
+  /// snackbar for each one [_changeText] has something to say about.
+  /// `initial: true` suppresses the snackbar on the first pass so page loads
+  /// don't spam notifications.
   void _syncStatuses({bool initial = false}) {
     for (final order in MyOrders.instance.orders) {
-      final prev = _lastStatuses[order.id];
-      _lastStatuses[order.id] = order.status;
-      if (!initial && prev != null && prev != order.status) {
-        // Looked up here, not earlier: initState (initial pass) can't read it.
-        final l10n = AppLocalizations.of(context)!;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                order.expiredUnpaid
-                    ? l10n.customerOrderExpiredSnack(_shortId(order.id))
-                    : l10n.customerOrderStatusSnack(
-                        _shortId(order.id),
-                        order.status.localized(l10n),
-                      ),
-              ),
-            ),
-          );
-      }
+      final prev = _lastSeen[order.id];
+      _lastSeen[order.id] = (order.status, order.paymentMethod);
+      if (initial || prev == null) continue;
+      // Looked up here, not earlier: initState (initial pass) can't read it.
+      final text = _changeText(AppLocalizations.of(context)!, prev, order);
+      if (text == null) continue;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(text)));
     }
+  }
+
+  /// What to tell the customer about [order], last seen as [prev]: its new
+  /// status, or, for an order still waiting for payment, that the shop
+  /// changed how it is paid. Null when nothing changed, and for a switch to
+  /// cash the customer made on this device.
+  String? _changeText(
+    AppLocalizations l10n,
+    (OrderStatus, PaymentMethod) prev,
+    Order order,
+  ) {
+    final (prevStatus, prevMethod) = prev;
+    final id = _shortId(order.id);
+    if (prevStatus != order.status) {
+      return order.expiredUnpaid
+          ? l10n.customerOrderExpiredSnack(id)
+          : l10n.customerOrderStatusSnack(id, order.status.localized(l10n));
+    }
+    if (prevMethod == order.paymentMethod ||
+        order.status != OrderStatus.awaiting_payment) {
+      return null;
+    }
+    if (order.paymentMethod != PaymentMethod.cash) {
+      return l10n.customerOrderNowTransferSnack(id);
+    }
+    return MyOrders.instance.switchedToCashHere(order.id)
+        ? null
+        : l10n.customerOrderNowCashSnack(id);
   }
 
   /// Orders placed in this session that haven't ended (`finished` or
@@ -563,8 +583,8 @@ class _MyOrdersBanner extends StatelessWidget {
 /// expired and still renewable, opens the payment page when tapped; a
 /// no-amount (`bank_transfer_static`) order waiting for payment opens
 /// [StaticQrPaymentPage]. A cash order is
-/// never tappable, even in `awaiting_payment` (staff can put it there; it has
-/// no QR and nothing to pay online).
+/// never tappable, even in `awaiting_payment`, where it starts (it has no QR
+/// and nothing to pay online).
 class _BannerRow extends StatelessWidget {
   const _BannerRow({required this.order, required this.child});
 

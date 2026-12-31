@@ -104,6 +104,28 @@ class AppLocalizationsVi extends AppLocalizations {
   String get ordersEmpty => 'Chưa có đơn hàng nào. Đang chờ khách…';
 
   @override
+  String get ordersColumnHandled => 'Đơn đã nhận';
+
+  @override
+  String get ordersColumnWaiting => 'Chờ xác nhận thanh toán';
+
+  @override
+  String get ordersHandledEmpty => 'Chưa có đơn nào đã nhận.';
+
+  @override
+  String get ordersWaitingEmpty => 'Không có đơn nào chờ xác nhận thanh toán.';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count đơn chờ xác nhận thanh toán',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => 'Chỉnh sửa thực đơn';
 
   @override
@@ -182,6 +204,9 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get orderConfirmTransferReceived => 'Đã nhận chuyển khoản';
+
+  @override
+  String get orderConfirmCashReceived => 'Đã nhận tiền mặt';
 
   @override
   String get orderSwitchToCash => 'Chuyển sang tiền mặt';
@@ -287,6 +312,16 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return 'Đơn #$id: quán đã đổi sang chuyển khoản, vui lòng thanh toán';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return 'Đơn #$id: quán đã đổi sang tiền mặt';
+  }
+
+  @override
   String get customerMenuLoadFailed => 'Không tải được thực đơn';
 
   @override
@@ -355,8 +390,8 @@ class AppLocalizationsVi extends AppLocalizations {
   String get customerTransferOff => 'Chuyển khoản chưa được bật';
 
   @override
-  String customerOrderPlaced(String name) {
-    return 'Đặt hàng thành công, $name!';
+  String customerCashOrderPlaced(String name) {
+    return 'Cảm ơn $name! Quán đã nhận đơn và sẽ xác nhận thanh toán của bạn.';
   }
 
   @override
@@ -676,4 +711,54 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get paymentStaticSavedToDownloads =>
       'Đã tải mã QR về mục Tải xuống của trình duyệt. Bạn có thể mở ảnh đó và lưu vào thư viện ảnh.';
+
+  @override
+  String get orderPaymentReceived => 'Đã nhận thanh toán';
+
+  @override
+  String get orderCancelThisOrder => 'Hủy đơn này';
+
+  @override
+  String get orderCancelQuestion =>
+      'Bạn có thực sự muốn hủy đơn hàng này? Vui lòng kiểm tra lại với khách hàng.';
+
+  @override
+  String get commonYes => 'Có';
+
+  @override
+  String get commonNo => 'Không';
+
+  @override
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  ) {
+    return 'Bạn đã nhận được thanh toán cho đơn hàng gồm $items với số tiền $total của khách $customer chưa? Hãy chọn trạng thái mới cho đơn hàng.';
+  }
+
+  @override
+  String orderMoveToStatus(String status) {
+    return 'Chuyển sang $status';
+  }
+
+  @override
+  String get orderCustomerNameMissing => 'không rõ tên';
+
+  @override
+  String orderStatusChangeQuestion(String from, String to) {
+    return 'Bạn có chắc muốn đổi trạng thái của đơn hàng từ $from sang $to không?';
+  }
+
+  @override
+  String get orderSwitchPaymentMethod => 'Đổi phương thức thanh toán';
+
+  @override
+  String orderSwitchMethodQuestion(String current, String other) {
+    return 'Bạn có muốn đổi phương thức thanh toán từ $current sang $other không?';
+  }
+
+  @override
+  String get orderSwitchStaticNotSetUp =>
+      'Chưa cài đặt mã QR chuyển khoản trên máy chủ';
 }

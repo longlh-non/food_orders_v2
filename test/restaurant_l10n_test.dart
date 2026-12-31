@@ -119,15 +119,20 @@ void main() {
     expect(find.text('Chưa thanh toán'), findsOneWidget);
     expect(find.text('Nội dung chuyển khoản: DH111111'), findsOneWidget);
     expect(find.text('Hết hạn thanh toán'), findsOneWidget);
-    expect(find.text('Đã nhận chuyển khoản'), findsOneWidget);
-    expect(find.text('Chuyển sang tiền mặt'), findsNWidgets(2));
+    expect(find.text('Đã nhận thanh toán'), findsOneWidget);
+    expect(find.text('Hủy đơn này'), findsOneWidget);
+    expect(find.text('Đổi phương thức thanh toán'), findsOneWidget);
+    expect(find.text('Chuyển sang tiền mặt'), findsOneWidget);
     expect(find.text('Chuyển khoản'), findsNWidgets(2));
 
     await pumpOrders(tester, const Locale('en'));
     await tester.pump();
     expect(find.text('Not paid yet'), findsOneWidget);
     expect(find.text('Payment expired'), findsOneWidget);
-    expect(find.text('Switch to cash'), findsNWidgets(2));
+    expect(find.text('Payment received'), findsOneWidget);
+    expect(find.text('Cancel this order'), findsOneWidget);
+    expect(find.text('Change payment method'), findsOneWidget);
+    expect(find.text('Switch to cash'), findsOneWidget);
     expect(find.text('Chưa thanh toán'), findsNothing);
   });
 

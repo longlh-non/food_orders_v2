@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'helpers/l10n_app.dart';
+import 'helpers/orders_page.dart';
 import 'helpers/staff_session.dart';
 
 Order orderWith(List<OrderItem> items, {String id = 'order-0001'}) => Order(
@@ -48,12 +49,9 @@ Future<void> pumpOrders(
   );
 }
 
-/// Taps the main button "Đánh dấu đã phục vụ", then Yes ("Xác nhận") in
-/// the check-payment dialog it opens.
+/// Taps the main button "Đánh dấu đã phục vụ", which sends at once.
 Future<void> markServed(WidgetTester tester) async {
   await tester.tap(find.widgetWithText(FilledButton, 'Đánh dấu đã phục vụ'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(FilledButton, 'Xác nhận'));
   await tester.pumpAndSettle();
 }
 
@@ -340,9 +338,11 @@ void main() {
     ) async {
       await pumpOrders(tester, []);
 
-      // A new order (cash orders start `preparing`) arrives.
+      // A new cash order (they start `awaiting_payment`) arrives.
       OrderRepository.instance.setOrdersForTest([
-        orderWith([plain], id: 'order-0002'),
+        orderWith([
+          plain,
+        ], id: 'order-0002').copyWith(status: OrderStatus.awaiting_payment),
       ]);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
@@ -392,7 +392,7 @@ void main() {
       expect(find.text('Chuyển khoản'), findsOneWidget);
     });
 
-    testWidgets('awaiting payment: transfer content, no status button', (
+    testWidgets('awaiting payment: transfer content, no "served" button', (
       tester,
     ) async {
       await pumpOrders(tester, [
@@ -400,7 +400,7 @@ void main() {
       ], now: () => now);
       expect(find.text('Nội dung chuyển khoản: DH482913'), findsOneWidget);
       expect(find.text('Chưa thanh toán'), findsOneWidget);
-      expect(find.byType(FilledButton), findsNothing);
+      expect(find.text('Đánh dấu đã phục vụ'), findsNothing);
       expect(find.text('Hết hạn thanh toán'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
@@ -447,13 +447,13 @@ void main() {
         ),
       ], now: () => clock);
       expect(find.text('Nội dung chuyển khoản: DH482913'), findsOneWidget);
-      expect(find.text('1'), findsOneWidget);
+      expect(bellCount(1), findsOneWidget);
 
       clock = now.add(const Duration(seconds: 31));
       await tester.pump(const Duration(seconds: 31));
       expect(find.text('Hết hạn thanh toán'), findsOneWidget);
       expect(find.textContaining('Nội dung chuyển khoản'), findsNothing);
-      expect(find.text('1'), findsNothing);
+      expect(bellCount(1), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -474,6 +474,43 @@ void main() {
       await tester.pump();
       expect(find.text('Hết hạn thanh toán'), findsNothing);
       expect(find.text('Nội dung chuyển khoản: DH482913'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('"Đã nhận thanh toán" is the filled button of every unpaid '
+        'card and on no other card', (tester) async {
+      final lapsed = now.subtract(const Duration(minutes: 1));
+      for (final (order, unpaid) in [
+        (make('order-100001', OrderStatus.awaiting_payment), true),
+        (
+          transfer('order-100002', OrderStatus.awaiting_payment, due: soon),
+          true,
+        ),
+        (
+          make(
+            'order-100003',
+            OrderStatus.awaiting_payment,
+            method: PaymentMethod.bank_transfer_static,
+          ),
+          true,
+        ),
+        (make('order-100004', OrderStatus.preparing), false),
+        (make('order-100005', OrderStatus.finished), false),
+        (make('order-100006', OrderStatus.cancelled), false),
+        (transfer('order-100007', OrderStatus.cancelled, due: lapsed), false),
+        (
+          transfer('order-100008', OrderStatus.awaiting_payment, due: lapsed),
+          false,
+        ),
+      ]) {
+        await pumpOrders(tester, [order], now: () => now);
+        expect(
+          find.widgetWithText(FilledButton, 'Đã nhận thanh toán'),
+          unpaid ? findsOneWidget : findsNothing,
+          reason: order.id,
+        );
+        if (unpaid) expect(find.byType(FilledButton), findsOneWidget);
+      }
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -499,8 +536,8 @@ void main() {
         make('order-100002', OrderStatus.preparing),
         make('order-100003', OrderStatus.finished),
         make('order-100005', OrderStatus.cancelled),
-        // revived as cash: preparing again, counts
-        make('order-100006', OrderStatus.preparing),
+        // unpaid cash: counts
+        make('order-100006', OrderStatus.awaiting_payment),
         // renewed: awaiting again, counts
         transfer('order-100007', OrderStatus.awaiting_payment, due: soon),
         // expired unpaid: does not count
@@ -510,7 +547,7 @@ void main() {
           due: now.subtract(const Duration(minutes: 1)),
         ),
       ], now: () => now);
-      expect(find.text('4'), findsOneWidget);
+      expect(bellCount(4), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -535,9 +572,52 @@ void main() {
         await start(tester, [
           make('order-100001', OrderStatus.preparing),
           transfer('order-100002', OrderStatus.awaiting_payment, due: soon),
+          make('order-100003', OrderStatus.awaiting_payment),
         ]);
         expect(rings, 0);
         await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets('new cash order: one chime, plain snackbar, and none when '
+          'the cash is confirmed', (tester) async {
+        await start(tester, []);
+        await arrive(tester, [
+          make('order-100001', OrderStatus.awaiting_payment),
+        ]);
+        expect(rings, 1);
+        expect(find.text('Đơn mới từ An'), findsOneWidget);
+        expect(find.textContaining('chờ chuyển khoản'), findsNothing);
+        await arrive(tester, [make('order-100001', OrderStatus.preparing)]);
+        expect(rings, 1);
+      });
+
+      testWidgets('cash loaded unpaid, confirmed later: rings once', (
+        tester,
+      ) async {
+        await start(tester, [
+          make('order-100001', OrderStatus.awaiting_payment),
+        ]);
+        await arrive(tester, [make('order-100001', OrderStatus.preparing)]);
+        expect(rings, 1);
+        await arrive(tester, [
+          make('order-100001', OrderStatus.awaiting_payment),
+        ]);
+        await arrive(tester, [make('order-100001', OrderStatus.preparing)]);
+        expect(rings, 1);
+      });
+
+      testWidgets('a transfer switched to cash: no second chime', (
+        tester,
+      ) async {
+        await start(tester, []);
+        await arrive(tester, [
+          transfer('order-100001', OrderStatus.awaiting_payment, due: soon),
+        ]);
+        await arrive(tester, [
+          make('order-100001', OrderStatus.awaiting_payment),
+        ]);
+        await arrive(tester, [make('order-100001', OrderStatus.preparing)]);
+        expect(rings, 1);
       });
 
       testWidgets('new preparing order: one chime, plain snackbar', (
@@ -595,6 +675,10 @@ void main() {
           due: now.subtract(const Duration(minutes: 1)),
         );
         await start(tester, [expired]);
+        await arrive(tester, [
+          make('order-100001', OrderStatus.awaiting_payment),
+        ]);
+        expect(rings, 0);
         await arrive(tester, [make('order-100001', OrderStatus.preparing)]);
         expect(rings, 0);
       });
@@ -657,6 +741,9 @@ void main() {
           now: () => now,
         );
         expect(tester.takeException(), isNull);
+        expect(find.text('Hết hạn thanh toán'), findsOneWidget);
+        await openWaitingTab(tester);
+        expect(tester.takeException(), isNull);
         expect(find.textContaining('DH482913'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       });
@@ -693,9 +780,29 @@ void main() {
     );
 
     Finder confirmButton() =>
-        find.widgetWithText(OutlinedButton, 'Đã nhận chuyển khoản');
+        find.widgetWithText(FilledButton, 'Đã nhận thanh toán');
+    // On an expired transfer only.
     Finder switchButton() =>
         find.widgetWithText(OutlinedButton, 'Chuyển sang tiền mặt');
+    // On every unpaid card.
+    Finder methodButton() =>
+        find.widgetWithText(TextButton, 'Đổi phương thức thanh toán');
+
+    /// "Đã nhận thanh toán", then "Chuyển sang Đang chuẩn bị".
+    Future<void> confirmPaid(WidgetTester tester) async {
+      await tester.tap(confirmButton());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chuyển sang Đang chuẩn bị'));
+      await tester.pumpAndSettle();
+    }
+
+    /// "Đổi phương thức thanh toán", then "Có".
+    Future<void> switchMethod(WidgetTester tester) async {
+      await tester.tap(methodButton());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Có'));
+      await tester.pumpAndSettle();
+    }
 
     late List<http.Request> posts;
     late List<http.Request> gets;
@@ -729,12 +836,15 @@ void main() {
       await pumpOrders(tester, orders, now: () => now, chime: chime ?? () {});
     }
 
-    testWidgets('live transfer order: both buttons', (tester) async {
+    testWidgets('live transfer order: confirm and method switch', (
+      tester,
+    ) async {
       await start(tester, [
         transfer('order-482913', OrderStatus.awaiting_payment, due: soon),
       ]);
       expect(confirmButton(), findsOneWidget);
-      expect(switchButton(), findsOneWidget);
+      expect(methodButton(), findsOneWidget);
+      expect(switchButton(), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -745,12 +855,13 @@ void main() {
           transfer('order-482913', OrderStatus.cancelled, due: longAgo),
         ]);
         expect(confirmButton(), findsNothing);
+        expect(methodButton(), findsNothing);
         expect(switchButton(), findsOneWidget);
         expect(find.text('Hết hạn thanh toán'), findsOneWidget);
       },
     );
 
-    testWidgets('never for cash, preparing, finished, or a purposely '
+    testWidgets('never for preparing, finished, or a purposely '
         'cancelled order', (tester) async {
       await start(tester, [
         cash('order-100001', OrderStatus.preparing),
@@ -759,10 +870,11 @@ void main() {
         transfer('order-100005', OrderStatus.cancelled), // no deadline
       ]);
       expect(confirmButton(), findsNothing);
+      expect(methodButton(), findsNothing);
       expect(switchButton(), findsNothing);
     });
 
-    testWidgets('renewal: expired shows both again; cash shows none', (
+    testWidgets('renewal: the unpaid buttons come back; preparing has none', (
       tester,
     ) async {
       await start(tester, [
@@ -776,7 +888,8 @@ void main() {
       ]);
       await tester.pump();
       expect(confirmButton(), findsOneWidget);
-      expect(switchButton(), findsOneWidget);
+      expect(methodButton(), findsOneWidget);
+      expect(switchButton(), findsNothing);
 
       OrderRepository.instance.setOrdersForTest([
         Order(
@@ -792,7 +905,7 @@ void main() {
       expect(switchButton(), findsNothing);
     });
 
-    testWidgets('confirm sends the session header: one request, no dialog', (
+    testWidgets('confirm sends one PATCH with the session header', (
       tester,
     ) async {
       onPost = (_) async =>
@@ -801,12 +914,12 @@ void main() {
         transfer('order-482913', OrderStatus.awaiting_payment, due: soon),
       ]);
 
-      await tester.tap(confirmButton());
-      await tester.pumpAndSettle();
+      await confirmPaid(tester);
 
       expect(find.byType(AlertDialog), findsNothing);
       expect(posts, hasLength(1));
-      expect(posts.single.url.path, '/api/orders/order-482913/confirm-payment');
+      expect(posts.single.method, 'PATCH');
+      expect(posts.single.url.path, '/api/orders/order-482913');
       expect(posts.single.headers['X-Staff-Session'], fakeStaffToken);
       expect(posts.single.headers.containsKey('X-Staff-Id'), isFalse);
       expect(posts.single.headers.containsKey('X-Staff-Password'), isFalse);
@@ -823,12 +936,12 @@ void main() {
         transfer('order-482913', OrderStatus.awaiting_payment, due: soon),
       ]);
 
-      await tester.tap(confirmButton());
-      await tester.pump();
-      // The button is disabled while busy, so this reaches no handler.
+      await confirmPaid(tester);
+      // The buttons are disabled while busy, so this reaches no handler.
       await tester.tap(confirmButton(), warnIfMissed: false);
-      await tester.tap(switchButton(), warnIfMissed: false);
+      await tester.tap(methodButton(), warnIfMissed: false);
       await tester.pump();
+      expect(find.byType(AlertDialog), findsNothing);
       expect(posts, hasLength(1));
 
       hold.complete(
@@ -838,8 +951,8 @@ void main() {
       expect(posts, hasLength(1));
     });
 
-    testWidgets('staff switch to cash with the session, also on an expired '
-        'order', (tester) async {
+    testWidgets('an expired order switches to cash at once, with the '
+        'session', (tester) async {
       onPost = (_) async => json(
         Order(
           id: 'order-482913',
@@ -874,17 +987,16 @@ void main() {
         transfer('order-482913', OrderStatus.awaiting_payment, due: soon),
       ]);
 
-      await tester.tap(confirmButton());
-      await tester.pumpAndSettle();
+      await confirmPaid(tester);
 
       expect(posts, isEmpty);
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.byType(TextField), findsNothing);
     });
 
-    for (final (label, tap) in <(String, Finder Function())>[
-      ('confirm payment', confirmButton),
-      ('switch to cash', switchButton),
+    for (final (label, act) in <(String, Future<void> Function(WidgetTester))>[
+      ('payment received', confirmPaid),
+      ('switch to cash', switchMethod),
     ]) {
       testWidgets('401 on $label ends the session: sent once, not retried, '
           'no credential dialog', (tester) async {
@@ -893,8 +1005,7 @@ void main() {
           transfer('order-482913', OrderStatus.awaiting_payment, due: soon),
         ]);
 
-        await tester.tap(tap());
-        await tester.pumpAndSettle();
+        await act(tester);
 
         final session = StaffSessionController.instance;
         expect(session.signedIn, isFalse);
@@ -910,7 +1021,7 @@ void main() {
     for (final (status, message) in [
       (403, 'Chức năng đang tắt trên máy chủ'),
       (429, 'Thử lại sau.'),
-      (500, 'Không thể cập nhật. Thử lại.'),
+      (500, 'Không thể cập nhật đơn hàng. Thử lại.'),
     ]) {
       testWidgets('HTTP $status shows "$message"; the session stays', (
         tester,
@@ -920,8 +1031,7 @@ void main() {
           transfer('order-482913', OrderStatus.awaiting_payment, due: soon),
         ]);
 
-        await tester.tap(confirmButton());
-        await tester.pumpAndSettle();
+        await confirmPaid(tester);
 
         expect(find.text(message), findsOneWidget);
         expect(find.byType(AlertDialog), findsNothing);
@@ -939,10 +1049,12 @@ void main() {
         transfer('order-482913', OrderStatus.awaiting_payment, due: soon),
       ]);
 
-      await tester.tap(confirmButton());
-      await tester.pumpAndSettle();
+      await confirmPaid(tester);
 
-      expect(find.text('Không thể cập nhật. Thử lại.'), findsOneWidget);
+      expect(
+        find.text('Không thể cập nhật đơn hàng. Thử lại.'),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -963,15 +1075,14 @@ void main() {
           transfer('order-482913', OrderStatus.awaiting_payment, due: soon),
         ], chime: () => rings++);
 
-        await tester.tap(confirmButton());
-        await tester.pumpAndSettle();
+        await confirmPaid(tester);
 
         expect(rings, 1);
         expect(gets, hasLength(1));
         expect(gets.single.url.path, '/api/orders');
         // The re-read shows it has actually moved on.
         expect(confirmButton(), findsNothing);
-        expect(switchButton(), findsNothing);
+        expect(methodButton(), findsNothing);
         // The tap's own answer is what's left on screen, not overwritten
         // by the chime's "Đơn mới từ …" snackbar.
         expect(find.text('Đơn này đã được xử lý'), findsOneWidget);
@@ -990,14 +1101,13 @@ void main() {
       ], chime: () => rings++);
       expect(rings, 0);
 
-      await tester.tap(confirmButton());
-      await tester.pumpAndSettle();
+      await confirmPaid(tester);
 
       expect(rings, 1);
     });
 
     for (final scale in [1.3, 2.0]) {
-      testWidgets('both buttons fit at 360 px (text x$scale)', (tester) async {
+      testWidgets('the buttons fit at 360 px (text x$scale)', (tester) async {
         await pumpOrders(
           tester,
           [transfer('order-482913', OrderStatus.awaiting_payment, due: soon)],
@@ -1005,9 +1115,10 @@ void main() {
           textScale: scale,
           now: () => now,
         );
+        await openWaitingTab(tester);
         expect(tester.takeException(), isNull);
         expect(confirmButton(), findsOneWidget);
-        expect(switchButton(), findsOneWidget);
+        expect(methodButton(), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       });
     }

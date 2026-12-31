@@ -110,6 +110,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ordersEmpty => 'No orders yet. Waiting for customers…';
 
   @override
+  String get ordersColumnHandled => 'Orders received';
+
+  @override
+  String get ordersColumnWaiting => 'Awaiting payment confirmation';
+
+  @override
+  String get ordersHandledEmpty => 'No orders received yet.';
+
+  @override
+  String get ordersWaitingEmpty => 'No orders awaiting payment confirmation.';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count orders awaiting payment confirmation',
+      one: '$count order awaiting payment confirmation',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => 'Edit menu';
 
   @override
@@ -190,6 +213,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get orderConfirmTransferReceived => 'Transfer received';
+
+  @override
+  String get orderConfirmCashReceived => 'Cash received';
 
   @override
   String get orderSwitchToCash => 'Switch to cash';
@@ -298,6 +324,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return 'Order #$id: the shop changed it to bank transfer, please pay';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return 'Order #$id: the shop changed it to cash';
+  }
+
+  @override
   String get customerMenuLoadFailed => 'Could not load the menu';
 
   @override
@@ -367,8 +403,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get customerTransferOff => 'Bank transfer is not turned on';
 
   @override
-  String customerOrderPlaced(String name) {
-    return 'Order placed, $name!';
+  String customerCashOrderPlaced(String name) {
+    return 'Thank you, $name! The shop has your order and will confirm your payment.';
   }
 
   @override
@@ -686,4 +722,54 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get paymentStaticSavedToDownloads =>
       'The QR code was saved to your browser\'s downloads. You can open it there and save it to your photos.';
+
+  @override
+  String get orderPaymentReceived => 'Payment received';
+
+  @override
+  String get orderCancelThisOrder => 'Cancel this order';
+
+  @override
+  String get orderCancelQuestion =>
+      'Do you really want to cancel this order? Please check with the customer again.';
+
+  @override
+  String get commonYes => 'Yes';
+
+  @override
+  String get commonNo => 'No';
+
+  @override
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  ) {
+    return 'Have you received the payment for the order of $items, total $total, from customer $customer? Choose the new status for the order.';
+  }
+
+  @override
+  String orderMoveToStatus(String status) {
+    return 'Move to $status';
+  }
+
+  @override
+  String get orderCustomerNameMissing => 'name not given';
+
+  @override
+  String orderStatusChangeQuestion(String from, String to) {
+    return 'Are you sure you want to change the order status from $from to $to?';
+  }
+
+  @override
+  String get orderSwitchPaymentMethod => 'Change payment method';
+
+  @override
+  String orderSwitchMethodQuestion(String current, String other) {
+    return 'Do you want to change the payment method from $current to $other?';
+  }
+
+  @override
+  String get orderSwitchStaticNotSetUp =>
+      'The transfer QR code is not set up on the server';
 }

@@ -21,6 +21,7 @@ Order build({
   OrderStatus status = OrderStatus.preparing,
   PaymentMethod method = PaymentMethod.cash,
   DateTime? due,
+  DateTime? finished,
   String id = 'abc',
 }) => Order(
   id: id,
@@ -30,6 +31,7 @@ Order build({
   placedAt: DateTime(2026, 11, 19, 12),
   paymentMethod: method,
   paymentDueAt: due,
+  paymentFinishedAt: finished,
 );
 
 http.Response reply(Object body, [int status = 200]) => http.Response.bytes(
@@ -142,6 +144,64 @@ void main() {
       expect(o.paymentDueAt, due);
       expect(o.status, OrderStatus.awaiting_payment);
       expect(o.copyWith().paymentDueAt, due);
+    });
+  });
+
+  group('paymentFinishedAt and sortTime', () {
+    final finished = DateTime.utc(2026, 11, 19, 13, 30);
+
+    test('a server time parses as UTC', () {
+      for (final raw in [
+        '2026-11-19T13:30:00.000Z',
+        '2026-11-19T20:30:00.000+07:00',
+      ]) {
+        final o = Order.fromJson({...baseJson(), 'paymentFinishedAt': raw});
+        expect(o.paymentFinishedAt, finished);
+        expect(o.paymentFinishedAt!.isUtc, isTrue);
+        expect(o.paymentDueAt, isNull);
+      }
+    });
+
+    test('null, or missing (an older server), is null', () {
+      expect(
+        Order.fromJson({...baseJson(), 'paymentFinishedAt': null})
+            .paymentFinishedAt,
+        isNull,
+      );
+      expect(Order.fromJson(baseJson()).paymentFinishedAt, isNull);
+    });
+
+    for (final bad in <Object>[5, true, <Object>[], 'not a date']) {
+      test('a bad value ($bad) throws FormatException', () {
+        expect(
+          () => Order.fromJson({...baseJson(), 'paymentFinishedAt': bad}),
+          throwsFormatException,
+        );
+      });
+    }
+
+    test('toJson never has it', () {
+      final json = build(finished: finished).toJson();
+      expect(json.containsKey('paymentFinishedAt'), isFalse);
+    });
+
+    test('sortTime is the payment time, or placedAt when there is none', () {
+      expect(build(finished: finished).sortTime, finished);
+      expect(build().sortTime, build().placedAt);
+    });
+
+    test('copyWith keeps it and never makes one up', () {
+      final paid = build(finished: finished);
+      expect(paid.copyWith().paymentFinishedAt, finished);
+      expect(
+        paid.copyWith(status: OrderStatus.finished).paymentFinishedAt,
+        finished,
+      );
+      final unpaid = build(status: OrderStatus.awaiting_payment);
+      expect(
+        unpaid.copyWith(status: OrderStatus.preparing).paymentFinishedAt,
+        isNull,
+      );
     });
   });
 
@@ -270,15 +330,37 @@ void main() {
       final sent = <http.Request>[];
       final api = answering((_) => reply(baseJson()), sent);
       await api.staffSwitchToCash('abc', staffHeaders: staff);
+      await api.staffSwitchToStaticTransfer('abc', staffHeaders: staff);
       await api.confirmPayment('abc', staffHeaders: staff);
       expect(sent.map((r) => '${r.method} ${r.url.path}'), [
         'POST /api/orders/abc/staff-switch-to-cash',
+        'POST /api/orders/abc/staff-switch-to-static-transfer',
         'POST /api/orders/abc/confirm-payment',
       ]);
       for (final r in sent) {
+        expect(r.body, isEmpty);
         expect(r.headers['X-Staff-Id'], 'boss-id');
         expect(r.headers['X-Staff-Password'], 'hunter2-secret');
         expect(r.url.hasQuery, isFalse);
+      }
+    });
+
+    test('staffSwitchToStaticTransfer parses the order and maps every '
+        'refusal to its status', () async {
+      final order = await answering(
+        (_) => reply({
+          ...baseJson(status: 'awaiting_payment'),
+          'paymentMethod': 'bank_transfer_static',
+        }),
+      ).staffSwitchToStaticTransfer('abc', staffHeaders: staff);
+      expect(order.paymentMethod, PaymentMethod.bank_transfer_static);
+      expect(order.status, OrderStatus.awaiting_payment);
+      for (final status in [401, 403, 404, 409, 429, 503]) {
+        await expectFailure(
+          answering((_) => http.Response('nope', status))
+              .staffSwitchToStaticTransfer('abc', staffHeaders: staff),
+          status,
+        );
       }
     });
 
@@ -301,6 +383,7 @@ void main() {
       await api.switchToCash(id, key: orderKey);
       await api.renewPayment(id, key: orderKey);
       await api.staffSwitchToCash(id, staffHeaders: staff);
+      await api.staffSwitchToStaticTransfer(id, staffHeaders: staff);
       await api.confirmPayment(id, staffHeaders: staff);
       for (final r in sent) {
         expect(r.url.pathSegments.length, 4);
@@ -334,6 +417,7 @@ void main() {
         for (final call in [
           () => api.confirmPayment('abc', staffHeaders: staff),
           () => api.staffSwitchToCash('abc', staffHeaders: staff),
+          () => api.staffSwitchToStaticTransfer('abc', staffHeaders: staff),
         ]) {
           try {
             await call();
@@ -370,10 +454,18 @@ void main() {
         'abc',
         staffHeaders: staff,
       ),
+      'staffSwitchToStaticTransfer' => () => repo.staffSwitchToStaticTransfer(
+        'abc',
+        staffHeaders: staff,
+      ),
       _ => () => repo.confirmPayment('abc', staffHeaders: staff),
     };
 
-    for (final name in ['staffSwitchToCash', 'confirmPayment']) {
+    for (final name in [
+      'staffSwitchToCash',
+      'staffSwitchToStaticTransfer',
+      'confirmPayment',
+    ]) {
       test('$name: failure leaves the cache and does not notify', () async {
         repo.setOrdersForTest([expired]);
         repo.setApiForTest(
@@ -416,6 +508,26 @@ void main() {
       expect(notified, 1);
     });
 
+    test('staffSwitchToStaticTransfer merges the new method', () async {
+      repo.setOrdersForTest([build(status: OrderStatus.awaiting_payment)]);
+      repo.setApiForTest(
+        OrderApiClient(
+          client: MockClient(
+            (_) async => reply({
+              ...baseJson(status: 'awaiting_payment'),
+              'paymentMethod': 'bank_transfer_static',
+            }),
+          ),
+        ),
+      );
+      await repo.staffSwitchToStaticTransfer('abc', staffHeaders: staff);
+      expect(
+        repo.orders.single.paymentMethod,
+        PaymentMethod.bank_transfer_static,
+      );
+      expect(repo.orders.single.status, OrderStatus.awaiting_payment);
+    });
+
     test('staff calls merge the reply', () async {
       repo.setOrdersForTest([
         build(
@@ -431,6 +543,7 @@ void main() {
               ...baseJson(),
               'paymentMethod': 'bank_transfer',
               'paymentDueAt': null,
+              'paymentFinishedAt': '2026-11-19T12:03:00.000Z',
             }),
           ),
         ),
@@ -441,6 +554,10 @@ void main() {
       expect(repo.orders.single.status, OrderStatus.preparing);
       expect(repo.orders.single.paymentMethod, PaymentMethod.bank_transfer);
       expect(repo.orders.single.paymentDueAt, isNull);
+      expect(
+        repo.orders.single.paymentFinishedAt,
+        DateTime.utc(2026, 11, 19, 12, 3),
+      );
     });
   });
 }

@@ -113,6 +113,30 @@ class AppLocalizationsFr extends AppLocalizations {
       'Aucune commande pour l\'instant. En attente de clients…';
 
   @override
+  String get ordersColumnHandled => 'Commandes reçues';
+
+  @override
+  String get ordersColumnWaiting => 'En attente de confirmation du paiement';
+
+  @override
+  String get ordersHandledEmpty => 'Aucune commande reçue pour le moment.';
+
+  @override
+  String get ordersWaitingEmpty =>
+      'Aucune commande en attente de confirmation du paiement.';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commandes en attente de confirmation du paiement',
+      one: '$count commande en attente de confirmation du paiement',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => 'Modifier le menu';
 
   @override
@@ -194,6 +218,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get orderConfirmTransferReceived => 'Virement reçu';
+
+  @override
+  String get orderConfirmCashReceived => 'Espèces reçues';
 
   @override
   String get orderSwitchToCash => 'Passer en espèces';
@@ -303,6 +330,16 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return 'Commande #$id : le restaurant est passé au virement bancaire, veuillez payer';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return 'Commande #$id : le restaurant est passé au paiement en espèces';
+  }
+
+  @override
   String get customerMenuLoadFailed => 'Impossible de charger le menu';
 
   @override
@@ -373,8 +410,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get customerTransferOff => 'Le virement bancaire n’est pas activé';
 
   @override
-  String customerOrderPlaced(String name) {
-    return 'Commande passée, $name !';
+  String customerCashOrderPlaced(String name) {
+    return 'Merci, $name ! Le restaurant a reçu votre commande et confirmera votre paiement.';
   }
 
   @override
@@ -701,4 +738,54 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get paymentStaticSavedToDownloads =>
       'Le code QR a été enregistré dans les téléchargements du navigateur. Vous pouvez l’ouvrir là et l’enregistrer dans vos photos.';
+
+  @override
+  String get orderPaymentReceived => 'Paiement reçu';
+
+  @override
+  String get orderCancelThisOrder => 'Annuler cette commande';
+
+  @override
+  String get orderCancelQuestion =>
+      'Voulez-vous vraiment annuler cette commande ? Veuillez vérifier de nouveau avec le client.';
+
+  @override
+  String get commonYes => 'Oui';
+
+  @override
+  String get commonNo => 'Non';
+
+  @override
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  ) {
+    return 'Avez-vous reçu le paiement de la commande de $items d’un montant de $total du client $customer ? Choisissez le nouveau statut de la commande.';
+  }
+
+  @override
+  String orderMoveToStatus(String status) {
+    return 'Passer à : $status';
+  }
+
+  @override
+  String get orderCustomerNameMissing => 'nom non indiqué';
+
+  @override
+  String orderStatusChangeQuestion(String from, String to) {
+    return 'Voulez-vous vraiment changer le statut de la commande de « $from » à « $to » ?';
+  }
+
+  @override
+  String get orderSwitchPaymentMethod => 'Changer le mode de paiement';
+
+  @override
+  String orderSwitchMethodQuestion(String current, String other) {
+    return 'Voulez-vous changer le mode de paiement de « $current » à « $other » ?';
+  }
+
+  @override
+  String get orderSwitchStaticNotSetUp =>
+      'Le code QR de virement n’est pas configuré sur le serveur';
 }

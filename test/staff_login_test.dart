@@ -21,6 +21,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'helpers/l10n_app.dart';
+import 'helpers/orders_page.dart';
 import 'helpers/staff_session.dart';
 
 // Obviously fake test values.
@@ -443,9 +444,9 @@ void main() {
       onOrderCall = (_) async => http.Response('x', 401);
       OrderRepository.instance.setOrdersForTest([transfer()]);
       await tester.pumpWidget(const RestaurantApp());
-      await tester.tap(
-        find.widgetWithText(OutlinedButton, 'Đã nhận chuyển khoản'),
-      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Đã nhận thanh toán'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chuyển sang Đang chuẩn bị'));
       await tester.pumpAndSettle();
 
       expect(find.byType(StaffLoginPage), findsOneWidget);
@@ -541,7 +542,7 @@ void main() {
       useFakeStaffSession();
       OrderRepository.instance.setOrdersForTest([transfer()]);
       await tester.pumpWidget(l10nApp(home: OrdersPage(now: () => now)));
-      expect(find.text('1'), findsOneWidget);
+      expect(bellCount(1), findsOneWidget);
     });
   });
 }

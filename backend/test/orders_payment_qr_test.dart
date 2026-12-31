@@ -41,7 +41,7 @@ Map<String, dynamic> _order(String id, {Map<String, dynamic>? extra}) => {
     },
     {'id': 'tra-da', 'name': 'Tra da', 'quantity': 1, 'price': 4000},
   ],
-  'status': 'preparing',
+  'status': 'awaiting_payment',
   'placedAt': '2026-11-19T12:00:00.000',
   ...?extra,
 };

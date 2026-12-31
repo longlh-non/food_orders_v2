@@ -632,7 +632,7 @@ void main() {
         await tester.pump(const Duration(seconds: 5));
       });
 
-      testWidgets('a cash order staff moved to awaiting_payment is listed '
+      testWidgets('a cash order waiting for confirmation is listed '
           'with the plain label and opens nothing', (tester) async {
         final state = stateWith(() => ok(mixedMenu()));
         await state.load();
@@ -650,6 +650,175 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(PaymentQrPage), findsNothing);
         expect(find.text('Chuyển sang tiền mặt'), findsNothing);
+      });
+
+      testWidgets('staff confirming the cash shows the new status once', (
+        tester,
+      ) async {
+        final state = stateWith(() => ok(mixedMenu()));
+        await state.load();
+        MyOrders.instance.seedForTest([
+          order('cash-0006', OrderStatus.awaiting_payment),
+        ]);
+        await pumpPage(tester, state);
+
+        MyOrders.instance.seedForTest([
+          order('cash-0006', OrderStatus.preparing),
+        ]);
+        await tester.pump();
+        expect(find.text('Đơn #0006: Đang chuẩn bị'), findsOneWidget);
+        expect(find.text('#0006'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
+      });
+
+      group('the shop changes the payment method', () {
+        const toTransfer =
+            'Đơn #0007: quán đã đổi sang chuyển khoản, vui lòng thanh toán';
+        const toCash = 'Đơn #0007: quán đã đổi sang tiền mặt';
+
+        Order paidBy(
+          PaymentMethod method, [
+          OrderStatus status = OrderStatus.awaiting_payment,
+        ]) => order('swap-0007', status).copyWith(paymentMethod: method);
+
+        Future<void> show(WidgetTester tester, Order first) async {
+          final state = stateWith(() => ok(mixedMenu()));
+          await state.load();
+          MyOrders.instance.seedForTest([first]);
+          await pumpPage(tester, state, width: 360);
+        }
+
+        Future<void> arrives(WidgetTester tester, Order next) async {
+          MyOrders.instance.seedForTest([next]);
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> snackbarGoes(WidgetTester tester) async {
+          await tester.pump(const Duration(seconds: 5));
+          await tester.pumpAndSettle();
+          expect(find.byType(SnackBar), findsNothing);
+        }
+
+        testWidgets('cash to transfer: the row becomes tappable and opens the '
+            'static page; one snackbar', (tester) async {
+          await show(tester, paidBy(PaymentMethod.cash));
+          expect(find.byType(SnackBar), findsNothing);
+          await tester.tap(find.text('#0007'));
+          await tester.pumpAndSettle();
+          expect(find.byType(StaticQrPaymentPage), findsNothing);
+
+          await arrives(tester, paidBy(PaymentMethod.bank_transfer_static));
+          expect(find.text(toTransfer), findsOneWidget);
+          expect(find.text('Chờ thanh toán'), findsOneWidget);
+          await snackbarGoes(tester);
+
+          // The same event again says nothing more.
+          await arrives(tester, paidBy(PaymentMethod.bank_transfer_static));
+          expect(find.byType(SnackBar), findsNothing);
+
+          await tester.tap(find.text('#0007'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(find.byType(StaticQrPaymentPage), findsOneWidget);
+          await goBack(tester);
+          await tester.pumpAndSettle();
+        });
+
+        for (final from in [
+          PaymentMethod.bank_transfer_static,
+          PaymentMethod.bank_transfer,
+        ]) {
+          testWidgets('${from.name} to cash: one snackbar, and the row is '
+              'plain again', (tester) async {
+            await show(tester, paidBy(from));
+            await arrives(tester, paidBy(PaymentMethod.cash));
+            expect(find.text(toCash), findsOneWidget);
+            await snackbarGoes(tester);
+
+            await arrives(tester, paidBy(PaymentMethod.cash));
+            expect(find.byType(SnackBar), findsNothing);
+            await tester.tap(find.text('#0007'));
+            await tester.pumpAndSettle();
+            expect(find.byType(StaticQrPaymentPage), findsNothing);
+            expect(find.byType(PaymentQrPage), findsNothing);
+          });
+        }
+
+        testWidgets('a method and status change together shows only the '
+            'status', (tester) async {
+          await show(tester, paidBy(PaymentMethod.bank_transfer_static));
+          await arrives(
+            tester,
+            paidBy(PaymentMethod.cash, OrderStatus.preparing),
+          );
+          expect(find.text('Đơn #0007: Đang chuẩn bị'), findsOneWidget);
+          expect(find.text(toCash), findsNothing);
+          await snackbarGoes(tester);
+        });
+
+        testWidgets('a missed switch on an order already past payment does '
+            'not ask to pay', (tester) async {
+          await show(tester, paidBy(PaymentMethod.cash, OrderStatus.preparing));
+          await arrives(
+            tester,
+            paidBy(PaymentMethod.bank_transfer_static, OrderStatus.preparing),
+          );
+          expect(find.byType(SnackBar), findsNothing);
+        });
+
+        testWidgets('the customer\'s own switch to cash is not blamed on the '
+            'shop', (tester) async {
+          await show(tester, paidBy(PaymentMethod.bank_transfer_static));
+          addTearDown(() => MyOrders.instance.setApiForTest(OrderApiClient()));
+          MyOrders.instance.setApiForTest(
+            OrderApiClient(
+              client: MockClient(
+                (_) async => ok(paidBy(PaymentMethod.cash).toJson()),
+              ),
+            ),
+          );
+          await tester.runAsync(
+            () => MyOrders.instance.switchToCash('swap-0007'),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            MyOrders.instance.orders.single.paymentMethod,
+            PaymentMethod.cash,
+          );
+          expect(find.byType(SnackBar), findsNothing);
+        });
+      });
+
+      testWidgets('a cash order staff marked paid: the paid label, one '
+          'snackbar, opens nothing, leaves when finished', (tester) async {
+        final state = stateWith(() => ok(mixedMenu()));
+        await state.load();
+        MyOrders.instance.seedForTest([
+          order('cash-0008', OrderStatus.preparing),
+        ]);
+        await pumpPage(tester, state);
+
+        MyOrders.instance.seedForTest([order('cash-0008', OrderStatus.paid)]);
+        await tester.pumpAndSettle();
+        expect(find.text('Đơn #0008: Đã thanh toán'), findsOneWidget);
+        expect(find.text('Đã thanh toán'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        MyOrders.instance.seedForTest([order('cash-0008', OrderStatus.paid)]);
+        await tester.pumpAndSettle();
+        expect(find.byType(SnackBar), findsNothing);
+
+        await tester.tap(find.text('#0008'));
+        await tester.pumpAndSettle();
+        expect(find.byType(StaticQrPaymentPage), findsNothing);
+        expect(find.byType(PaymentQrPage), findsNothing);
+
+        MyOrders.instance.seedForTest([
+          order('cash-0008', OrderStatus.finished),
+        ]);
+        await tester.pumpAndSettle();
+        expect(find.text('#0008'), findsNothing);
+        await tester.pump(const Duration(seconds: 5));
       });
 
       group('transfer orders', () {

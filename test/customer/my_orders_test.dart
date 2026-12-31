@@ -109,6 +109,9 @@ class Fixture {
   final others = <http.BaseRequest>[];
 
   bool fetchFails = false;
+
+  /// Answers a per-order call (switch, renew) instead of the default.
+  Future<http.StreamedResponse> Function(String id)? onAction;
   int placed = 0;
 
   /// Answers each stream request, by its index; default: an open stream.
@@ -152,6 +155,7 @@ class Fixture {
       return _json({...orderJson(id), 'customerKey': k});
     }
     final id = path.split('/')[3];
+    if (onAction != null) return onAction!(id);
     final sentKey = request.headers['X-Order-Key'];
     final entry = server.entries.where((e) => e.value['id'] == id).firstOrNull;
     if (entry == null || entry.key != sentKey) {
@@ -159,7 +163,7 @@ class Fixture {
     }
     return _json({
       ...entry.value,
-      'status': 'preparing',
+      'status': 'awaiting_payment',
       'paymentMethod': 'cash',
     });
   }
@@ -356,6 +360,105 @@ void main() {
       await f.settle();
       expect(f.orders.orders.map((o) => o.id), ['o1']);
       expect(f.orders.orders.single.status, OrderStatus.finished);
+      f.orders.dispose();
+    });
+  });
+
+  group('a payment method switch', () {
+    late StreamController<List<int>> live;
+
+    void event(String method) => live.add(
+      utf8.encode(
+        'data: ${jsonEncode({...orderJson('o1', status: 'awaiting_payment', method: method), 'customerKey': 'never-kept'})}\n\n',
+      ),
+    );
+
+    Future<Fixture> open(String method) async {
+      live = StreamController<List<int>>();
+      final f = Fixture(stored: pairs([1]));
+      f.server[key(1)] = orderJson(
+        'o1',
+        status: 'awaiting_payment',
+        method: method,
+      );
+      f.onStream = (_, _) => http.StreamedResponse(live.stream, 200);
+      await f.orders.start();
+      await f.settle();
+      return f;
+    }
+
+    PaymentMethod methodOf(Fixture f) => f.orders.orders.single.paymentMethod;
+
+    test('by staff arrives on the stream, is not ours, and keeps no key from '
+        'the event', () async {
+      final f = await open('cash');
+      event('bank_transfer_static');
+      await f.settle();
+      expect(methodOf(f), PaymentMethod.bank_transfer_static);
+      expect(
+        jsonEncode(f.orders.orders.single.toJson()),
+        isNot(contains('customerKey')),
+      );
+      expect(f.orders.keyFor('o1'), key(1));
+
+      event('cash');
+      await f.settle();
+      expect(methodOf(f), PaymentMethod.cash);
+      expect(f.orders.switchedToCashHere('o1'), isFalse);
+      f.orders.dispose();
+    });
+
+    test('by the customer is ours even when the event beats the reply; a '
+        'later staff switch is not', () async {
+      final f = await open('bank_transfer_static');
+      final reply = Completer<void>();
+      f.onAction = (_) async {
+        await reply.future;
+        return f._json(
+          orderJson('o1', status: 'awaiting_payment', method: 'cash'),
+        );
+      };
+      final done = f.orders.switchToCash('o1');
+      event('cash');
+      await f.settle();
+      expect(methodOf(f), PaymentMethod.cash);
+      expect(f.orders.switchedToCashHere('o1'), isTrue);
+      reply.complete();
+      await done;
+      expect(f.orders.switchedToCashHere('o1'), isTrue);
+
+      event('bank_transfer_static');
+      await f.settle();
+      expect(f.orders.switchedToCashHere('o1'), isFalse);
+      event('cash');
+      await f.settle();
+      expect(f.orders.switchedToCashHere('o1'), isFalse);
+      f.orders.dispose();
+    });
+
+    test('refused is not ours; without an answer it stays ours, also after a '
+        'refused retry', () async {
+      final f = await open('bank_transfer_static');
+      f.onAction = (_) async => Fixture.refuse(500);
+      await expectLater(
+        f.orders.switchToCash('o1'),
+        throwsA(isA<OrderRequestException>()),
+      );
+      expect(f.orders.switchedToCashHere('o1'), isFalse);
+
+      f.onAction = (_) async => throw http.ClientException('down');
+      await expectLater(
+        f.orders.switchToCash('o1'),
+        throwsA(isA<OrderRequestException>()),
+      );
+      expect(f.orders.switchedToCashHere('o1'), isTrue);
+
+      f.onAction = (_) async => Fixture.refuse(409);
+      await expectLater(
+        f.orders.switchToCash('o1'),
+        throwsA(isA<OrderRequestException>()),
+      );
+      expect(f.orders.switchedToCashHere('o1'), isTrue);
       f.orders.dispose();
     });
   });
@@ -653,10 +756,12 @@ void main() {
       await f.settle();
       // Answered awaiting_payment, still held; now a newer copy arrives.
       await f.orders.switchToCash('o1');
-      expect(f.orders.orders.single.status, OrderStatus.preparing);
+      expect(f.orders.orders.single.paymentMethod, PaymentMethod.cash);
+      expect(f.orders.orders.single.status, OrderStatus.awaiting_payment);
       hold.complete();
       await refresh;
-      expect(f.orders.orders.single.status, OrderStatus.preparing);
+      expect(f.orders.orders.single.paymentMethod, PaymentMethod.cash);
+      expect(f.orders.orders.single.status, OrderStatus.awaiting_payment);
       f.orders.dispose();
     });
 

@@ -112,6 +112,30 @@ class AppLocalizationsDe extends AppLocalizations {
   String get ordersEmpty => 'Noch keine Bestellungen. Warten auf Kunden …';
 
   @override
+  String get ordersColumnHandled => 'Angenommene Bestellungen';
+
+  @override
+  String get ordersColumnWaiting => 'Zahlungsbestätigung ausstehend';
+
+  @override
+  String get ordersHandledEmpty => 'Noch keine angenommenen Bestellungen.';
+
+  @override
+  String get ordersWaitingEmpty =>
+      'Keine Bestellungen mit ausstehender Zahlungsbestätigung.';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Bestellungen mit ausstehender Zahlungsbestätigung',
+      one: '$count Bestellung mit ausstehender Zahlungsbestätigung',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => 'Speisekarte bearbeiten';
 
   @override
@@ -192,6 +216,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get orderConfirmTransferReceived => 'Überweisung erhalten';
+
+  @override
+  String get orderConfirmCashReceived => 'Bargeld erhalten';
 
   @override
   String get orderSwitchToCash => 'Auf Bargeld umstellen';
@@ -304,6 +331,16 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return 'Bestellung #$id: Das Lokal hat auf Banküberweisung umgestellt, bitte bezahlen';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return 'Bestellung #$id: Das Lokal hat auf Barzahlung umgestellt';
+  }
+
+  @override
   String get customerMenuLoadFailed =>
       'Die Speisekarte konnte nicht geladen werden';
 
@@ -375,8 +412,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get customerTransferOff => 'Banküberweisung ist nicht aktiviert';
 
   @override
-  String customerOrderPlaced(String name) {
-    return 'Bestellung aufgegeben, $name!';
+  String customerCashOrderPlaced(String name) {
+    return 'Vielen Dank, $name! Deine Bestellung ist eingegangen, das Lokal bestätigt deine Zahlung.';
   }
 
   @override
@@ -702,4 +739,54 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get paymentStaticSavedToDownloads =>
       'Der QR-Code wurde in den Downloads Ihres Browsers gespeichert. Sie können ihn dort öffnen und in Ihren Fotos sichern.';
+
+  @override
+  String get orderPaymentReceived => 'Zahlung erhalten';
+
+  @override
+  String get orderCancelThisOrder => 'Diese Bestellung stornieren';
+
+  @override
+  String get orderCancelQuestion =>
+      'Möchten Sie diese Bestellung wirklich stornieren? Bitte fragen Sie noch einmal beim Kunden nach.';
+
+  @override
+  String get commonYes => 'Ja';
+
+  @override
+  String get commonNo => 'Nein';
+
+  @override
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  ) {
+    return 'Haben Sie die Zahlung für die Bestellung mit $items über $total von $customer erhalten? Wählen Sie den neuen Status der Bestellung.';
+  }
+
+  @override
+  String orderMoveToStatus(String status) {
+    return 'Weiter zu: $status';
+  }
+
+  @override
+  String get orderCustomerNameMissing => 'Name nicht angegeben';
+
+  @override
+  String orderStatusChangeQuestion(String from, String to) {
+    return 'Möchten Sie den Status der Bestellung wirklich von „$from“ auf „$to“ ändern?';
+  }
+
+  @override
+  String get orderSwitchPaymentMethod => 'Zahlungsart ändern';
+
+  @override
+  String orderSwitchMethodQuestion(String current, String other) {
+    return 'Möchten Sie die Zahlungsart von „$current“ auf „$other“ ändern?';
+  }
+
+  @override
+  String get orderSwitchStaticNotSetUp =>
+      'Der QR-Code für Überweisungen ist auf dem Server nicht eingerichtet';
 }

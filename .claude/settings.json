@@ -21,26 +21,26 @@
       "Edit(.claude/commands/fix-review-findings.md)",
       "Edit(.claude/agents/task-executor.md)",
       "Edit(.claude/agents/code-reviewer.md)",
-      "Edit(.claude/agents/security-reviewer.md)"
-    ],
-    "ask": [
+      "Edit(.claude/agents/security-reviewer.md)",
       "Bash",
+      "Agent",
       "WebFetch",
       "WebSearch",
-      "Agent",
-      "Edit(CLAUDE.md)",
       "Edit(Makefile)",
       "Edit(tool/**)",
       "Edit(dev/**)",
       "Edit(.github/**)",
       "Edit(.vscode/**)",
-      "Edit(.claude/settings.json)",
-      "Edit(.claude/settings.local.json)",
       "Edit(pubspec.yaml)",
       "Edit(backend/pubspec.yaml)",
       "Edit(analysis_options.yaml)",
       "Edit(backend/analysis_options.yaml)",
-      "Edit(web/**)"
+      "Edit(web/**)",
+      "Edit(CLAUDE.md)"
+    ],
+    "ask": [
+      "Edit(.claude/settings.json)",
+      "Edit(.claude/settings.local.json)"
     ],
     "deny": [
       "Read(.env*)",

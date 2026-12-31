@@ -102,6 +102,28 @@ class AppLocalizationsKo extends AppLocalizations {
   String get ordersEmpty => '아직 주문이 없습니다. 손님을 기다리는 중…';
 
   @override
+  String get ordersColumnHandled => '접수된 주문';
+
+  @override
+  String get ordersColumnWaiting => '결제 확인 대기';
+
+  @override
+  String get ordersHandledEmpty => '아직 접수된 주문이 없습니다.';
+
+  @override
+  String get ordersWaitingEmpty => '결제 확인을 기다리는 주문이 없습니다.';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '결제 확인 대기 주문 $count건',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => '메뉴 편집';
 
   @override
@@ -176,6 +198,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get orderConfirmTransferReceived => '이체 확인됨';
+
+  @override
+  String get orderConfirmCashReceived => '현금 받음';
 
   @override
   String get orderSwitchToCash => '현금으로 변경';
@@ -279,6 +304,16 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return '주문 #$id: 매장에서 계좌 이체로 변경했습니다. 결제해 주세요';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return '주문 #$id: 매장에서 현금 결제로 변경했습니다';
+  }
+
+  @override
   String get customerMenuLoadFailed => '메뉴를 불러오지 못했습니다';
 
   @override
@@ -347,8 +382,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get customerTransferOff => '계좌 이체가 켜져 있지 않습니다';
 
   @override
-  String customerOrderPlaced(String name) {
-    return '주문이 완료되었습니다, $name님!';
+  String customerCashOrderPlaced(String name) {
+    return '$name님, 감사합니다! 주문이 접수되었으며 매장에서 결제를 확인할 예정입니다.';
   }
 
   @override
@@ -653,4 +688,52 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get paymentStaticSavedToDownloads =>
       'QR 코드를 브라우저의 다운로드에 저장했습니다. 거기서 열어 사진에 저장할 수 있습니다.';
+
+  @override
+  String get orderPaymentReceived => '결제 받음';
+
+  @override
+  String get orderCancelThisOrder => '이 주문 취소';
+
+  @override
+  String get orderCancelQuestion => '이 주문을 정말 취소하시겠습니까? 고객에게 다시 확인해 주세요.';
+
+  @override
+  String get commonYes => '예';
+
+  @override
+  String get commonNo => '아니요';
+
+  @override
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  ) {
+    return '$customer 고객의 주문($items, 금액 $total) 결제를 받으셨습니까? 주문의 새 상태를 선택하세요.';
+  }
+
+  @override
+  String orderMoveToStatus(String status) {
+    return '$status(으)로 변경';
+  }
+
+  @override
+  String get orderCustomerNameMissing => '이름 없음';
+
+  @override
+  String orderStatusChangeQuestion(String from, String to) {
+    return '주문 상태를 $from에서 $to(으)로 변경하시겠습니까?';
+  }
+
+  @override
+  String get orderSwitchPaymentMethod => '결제 방법 변경';
+
+  @override
+  String orderSwitchMethodQuestion(String current, String other) {
+    return '결제 방법을 $current에서 $other(으)로 변경하시겠습니까?';
+  }
+
+  @override
+  String get orderSwitchStaticNotSetUp => '서버에 이체용 QR 코드가 설정되어 있지 않습니다';
 }

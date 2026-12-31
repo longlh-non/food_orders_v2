@@ -102,6 +102,28 @@ class AppLocalizationsJa extends AppLocalizations {
   String get ordersEmpty => 'まだ注文はありません。お客様をお待ちしています…';
 
   @override
+  String get ordersColumnHandled => '受付済みの注文';
+
+  @override
+  String get ordersColumnWaiting => '支払い確認待ち';
+
+  @override
+  String get ordersHandledEmpty => '受付済みの注文はまだありません。';
+
+  @override
+  String get ordersWaitingEmpty => '支払い確認待ちの注文はありません。';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '支払い確認待ちの注文 $count件',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => 'メニューを編集';
 
   @override
@@ -177,6 +199,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get orderConfirmTransferReceived => '振込を確認済み';
+
+  @override
+  String get orderConfirmCashReceived => '現金を受領済み';
 
   @override
   String get orderSwitchToCash => '現金払いに変更';
@@ -280,6 +305,16 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return '注文 #$id: お店がお支払い方法を銀行振込に変更しました。お支払いをお願いします';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return '注文 #$id: お店がお支払い方法を現金に変更しました';
+  }
+
+  @override
   String get customerMenuLoadFailed => 'メニューを読み込めませんでした';
 
   @override
@@ -348,8 +383,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get customerTransferOff => '銀行振込は有効になっていません';
 
   @override
-  String customerOrderPlaced(String name) {
-    return 'ご注文ありがとうございます、$nameさん！';
+  String customerCashOrderPlaced(String name) {
+    return '$nameさん、ありがとうございます！ご注文を承りました。お支払いはお店が確認します。';
   }
 
   @override
@@ -653,4 +688,52 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get paymentStaticSavedToDownloads =>
       'QRコードをブラウザのダウンロードに保存しました。そこから開いて写真に保存できます。';
+
+  @override
+  String get orderPaymentReceived => '支払いを受領';
+
+  @override
+  String get orderCancelThisOrder => 'この注文をキャンセル';
+
+  @override
+  String get orderCancelQuestion => 'この注文を本当にキャンセルしますか？お客様にもう一度ご確認ください。';
+
+  @override
+  String get commonYes => 'はい';
+
+  @override
+  String get commonNo => 'いいえ';
+
+  @override
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  ) {
+    return '$customer 様のご注文（$items、合計 $total）の支払いを受け取りましたか？注文の新しいステータスを選んでください。';
+  }
+
+  @override
+  String orderMoveToStatus(String status) {
+    return '「$status」に変更';
+  }
+
+  @override
+  String get orderCustomerNameMissing => '名前不明';
+
+  @override
+  String orderStatusChangeQuestion(String from, String to) {
+    return '注文のステータスを「$from」から「$to」に変更しますか？';
+  }
+
+  @override
+  String get orderSwitchPaymentMethod => '支払い方法を変更';
+
+  @override
+  String orderSwitchMethodQuestion(String current, String other) {
+    return '支払い方法を「$current」から「$other」に変更しますか？';
+  }
+
+  @override
+  String get orderSwitchStaticNotSetUp => '振込用QRコードがサーバーに設定されていません';
 }

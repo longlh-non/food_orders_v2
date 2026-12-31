@@ -20,13 +20,17 @@ enum StaffActionOutcome {
   /// 409: the order has already moved on (another device, the customer).
   conflict,
 
+  /// 503: the server can't do this now because something isn't set up (for
+  /// example the picture of the transfer QR).
+  notSetUp,
+
   /// Anything else: no answer, a server error, an unexpected status.
   other,
 }
 
 /// Sends one staff order call ([call] gets the `X-Staff-Session` header) and
 /// maps the answer to a [StaffActionOutcome]. Used by every staff button on
-/// the orders page (status change, confirm payment, switch to cash), so a
+/// the orders page (status change, payment method switch), so a
 /// 401 is handled the same everywhere: the session ends here
 /// ([StaffSessionController.endLocally]) and the login screen replaces the
 /// app. There is no staff ID or password prompt, and the call is never
@@ -56,6 +60,8 @@ Future<StaffActionOutcome> runStaffAction(
         return StaffActionOutcome.tooManyTries;
       case 409:
         return StaffActionOutcome.conflict;
+      case 503:
+        return StaffActionOutcome.notSetUp;
       default:
         return StaffActionOutcome.other;
     }

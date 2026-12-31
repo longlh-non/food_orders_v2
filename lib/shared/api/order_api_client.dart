@@ -220,6 +220,20 @@ class OrderApiClient {
     headers: staffHeaders,
   );
 
+  /// Staff: turns an unpaid cash order into a no-amount transfer order
+  /// (`POST /orders/{id}/staff-switch-to-static-transfer`). Headers as for
+  /// [staffSwitchToCash]. 409 any other state; 503 always means the static QR
+  /// isn't set up on the server.
+  Future<Order> staffSwitchToStaticTransfer(
+    String id, {
+    required Map<String, String> staffHeaders,
+  }) => _paymentCall(
+    'POST /orders/{id}/staff-switch-to-static-transfer',
+    id,
+    'staff-switch-to-static-transfer',
+    headers: staffHeaders,
+  );
+
   /// Staff: confirms the bank transfer arrived
   /// (`POST /orders/{id}/confirm-payment`). Headers as for
   /// [staffSwitchToCash]. 409 includes an expired (cancelled) order.

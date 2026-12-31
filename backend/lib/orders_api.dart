@@ -106,8 +106,8 @@ class OrdersApi {
   /// The server's own clock (never the client's).
   final DateTime Function() _now;
 
-  /// Guards the staff-only routes (the month export, `staff-switch-to-cash`
-  /// and `confirm-payment`).
+  /// Guards the staff-only routes (the month export, PATCH, both staff
+  /// switches and `confirm-payment`).
   final StaffGate _gate;
 
   /// Records who/what changed an order's status, from what to what, and
@@ -309,12 +309,16 @@ class OrdersApi {
       o['status'] == statusAwaitingPayment &&
       _isTransferMethod(o['paymentMethod']);
 
-  /// Makes [order] a cash order in `preparing`, conditional on the state it
-  /// was read in. Null when no row matched (someone got there first) --
-  /// nothing is written, not even the log. The guard matches [order]'s own
+  /// Makes [order] a cash order in `awaiting_payment` (staff still have to
+  /// confirm the cash, D13), conditional on the state it was read in. Null
+  /// when no row matched (someone got there first) -- nothing is written, not
+  /// even the log. The guard matches [order]'s own
   /// method (old or no-amount transfer), not a fixed one, so this one write
-  /// serves both switch routes for either kind. The write and its audit-log
-  /// row ([via], [actor]) are one transaction (AL4); may throw (having
+  /// serves both switch routes for either kind. `payment_finished_at` is not
+  /// written: an unpaid or expired order has none, and only the later
+  /// confirmation sets it. A live order keeps its status, but the switch is
+  /// still logged (from and to both `awaiting_payment`). The write and its
+  /// audit-log row ([via], [actor]) are one transaction (AL4); may throw (having
   /// rolled back) if the log insert itself fails.
   Map<String, dynamic>? _switchToCash(
     Map<String, dynamic> order, {
@@ -330,7 +334,7 @@ class OrdersApi {
         'AND payment_due_at IS ?',
         [
           paymentCash,
-          'preparing',
+          statusAwaitingPayment,
           id,
           order['status'],
           order['paymentMethod'],
@@ -342,7 +346,7 @@ class OrdersApi {
       _statusLog.record(
         orderId: id,
         fromStatus: order['status'] as String,
-        toStatus: 'preparing',
+        toStatus: statusAwaitingPayment,
         via: via,
         actor: actor,
       );
@@ -485,8 +489,23 @@ class OrdersApi {
   Response _conflict() =>
       Response(409, body: 'The order is not in a state that allows this');
 
-  /// Shared body of the two switch routes: 200 the order now in cash and
-  /// `preparing`, 404 unknown id, 409 not allowed, 500 if the audit-log
+  /// The 503 of a new no-amount transfer order, and of a staff switch to
+  /// one, while the static QR isn't usable ([_staticQrReady]).
+  Response _staticQrNotSetUp() =>
+      Response(503, body: 'Static QR transfer is not set up');
+
+  /// Whether the stored [order] has a total above 0, so it can be paid by
+  /// transfer. False too for a malformed stored order.
+  bool _hasPayableTotal(Map<String, dynamic> order) {
+    try {
+      return _orderTotal(order['items'] as List) > 0;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Shared body of the two switch-to-cash routes: 200 the order now in cash and
+  /// `awaiting_payment`, 404 unknown id, 409 not allowed, 500 if the audit-log
   /// write fails (AL4; the order keeps its old state). A live
   /// `awaiting_payment` order always qualifies; an expired one only for
   /// [staff] (no time limit) or, for the customer, inside the renew window.
@@ -572,7 +591,7 @@ class OrdersApi {
       }
     }
     if (method == paymentBankTransferStatic && !_staticQrReady) {
-      return Response(503, body: 'Static QR transfer is not set up');
+      return _staticQrNotSetUp();
     }
     // The unpaid static cap (PS-15), after "not set up" and before the
     // duplicate id: in total (the database) and per client address (the ids
@@ -819,8 +838,8 @@ class OrdersApi {
     });
 
     // POST /orders: place a new order. Answers 200 with the stored order
-    // (menu names and prices, `paymentMethod` and `paymentDueAt`) plus its
-    // `customerKey`, `Cache-Control: no-store`, 400 for a
+    // (menu names and prices, `paymentMethod`, `paymentDueAt` and a null
+    // `paymentFinishedAt`) plus its `customerKey`, `Cache-Control: no-store`, 400 for a
     // body that is not a JSON object or breaks the rules in [_orderProblem],
     // 409 for a menu mismatch (see [_priceFromMenu]), 400 for a transfer
     // order whose menu total is 0, 503 for a bank transfer that is suspended
@@ -858,9 +877,9 @@ class OrdersApi {
     // 429). Then 400 when `status` is missing or not a known status (or the
     // body is not a JSON object), 404 unknown id, 409 by the rules below, 200
     // the updated order. A changed order is sent to the stream.
-    // Only `status` can change (and `paymentDueAt` is cleared by a change);
-    // any other field in the body is ignored, and the payment method is never
-    // touched.
+    // Only `status` can change (a change also clears `paymentDueAt` and sets
+    // or clears `paymentFinishedAt`, see [_finishedAtSql]); any other field in
+    // the body is ignored, and the payment method is never touched.
     router.patch('/orders/<id>', (Request req, String id) async {
       final gated = _gate.checkRequest(req);
       if (gated.denied != null) return gated.denied!;
@@ -904,15 +923,8 @@ class OrdersApi {
               : "A cancelled order can't be changed",
         );
       }
-      // `paid` is a legal target for either transfer method, from any
-      // non-cancelled status (cancelled is already refused above); a cash
-      // order can never reach it (owner decided).
-      if (status == statusPaid && !isAnyTransfer) {
-        return Response(
-          409,
-          body: "That status doesn't fit this payment method",
-        );
-      }
+      // `paid` is a legal target for every payment method, cash included
+      // (owner decision D14), from any non-cancelled status.
       // `awaiting_payment`: the old bank_transfer method is reached only
       // through POST or the payment routes, never by PATCH. A cash order
       // may be put there by staff (stays cash); `bank_transfer_static` may
@@ -929,9 +941,9 @@ class OrdersApi {
       try {
         _atomically(() {
           _db.execute(
-            'UPDATE orders SET status = ?, payment_due_at = NULL '
-            'WHERE id = ? AND status = ?',
-            [status, id, from],
+            'UPDATE orders SET status = ?, payment_due_at = NULL, '
+            '$_finishedAtSql WHERE id = ? AND status = ?',
+            [status, ..._finishedAtArgs(status), id, from],
           );
           changed = _db.updatedRows > 0;
           if (!changed) return;
@@ -967,6 +979,55 @@ class OrdersApi {
       final gated = _gate.checkRequest(req);
       if (gated.denied != null) return gated.denied!;
       return _switchRoute(id, staff: true, actor: _staffActor(gated));
+    });
+
+    // POST /orders/{id}/staff-switch-to-static-transfer (staff only, no
+    // body): an unpaid cash order becomes a no-amount transfer order (owner
+    // decision D15). Only the method changes: the status stays
+    // `awaiting_payment` and both times stay null. 200 the order, 401 / 403 /
+    // 429 from the staff check (made before any lookup), 404, 409 any other
+    // state or a total that isn't above 0, 503 static QR not set up, 500 if
+    // the audit-log write fails (AL4; the order stays cash). The unpaid static
+    // cap is not checked: staff are trusted (D16). Nothing here awaits, so no
+    // other request runs between the read and the write.
+    router.post('/orders/<id>/staff-switch-to-static-transfer', (
+      Request req,
+      String id,
+    ) {
+      final gated = _gate.checkRequest(req);
+      if (gated.denied != null) return gated.denied!;
+      final order = _findOrder(id);
+      if (order == null) return _orderNotFound();
+      if (order['paymentMethod'] != paymentCash ||
+          order['status'] != statusAwaitingPayment ||
+          order['paymentDueAt'] != null ||
+          !_hasPayableTotal(order)) {
+        return _conflict();
+      }
+      if (!_staticQrReady) return _staticQrNotSetUp();
+      var changed = false;
+      try {
+        _atomically(() {
+          _db.execute(
+            'UPDATE orders SET payment_method = ? WHERE id = ? '
+            'AND status = ? AND payment_method = ? AND payment_due_at IS NULL',
+            [paymentBankTransferStatic, id, statusAwaitingPayment, paymentCash],
+          );
+          changed = _db.updatedRows > 0;
+          if (!changed) return;
+          _statusLog.record(
+            orderId: id,
+            fromStatus: statusAwaitingPayment,
+            toStatus: statusAwaitingPayment,
+            via: 'staff-switch-to-static-transfer',
+            actor: _staffActor(gated),
+          );
+        });
+      } on Object {
+        return _logFailed();
+      }
+      if (!changed) return _conflict();
+      return _json(_publish(id));
     });
 
     // POST /orders/{id}/renew-payment (customer, the order's key in
@@ -1022,8 +1083,8 @@ class OrdersApi {
     // POST /orders/{id}/confirm-payment (staff only): the money arrived, so a
     // live `awaiting_payment` transfer order is confirmed: the old
     // `bank_transfer` becomes `preparing`, `bank_transfer_static` becomes
-    // `paid` (no deadline to lose either way; it never depends on
-    // `STATIC_QR_IMAGE` being set up). 200 the order, 401 / 403 / 429 from
+    // `paid`, both with `paymentFinishedAt` set (no deadline to lose either
+    // way; it never depends on `STATIC_QR_IMAGE` being set up). 200 the order, 401 / 403 / 429 from
     // the staff check, 404, 409 otherwise, 500 if the audit-log write fails
     // (AL4; the order keeps its old state). A cancelled (expired) order is
     // refused.
@@ -1042,11 +1103,12 @@ class OrdersApi {
       try {
         _atomically(() {
           _db.execute(
-            'UPDATE orders SET status = ?, payment_due_at = NULL '
-            'WHERE id = ? AND status = ? AND payment_method = ? '
-            'AND payment_due_at IS ?',
+            'UPDATE orders SET status = ?, payment_due_at = NULL, '
+            '$_finishedAtSql WHERE id = ? AND status = ? '
+            'AND payment_method = ? AND payment_due_at IS ?',
             [
               newStatus,
+              ..._finishedAtArgs(newStatus),
               id,
               statusAwaitingPayment,
               method,
@@ -1327,15 +1389,37 @@ class OrdersApi {
     });
   }
 
-  /// Server clock + [paymentWindow], cut to whole milliseconds so the text
-  /// always has 3 fractional digits and a `Z`.
-  String _deadline() {
-    final due = _now().toUtc().add(paymentWindow);
-    return DateTime.fromMillisecondsSinceEpoch(
-      due.millisecondsSinceEpoch,
-      isUtc: true,
-    ).toIso8601String();
-  }
+  /// Server clock + [paymentWindow].
+  String _deadline() => _utcText(_now().add(paymentWindow));
+
+  /// The `SET` part that keeps `payment_finished_at` right in the same
+  /// `UPDATE` as a status change (`paymentFinishedAt` in CLAUDE.md, "Order
+  /// rules"). `status` here is still the old one (SQLite reads the row as it
+  /// was before the `UPDATE`):
+  /// - back to `awaiting_payment`: cleared;
+  /// - out of `awaiting_payment`, except to `cancelled`: the server clock;
+  /// - anything else keeps the value (also a cancel of a paid order).
+  ///
+  /// Its three `?` are [_finishedAtArgs].
+  static const _finishedAtSql =
+      'payment_finished_at = CASE '
+      "WHEN ? = '$statusAwaitingPayment' THEN NULL "
+      "WHEN status = '$statusAwaitingPayment' AND ? <> '$statusCancelled' "
+      'THEN ? ELSE payment_finished_at END';
+
+  /// The values for [_finishedAtSql] when the order becomes [newStatus].
+  List<String> _finishedAtArgs(String newStatus) => [
+    newStatus,
+    newStatus,
+    _utcText(_now()),
+  ];
+
+  /// [time] as ISO-8601 UTC, cut to whole milliseconds so the text always has
+  /// 3 fractional digits and a `Z`.
+  static String _utcText(DateTime time) => DateTime.fromMillisecondsSinceEpoch(
+    time.millisecondsSinceEpoch,
+    isUtc: true,
+  ).toIso8601String();
 
   /// One order in the `Order.toJson()` shape, or null for an unknown id.
   /// Throws if the stored row is malformed (e.g. broken `items_json`).
@@ -1376,6 +1460,8 @@ Map<String, dynamic> _orderFromRow(Row row) => {
   // NULL in the database = an order from before payment methods: cash.
   'paymentMethod': row['payment_method'] ?? paymentCash,
   'paymentDueAt': row['payment_due_at'],
+  // NULL = not paid yet, or paid before schema step 14.
+  'paymentFinishedAt': row['payment_finished_at'],
 };
 
 /// Reads the request body as a JSON object. Returns null when the body is
@@ -1402,17 +1488,17 @@ const orderStatuses = {
   statusCancelled,
 };
 
-/// The status of a confirmed transfer order (either method). Never accepted
-/// by POST; reached by `confirm-payment` (static only) or a staff PATCH
-/// (either transfer method, never cash). Keep in sync by hand with
+/// The money was received and the order is in the kitchen queue. Never
+/// accepted by POST; reached by `confirm-payment` (static only) or a staff
+/// PATCH (any payment method). Keep in sync by hand with
 /// `OrderStatus` in lib/shared/models/order.dart.
 const statusPaid = 'paid';
 
 /// The status of a served order; the Excel reports count only these.
 const statusFinished = 'finished';
 
-/// The status of an unpaid order. A bank transfer order gets it only through
-/// POST; staff may also put a cash order there.
+/// The status of an unpaid order: every new order, cash or transfer, starts
+/// here. Staff may also put a cash or `bank_transfer_static` order back.
 const statusAwaitingPayment = 'awaiting_payment';
 
 /// The status staff cancel to, and the expiry sweep sets.
@@ -1456,7 +1542,8 @@ const expirySweepInterval = Duration(seconds: 15);
 const defaultSsePingInterval = Duration(seconds: 30);
 
 // The exact keys allowed in a POSTed order, order line and topping. Any other
-// key is refused by [_hasKeys], so a client can never send `paymentDueAt`.
+// key is refused by [_hasKeys], so a client can never send `paymentDueAt` or
+// `paymentFinishedAt`.
 // The line and topping `id` are listed as optional only so a missing one gets
 // its own 400 text in [_orderProblem]; they are required (MENU-DB3).
 const _orderRequired = {'id', 'customerName', 'items', 'status', 'placedAt'};
@@ -1497,10 +1584,9 @@ const maxPrice = 1000000;
 /// Checks that [order] has exactly the shape of `Order.toJson()` (plus the
 /// optional `paymentMethod`) and obeys the limits above: id, name, status,
 /// payment method, `placedAt`, line count, quantity and prices, and an `id`
-/// on every line and topping. Also that the method and status agree (`cash`
-/// needs `preparing`; `bank_transfer` and `bank_transfer_static` need
-/// `awaiting_payment`). The client's names and prices are only shape-checked
-/// here; [_priceFromMenu] replaces them, and the transfer total above 0 is
+/// on every line and topping. Also that the method and status agree (every
+/// method needs `awaiting_payment`). The client's names and prices are only
+/// shape-checked here; [_priceFromMenu] replaces them, and the transfer total above 0 is
 /// checked on the menu prices after that.
 /// Returns a short message naming the first problem, or null if valid.
 /// Messages are fixed strings — request data is never echoed back.
@@ -1573,8 +1659,8 @@ String? _orderProblem(Map<String, dynamic> order) {
   // Method and status must agree (the client still sends the status). The
   // total above 0 for a transfer order is checked later, from the menu
   // prices (MENU-DB3), after the menu checks.
-  if (method == paymentCash && status != 'preparing') {
-    return 'a cash order must have status preparing';
+  if (method == paymentCash && status != statusAwaitingPayment) {
+    return 'a cash order must have status awaiting_payment';
   }
   if (method == paymentBankTransfer && status != statusAwaitingPayment) {
     return 'a bank_transfer order must have status awaiting_payment';

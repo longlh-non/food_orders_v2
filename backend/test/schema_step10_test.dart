@@ -70,7 +70,7 @@ void main() {
 
       migrate(db);
 
-      expect(db.userVersion, 13);
+      expect(db.userVersion, 14);
       final after = db.select('SELECT rowid, * FROM orders ORDER BY rowid');
       expect(after.length, _rows.length);
       expect(after.map((r) => r['id']), _rows.reversed.map((r) => r.$1));
@@ -89,7 +89,8 @@ void main() {
         }
       }
       // Same column names and order as before, plus step 13's
-      // `customer_key_hash` at the end (NULL for every old row).
+      // `customer_key_hash` and step 14's `payment_finished_at` at the end
+      // (NULL for every old row).
       expect(db.select('SELECT * FROM orders').columnNames, [
         'id',
         'customer_name',
@@ -99,6 +100,7 @@ void main() {
         'payment_method',
         'payment_due_at',
         'customer_key_hash',
+        'payment_finished_at',
       ]);
       expect(
         db
@@ -140,7 +142,7 @@ void main() {
       );
       final before = db.select('SELECT rowid, * FROM orders ORDER BY rowid');
       migrate(db);
-      expect(db.userVersion, 13);
+      expect(db.userVersion, 14);
       final after = db.select('SELECT rowid, * FROM orders ORDER BY rowid');
       expect(after.length, before.length);
       expect(after.last['payment_method'], 'bank_transfer_static');
@@ -190,7 +192,7 @@ void main() {
 
       migrate(db);
 
-      expect(db.userVersion, 13);
+      expect(db.userVersion, 14);
       final rows = db.select('SELECT * FROM orders ORDER BY rowid');
       expect(rows.map((r) => r['status']), ['finished', 'preparing']);
       expect(rows.map((r) => r['payment_method']), ['cash', 'bank_transfer']);

@@ -39,7 +39,8 @@ Database openDatabase(String path) {
 /// 11 the `staff_sessions` table (token hashes only);
 /// 12 the `order_status_log` table (who changed which order's status);
 /// 13 `orders.customer_key_hash` (SHA-256 of the customer order key) with a
-/// unique index.
+/// unique index;
+/// 14 `orders.payment_finished_at` (when the payment was finished).
 ///
 /// Before starting a backend whose code adds a step, stop the backend and
 /// make a dated backup of the database file (`CLAUDE.md`, "Storage"): a
@@ -438,6 +439,23 @@ void migrate(Database db) {
         'ON orders(customer_key_hash)',
       );
       db.userVersion = 13;
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  // Step 14: when the payment was finished (`paymentFinishedAt`), an ISO-8601
+  // UTC string from the server clock, set by `orders_api.dart` when an order
+  // leaves `awaiting_payment`. Every existing order gets NULL; there is no
+  // backfill from `order_status_log`. Nothing else changes. Make the dated
+  // backup first: this step can't be undone without it.
+  if (db.userVersion < 14) {
+    db.execute('BEGIN');
+    try {
+      db.execute('ALTER TABLE orders ADD COLUMN payment_finished_at TEXT');
+      db.userVersion = 14;
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');

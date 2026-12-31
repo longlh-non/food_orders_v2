@@ -102,6 +102,10 @@ MockClient serverFor(
   );
 });
 
+/// The thank-you after a cash order.
+const cashThanks =
+    'Cảm ơn An! Quán đã nhận đơn và sẽ xác nhận thanh toán của bạn.';
+
 void main() {
   void reset() {
     Cart.instance.clear();
@@ -355,7 +359,7 @@ void main() {
     expect(MyOrders.instance.keyFor(id), isNotNull);
     expect(Cart.instance.isEmpty, isTrue);
     expect(find.byType(CartPage), findsNothing);
-    expect(find.text('Đặt hàng thành công, An!'), findsOneWidget);
+    expect(find.text(cashThanks), findsOneWidget);
     expect(find.textContaining(MyOrders.instance.keyFor(id)!), findsNothing);
     expect(MyOrders.instance.orders.map((o) => o.id), [id]);
   });
@@ -366,21 +370,22 @@ void main() {
   Future<void> chooseTransfer(WidgetTester tester) =>
       chooseMethod(tester, 'Chuyển khoản VietQR');
 
-  testWidgets('Tiền mặt chosen: posts cash + preparing, no paymentDueAt', (
-    tester,
-  ) async {
-    final sent = await openCart(tester, (r) async => echo(r));
-    expect(find.text('Tiền mặt'), findsOneWidget);
+  testWidgets(
+    'Tiền mặt chosen: posts cash + awaiting_payment, no paymentDueAt',
+    (tester) async {
+      final sent = await openCart(tester, (r) async => echo(r));
+      expect(find.text('Tiền mặt'), findsOneWidget);
 
-    await checkout(tester);
-    await tester.pumpAndSettle();
+      await checkout(tester);
+      await tester.pumpAndSettle();
 
-    final posted = body(sent.single);
-    expect(posted['paymentMethod'], 'cash');
-    expect(posted['status'], 'preparing');
-    expect(posted.containsKey('paymentDueAt'), isFalse);
-    expect(find.text('Đặt hàng thành công, An!'), findsOneWidget);
-  });
+      final posted = body(sent.single);
+      expect(posted['paymentMethod'], 'cash');
+      expect(posted['status'], 'awaiting_payment');
+      expect(posted.containsKey('paymentDueAt'), isFalse);
+      expect(find.text(cashThanks), findsOneWidget);
+    },
+  );
 
   testWidgets('two choices: cash and "Chuyển khoản"; the old transfer is '
       'not offered', (tester) async {
@@ -514,7 +519,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(body(sent.single)['paymentMethod'], 'cash');
-      expect(body(sent.single)['status'], 'preparing');
+      expect(body(sent.single)['status'], 'awaiting_payment');
       expect(find.byType(PaymentQrPage), findsNothing);
       expect(find.byType(StaticQrPaymentPage), findsNothing);
     });
@@ -930,7 +935,7 @@ void main() {
         find.text('Không thể đặt hàng. Vui lòng thử lại.'),
         findsOneWidget,
       );
-      expect(find.text('Đặt hàng thành công, An!'), findsNothing);
+      expect(find.text(cashThanks), findsNothing);
       expect(Cart.instance.lines.values.single, 1);
       expect(find.widgetWithText(TextField, 'An'), findsOneWidget);
       expect(MyOrders.instance.ids, isEmpty);
@@ -1352,7 +1357,7 @@ void main() {
       await checkout(tester);
       await tester.pumpAndSettle();
       expect(body(sent.single)['paymentMethod'], 'cash');
-      expect(body(sent.single)['status'], 'preparing');
+      expect(body(sent.single)['status'], 'awaiting_payment');
       handle.dispose();
     });
   }
@@ -1680,34 +1685,35 @@ void main() {
       );
     }
 
-    testWidgets('confirming a cash order posts the same body as before', (
-      tester,
-    ) async {
-      final sent = await openCart(tester, (r) async => echo(r));
-      fillCart();
-      await tester.pump();
-      await checkout(tester);
+    testWidgets(
+      'confirming a cash order posts the whole cart, awaiting payment',
+      (tester) async {
+        final sent = await openCart(tester, (r) async => echo(r));
+        fillCart();
+        await tester.pump();
+        await checkout(tester);
 
-      final posted = body(sent.single);
-      expect(posted['customerName'], 'An');
-      expect(posted['status'], 'preparing');
-      expect(posted['paymentMethod'], 'cash');
-      expect(posted.containsKey('paymentDueAt'), isFalse);
-      final items = posted['items'] as List;
-      expect(items, hasLength(2));
-      expect((items[0] as Map)['id'], 'xoi-thit');
-      expect((items[0] as Map)['quantity'], 2);
-      expect(
-        ((items[0] as Map)['toppings'] as List).map((t) => (t as Map)['id']),
-        ['them-cha', 'them-trung'],
-      );
-      expect((items[1] as Map)['id'], 'tra-da');
-      expect(find.text('Đặt hàng thành công, An!'), findsOneWidget);
-      // The server agrees with the confirmed total: no explanation.
-      expect(find.textContaining('khác'), findsNothing);
-      expect(Cart.instance.isEmpty, isTrue);
-      expect(find.byType(CartPage), findsNothing);
-    });
+        final posted = body(sent.single);
+        expect(posted['customerName'], 'An');
+        expect(posted['status'], 'awaiting_payment');
+        expect(posted['paymentMethod'], 'cash');
+        expect(posted.containsKey('paymentDueAt'), isFalse);
+        final items = posted['items'] as List;
+        expect(items, hasLength(2));
+        expect((items[0] as Map)['id'], 'xoi-thit');
+        expect((items[0] as Map)['quantity'], 2);
+        expect(
+          ((items[0] as Map)['toppings'] as List).map((t) => (t as Map)['id']),
+          ['them-cha', 'them-trung'],
+        );
+        expect((items[1] as Map)['id'], 'tra-da');
+        expect(find.text(cashThanks), findsOneWidget);
+        // The server agrees with the confirmed total: no explanation.
+        expect(find.textContaining('khác'), findsNothing);
+        expect(Cart.instance.isEmpty, isTrue);
+        expect(find.byType(CartPage), findsNothing);
+      },
+    );
 
     testWidgets('a double tap on "Thanh toán" sends one order and pops once', (
       tester,
@@ -2032,7 +2038,7 @@ void main() {
       expect(xoi['id'], 'xoi-thit');
       expect(xoi['quantity'], 2);
       expect(xoi['toppings'] ?? const [], isEmpty);
-      expect(find.text('Đặt hàng thành công, An!'), findsOneWidget);
+      expect(find.text(cashThanks), findsOneWidget);
     });
 
     testWidgets('the menu page refreshing the cart first does not hide the '
@@ -2133,7 +2139,7 @@ void main() {
       expect(sent, hasLength(1));
       final first = (body(sent.single)['items'] as List).first as Map;
       expect(first['price'], 27000);
-      expect(find.text('Đặt hàng thành công, An!'), findsOneWidget);
+      expect(find.text(cashThanks), findsOneWidget);
       // What was confirmed is what the server charged: no extra message.
       expect(find.textContaining('khác'), findsNothing);
     });
@@ -2153,7 +2159,7 @@ void main() {
       });
       await checkout(tester);
       expect(sent, hasLength(1));
-      expect(find.text('Đặt hàng thành công, An!'), findsOneWidget);
+      expect(find.text(cashThanks), findsOneWidget);
       // The thank-you goes first (4 s), then the explanation.
       await tester.pump(const Duration(seconds: 5));
       await tester.pump(const Duration(milliseconds: 500));

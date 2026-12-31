@@ -377,8 +377,8 @@ class _PaymentQrPageState extends State<PaymentQrPage> {
     }
     switch (order.status) {
       case OrderStatus.awaiting_payment:
-        // A cash order staff moved to `awaiting_payment` (SF16): nothing to
-        // pay online and nothing the server will settle, so no spinner.
+        // A cash order (also one just switched to cash): nothing to pay
+        // online and nothing the server will settle, so no spinner.
         if (order.paymentMethod == PaymentMethod.cash) {
           return _message(
             context,

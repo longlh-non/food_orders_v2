@@ -192,7 +192,7 @@ void main() {
                   'price': 4000,
                 },
               ],
-              'status': 'preparing',
+              'status': 'awaiting_payment',
               'placedAt': '2026-11-09T12:00:00.000',
             }),
           ),
@@ -232,7 +232,7 @@ void main() {
   group('schema steps 2 and 3 (menu_items, toppings)', () {
     // Now 6: later steps run too (4 nibble, 5 pictures, 6 sold out).
     test('a fresh database ends at user_version 11 with the real menu', () {
-      expect(db.userVersion, 13);
+      expect(db.userVersion, 14);
       expect(
         db.select('SELECT id FROM menu_items'),
         hasLength(seedMenu.length),
@@ -281,7 +281,7 @@ void main() {
 
         migrate(v1);
 
-        expect(v1.userVersion, 13);
+        expect(v1.userVersion, 14);
         expect(
           v1.select('SELECT id FROM menu_items'),
           hasLength(seedMenu.length),
@@ -375,7 +375,7 @@ void main() {
       migrate(v2);
 
       final ids = v2.select('SELECT id FROM menu_items').map((r) => r['id']);
-      expect(v2.userVersion, 13);
+      expect(v2.userVersion, 14);
       for (final old in removedInStep3) {
         expect(ids, isNot(contains(old)), reason: old);
       }
@@ -406,7 +406,7 @@ void main() {
 
       final row = v2.select("SELECT name FROM menu_items WHERE id = 'tra-da'");
       expect(row.single['name'], 'Owner item');
-      expect(v2.userVersion, 13);
+      expect(v2.userVersion, 14);
     });
 
     test('a failed step 3 rolls back completely and leaves version 2', () {
@@ -598,7 +598,7 @@ void main() {
     ];
 
     test('a fresh database (now version 10) has no Ăn vặt items', () {
-      expect(db.userVersion, 13);
+      expect(db.userVersion, 14);
       expect(
         db.select('SELECT id FROM menu_items'),
         hasLength(seedMenu.length),
@@ -620,7 +620,7 @@ void main() {
 
       // Steps 5 and 6 run too and add `image` (NULL) and `available` (1);
       // every other column is kept.
-      expect(v3.userVersion, 13);
+      expect(v3.userVersion, 14);
       expect([
         for (final row in allRows(v3, 'menu_items'))
           Map.of(row)
@@ -669,7 +669,7 @@ void main() {
 
       migrate(v3);
 
-      expect(v3.userVersion, 13);
+      expect(v3.userVersion, 14);
       expect(allRows(v3, 'menu_items'), after);
     });
 
@@ -795,6 +795,8 @@ void main() {
       // Step 13 runs again.
       v4.execute('DROP INDEX orders_customer_key_hash');
       v4.execute('ALTER TABLE orders DROP COLUMN customer_key_hash');
+      // Step 14 runs again.
+      v4.execute('ALTER TABLE orders DROP COLUMN payment_finished_at');
       v4.execute('ALTER TABLE orders DROP COLUMN payment_method');
       v4.execute('ALTER TABLE orders DROP COLUMN payment_due_at');
       v4.execute('ALTER TABLE menu_items DROP COLUMN available');
@@ -901,7 +903,7 @@ void main() {
 
       migrate(v4);
 
-      expect(v4.userVersion, 13);
+      expect(v4.userVersion, 14);
       expect([
         for (final row in allRows(v4, 'menu_items'))
           Map.of(row)
@@ -927,7 +929,7 @@ void main() {
 
       migrate(v4);
 
-      expect(v4.userVersion, 13);
+      expect(v4.userVersion, 14);
       expect(allRows(v4, 'menu_items'), after);
     });
   });
@@ -942,6 +944,8 @@ void main() {
       // Step 13 runs again.
       v5.execute('DROP INDEX orders_customer_key_hash');
       v5.execute('ALTER TABLE orders DROP COLUMN customer_key_hash');
+      // Step 14 runs again.
+      v5.execute('ALTER TABLE orders DROP COLUMN payment_finished_at');
       v5.execute('ALTER TABLE orders DROP COLUMN payment_method');
       v5.execute('ALTER TABLE orders DROP COLUMN payment_due_at');
       v5.execute('ALTER TABLE menu_items DROP COLUMN available');
@@ -1018,7 +1022,7 @@ void main() {
 
       migrate(v5);
 
-      expect(v5.userVersion, 13);
+      expect(v5.userVersion, 14);
       expect([
         for (final row in allRows(v5, 'menu_items'))
           Map.of(row)..remove('available'),
@@ -1054,7 +1058,7 @@ void main() {
 
       migrate(v5);
 
-      expect(v5.userVersion, 13);
+      expect(v5.userVersion, 14);
       expect(allRows(v5, 'menu_items'), after);
     });
   });
@@ -1333,7 +1337,7 @@ void main() {
       );
       first.execute(
         "INSERT INTO orders VALUES ('1', 'Alice', 'preparing', "
-        "'2026-10-30T12:00:00.000', '[]', NULL, NULL, NULL)",
+        "'2026-10-30T12:00:00.000', '[]', NULL, NULL, NULL, NULL)",
       );
       first.close();
 

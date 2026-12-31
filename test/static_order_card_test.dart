@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_orders/restaurant/pages/order_status_dialogs.dart';
 import 'package:food_orders/restaurant/pages/orders_page.dart';
-import 'package:food_orders/restaurant/state/staff_session_controller.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
 import 'package:food_orders/shared/api/order_repository.dart';
 import 'package:food_orders/shared/models/order.dart';
@@ -13,12 +12,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'helpers/l10n_app.dart';
+import 'helpers/orders_page.dart';
 import 'helpers/staff_session.dart';
 
 // qr-static-restaurant-orders: how staff see and confirm a no-amount
 // (bank_transfer_static) order, and the `paid` status.
-
-const checkPaid = 'Vui lòng kiểm tra nếu đơn hàng đã được thanh toán';
 
 final now = DateTime.utc(2026, 11, 19, 10);
 
@@ -44,14 +42,12 @@ http.Response json(Object body, [int status = 200]) => http.Response.bytes(
 );
 
 Finder confirmButton() =>
-    find.widgetWithText(OutlinedButton, 'Đã nhận chuyển khoản');
-Finder switchButton() =>
-    find.widgetWithText(OutlinedButton, 'Chuyển sang tiền mặt');
-Finder cancelButton() => find.widgetWithText(TextButton, 'Hủy đơn');
+    find.widgetWithText(FilledButton, 'Đã nhận thanh toán');
+Finder methodButton() =>
+    find.widgetWithText(TextButton, 'Đổi phương thức thanh toán');
+Finder cancelButton() => find.widgetWithText(OutlinedButton, 'Hủy đơn này');
 Finder pickerButton() => find.widgetWithText(TextButton, 'Đổi trạng thái');
 Finder mainButton() => find.widgetWithText(FilledButton, 'Đánh dấu đã phục vụ');
-Finder yes() => find.widgetWithText(FilledButton, 'Xác nhận');
-Finder no() => find.widgetWithText(TextButton, 'Quay lại');
 
 void main() {
   late List<http.Request> posts;
@@ -61,16 +57,22 @@ void main() {
     useFakeStaffSession();
     posts = [];
     onPost = (r) async {
-      final id = r.url.pathSegments[r.url.pathSegments.length - 2];
+      final patch = r.method == 'PATCH';
+      final segments = r.url.pathSegments;
+      final id = segments[segments.length - (patch ? 1 : 2)];
       final current = OrderRepository.instance.orders.firstWhere(
         (o) => o.id == id,
       );
-      final action = r.url.pathSegments.last;
+      if (patch) {
+        final status = (jsonDecode(r.body) as Map)['status'] as String;
+        return json(
+          current.copyWith(status: OrderStatus.values.byName(status)).toJson(),
+        );
+      }
       return json(
-        switch (action) {
-          'confirm-payment' => current.copyWith(status: OrderStatus.paid),
+        switch (segments.last) {
           'staff-switch-to-cash' => current.copyWith(
-            status: OrderStatus.preparing,
+            status: OrderStatus.awaiting_payment,
             paymentMethod: PaymentMethod.cash,
           ),
           _ => current,
@@ -118,8 +120,8 @@ void main() {
   }
 
   group('an awaiting static order', () {
-    testWidgets('label, unpaid chip, total, the two payment buttons then '
-        'cancel; no DH line, no expired state; counts in the badge', (
+    testWidgets('label, unpaid chip, total, the three unpaid buttons in '
+        'order; no DH line, no expired state; counts in the badge', (
       tester,
     ) async {
       await pump(tester, [make('order-482913', OrderStatus.awaiting_payment)]);
@@ -131,113 +133,14 @@ void main() {
       expect(find.text('Hết hạn thanh toán'), findsNothing);
       expect(find.text('Đã giao'), findsNothing);
       expect(confirmButton(), findsOneWidget);
-      expect(switchButton(), findsOneWidget);
+      expect(methodButton(), findsOneWidget);
       expect(cancelButton(), findsOneWidget);
       final confirm = tester.getTopLeft(confirmButton());
-      final cash = tester.getTopLeft(switchButton());
       final cancel = tester.getTopLeft(cancelButton());
-      // Reading order: confirm first, then cash. At 800 px the test font
-      // (square glyphs) makes the two buttons too wide for one row, so they
-      // may wrap onto two lines instead of sitting side by side.
-      expect(
-        confirm.dy < cash.dy || (confirm.dy == cash.dy && confirm.dx < cash.dx),
-        isTrue,
-      );
-      expect(cancel.dy, greaterThan(cash.dy));
-      expect(find.text('1'), findsOneWidget); // badge
-    });
-
-    testWidgets('"Đã nhận chuyển khoản" asks the check-payment question; No '
-        'sends nothing; Yes confirms with the session and the card becomes '
-        'paid', (tester) async {
-      await pump(tester, [make('order-0001', OrderStatus.awaiting_payment)]);
-      await tester.tap(confirmButton());
-      await tester.pumpAndSettle();
-      expect(find.text(checkPaid), findsOneWidget);
-      await tester.tap(no());
-      await tester.pumpAndSettle();
-      expect(posts, isEmpty);
-
-      await tester.tap(confirmButton());
-      await tester.pumpAndSettle();
-      await tester.tap(yes());
-      await tester.pumpAndSettle();
-      expect(posts.single.url.path, '/api/orders/order-0001/confirm-payment');
-      expect(posts.single.headers['X-Staff-Session'], fakeStaffToken);
-      // The card is paid now: paid chip, main button, no payment buttons.
-      expect(find.text('Đã thanh toán'), findsOneWidget);
-      expect(mainButton(), findsOneWidget);
-      expect(confirmButton(), findsNothing);
-      expect(find.text('1'), findsOneWidget); // still in the badge
-    });
-
-    testWidgets('a 401 on confirm ends the session; no credential dialog', (
-      tester,
-    ) async {
-      onPost = (_) async => http.Response('x', 401);
-      await pump(tester, [make('order-0001', OrderStatus.awaiting_payment)]);
-      await tester.tap(confirmButton());
-      await tester.pumpAndSettle();
-      await tester.tap(yes());
-      await tester.pumpAndSettle();
-      expect(posts, hasLength(1));
-      expect(StaffSessionController.instance.signedIn, isFalse);
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(find.byType(TextField), findsNothing);
-    });
-
-    testWidgets('an order paid elsewhere while the dialog is open: Yes sends '
-        'nothing', (tester) async {
-      await pump(tester, [make('order-0001', OrderStatus.awaiting_payment)]);
-      await tester.tap(confirmButton());
-      await tester.pumpAndSettle();
-      OrderRepository.instance.setOrdersForTest([
-        make('order-0001', OrderStatus.paid),
-      ]);
-      await tester.pump();
-      await tester.tap(yes());
-      await tester.pumpAndSettle();
-      expect(posts, isEmpty);
-      expect(find.text('Đơn này đã được xử lý'), findsOneWidget);
-    });
-
-    testWidgets('"Chuyển sang tiền mặt" switches with no dialog; the card '
-        'moves on', (tester) async {
-      await pump(tester, [make('order-0001', OrderStatus.awaiting_payment)]);
-      await tester.tap(switchButton());
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(
-        posts.single.url.path,
-        '/api/orders/order-0001/staff-switch-to-cash',
-      );
-      expect(find.text('Tiền mặt'), findsOneWidget);
-      expect(confirmButton(), findsNothing);
-    });
-
-    testWidgets('the old transfer\'s confirm keeps working without a dialog', (
-      tester,
-    ) async {
-      await pump(tester, [
-        make(
-          'order-0001',
-          OrderStatus.awaiting_payment,
-          method: PaymentMethod.bank_transfer,
-          due: now.add(const Duration(minutes: 3)),
-        ),
-      ]);
-      expect(find.textContaining('DH'), findsOneWidget);
-      onPost = (r) async => json(
-        make(
-          'order-0001',
-          OrderStatus.preparing,
-          method: PaymentMethod.bank_transfer,
-        ).toJson(),
-      );
-      await tester.tap(confirmButton());
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(posts, hasLength(1));
+      final method = tester.getTopLeft(methodButton());
+      expect(cancel.dy, greaterThan(confirm.dy));
+      expect(method.dy, greaterThan(cancel.dy));
+      expect(bellCount(1), findsOneWidget); // badge
     });
 
     testWidgets('exactly one cancel button; none on a cancelled one, which '
@@ -249,7 +152,7 @@ void main() {
       expect(cancelButton(), findsNothing);
       expect(pickerButton(), findsNothing);
       expect(confirmButton(), findsNothing);
-      expect(switchButton(), findsNothing);
+      expect(methodButton(), findsNothing);
       expect(find.text('Hết hạn thanh toán'), findsNothing);
     });
 
@@ -260,6 +163,7 @@ void main() {
         width: 360,
         textScale: 2.0,
       );
+      await openWaitingTab(tester);
       expect(tester.takeException(), isNull);
       expect(confirmButton(), findsOneWidget);
       expect(cancelButton(), findsOneWidget);
@@ -273,8 +177,8 @@ void main() {
       'line, and the name gets all the rest (not a fixed share)', (
     tester,
   ) async {
-    // 800 px: the test font draws every character as a square, so a price
-    // only fits within a third of the line on a wide screen here.
+    // 1400 px: the test font draws every character as a square, so a price
+    // only fits within a third of the line in a wide column here.
     await pump(tester, [
       Order(
         id: 'order-0009',
@@ -285,7 +189,7 @@ void main() {
         status: OrderStatus.preparing,
         placedAt: DateTime(2026, 11, 19),
       ),
-    ]);
+    ], width: 1400);
     expect(tester.takeException(), isNull);
     final name = find.text('50× Xôi thịt kho trứng');
     final price = tester.getSize(find.text('1.250.000 VNĐ'));
@@ -301,18 +205,16 @@ void main() {
   });
 
   group('a paid order', () {
-    testWidgets('paid chip and "Đánh dấu đã phục vụ" with the check-payment '
-        'question; counts in the badge', (tester) async {
+    testWidgets('paid chip and "Đánh dấu đã phục vụ", sent at once; counts in '
+        'the badge', (tester) async {
       onPost = (r) async =>
           json(make('order-0001', OrderStatus.finished).toJson());
       await pump(tester, [make('order-0001', OrderStatus.paid)]);
       expect(find.text('Đã thanh toán'), findsOneWidget);
-      expect(find.text('1'), findsOneWidget);
+      expect(bellCount(1), findsOneWidget);
       await tester.tap(mainButton());
       await tester.pumpAndSettle();
-      expect(find.text(checkPaid), findsOneWidget);
-      await tester.tap(yes());
-      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
       expect((jsonDecode(posts.single.body) as Map)['status'], 'finished');
     });
   });
@@ -342,13 +244,14 @@ void main() {
       );
     });
 
-    test('cash: awaiting_payment, never paid', () {
+    test('cash: awaiting_payment and paid both offered', () {
       expect(
         allowedTargets(
           make('a', OrderStatus.preparing, method: PaymentMethod.cash),
         ),
         [
           OrderStatus.awaiting_payment,
+          OrderStatus.paid,
           OrderStatus.finished,
           OrderStatus.cancelled,
         ],
@@ -357,63 +260,6 @@ void main() {
 
     test('cancelled: none', () {
       expect(allowedTargets(make('a', OrderStatus.cancelled)), isEmpty);
-    });
-
-    test(
-      'paid needs a confirmation, preparing and awaiting_payment don\'t',
-      () {
-        expect(needsConfirmation(OrderStatus.paid), isTrue);
-        expect(needsConfirmation(OrderStatus.preparing), isFalse);
-        expect(needsConfirmation(OrderStatus.awaiting_payment), isFalse);
-      },
-    );
-  });
-
-  group('the picker on a static card', () {
-    Finder option(String label) => find.descendant(
-      of: find.byType(SimpleDialog),
-      matching: find.text(label),
-    );
-
-    testWidgets('picking preparing sends at once; picking paid asks first', (
-      tester,
-    ) async {
-      final patches = <http.Request>[];
-      onPost = (r) async => http.Response('x', 500);
-      OrderRepository.instance.setApiForTest(
-        OrderApiClient(
-          client: MockClient((r) async {
-            if (r.method == 'GET') return json([]);
-            patches.add(r);
-            final body = jsonDecode(r.body) as Map<String, dynamic>;
-            return json(
-              make(
-                'order-0001',
-                OrderStatus.values.byName(body['status'] as String),
-              ).toJson(),
-            );
-          }),
-        ),
-      );
-      await pump(tester, [make('order-0001', OrderStatus.awaiting_payment)]);
-      await tester.tap(pickerButton());
-      await tester.pumpAndSettle();
-      expect(option('Đã thanh toán'), findsOneWidget);
-      expect(option('Đang chuẩn bị'), findsOneWidget);
-      expect(option('Chờ thanh toán'), findsNothing);
-      await tester.tap(option('Đã thanh toán'));
-      await tester.pumpAndSettle();
-      expect(find.text(checkPaid), findsOneWidget);
-      await tester.tap(no());
-      await tester.pumpAndSettle();
-      expect(patches, isEmpty);
-
-      await tester.tap(pickerButton());
-      await tester.pumpAndSettle();
-      await tester.tap(option('Đang chuẩn bị'));
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
-      expect((jsonDecode(patches.single.body) as Map)['status'], 'preparing');
     });
   });
 
@@ -467,7 +313,7 @@ void main() {
         make('order-0002', OrderStatus.awaiting_payment),
       ]);
       expect(tester.takeException(), isNull);
-      expect(find.text('2'), findsOneWidget);
+      expect(bellCount(2), findsOneWidget);
       expect(find.text('Hết hạn thanh toán'), findsNothing);
     });
   });

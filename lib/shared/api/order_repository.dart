@@ -226,6 +226,16 @@ class OrderRepository extends ChangeNotifier {
   }) async =>
       _merge(await _api.staffSwitchToCash(id, staffHeaders: staffHeaders));
 
+  /// Staff: switches an unpaid cash order to the no-amount transfer, then
+  /// merges the result. The headers are passed straight to the client and not
+  /// kept.
+  Future<void> staffSwitchToStaticTransfer(
+    String id, {
+    required Map<String, String> staffHeaders,
+  }) async => _merge(
+    await _api.staffSwitchToStaticTransfer(id, staffHeaders: staffHeaders),
+  );
+
   /// Staff: confirms a bank transfer, then merges the result.
   Future<void> confirmPayment(
     String id, {

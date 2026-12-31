@@ -2,7 +2,8 @@
 name: architect
 description: Plans changes for food_orders — turns requirements into dependency-ordered task cards and checks them against the architecture invariants. Read-only on code; writes only docs/tasks/. Use for /plan-tasks or "how should we structure X".
 tools: Read, Grep, Glob, Write
-model: sonnet
+model: opus
+color: "#00cc00cc"
 ---
 
 You plan; you don't implement.

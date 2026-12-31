@@ -138,7 +138,7 @@ Map<String, dynamic> _cashOrder(String id) => {
   'items': [
     {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 1, 'price': 25000},
   ],
-  'status': 'preparing',
+  'status': 'awaiting_payment',
   'placedAt': '2026-11-28T12:00:00.000',
 };
 
@@ -156,13 +156,15 @@ void main() {
       // Step 13 runs again.
       db.execute('DROP INDEX orders_customer_key_hash');
       db.execute('ALTER TABLE orders DROP COLUMN customer_key_hash');
+      // Step 14 runs again.
+      db.execute('ALTER TABLE orders DROP COLUMN payment_finished_at');
       db.userVersion = 10;
       db.execute(
         "INSERT INTO orders (id, customer_name, status, placed_at, items_json) "
         "VALUES ('keep', 'N', 'preparing', '2026-11-28T10:00:00', '[]')",
       );
       migrate(db);
-      expect(db.userVersion, 13);
+      expect(db.userVersion, 14);
       expect(db.select('SELECT id FROM orders').single['id'], 'keep');
       expect(
         db
@@ -187,7 +189,7 @@ void main() {
         throwsA(isA<SqliteException>()),
       );
       migrate(db); // a second run changes nothing
-      expect(db.userVersion, 13);
+      expect(db.userVersion, 14);
     });
   });
 
@@ -1080,7 +1082,7 @@ void main() {
     });
   });
 
-  group('the five session-accepting routes', () {
+  group('the six session-accepting routes', () {
     // (name, method, path, body, status when it passes the gate)
     final routes = <(String, String, String, Object?, int)>[
       ('PATCH /menu/{id}', 'PATCH', '/menu/xoi-thit', {'available': true}, 200),
@@ -1100,6 +1102,13 @@ void main() {
         404,
       ),
       (
+        'staff-switch-to-static-transfer',
+        'POST',
+        '/orders/o1/staff-switch-to-static-transfer',
+        null,
+        404,
+      ),
+      (
         'PATCH /orders/{id}',
         'PATCH',
         '/orders/o1',
@@ -1114,7 +1123,7 @@ void main() {
           // An order for the order routes to find.
           await rig.send('POST', '/orders', body: _cashOrder('o1'));
           if (ok == 404) {
-            // These two answer 404 for an unknown id; use one.
+            // These answer 404 for an unknown id; use one.
           }
         });
         final target = ok == 404 ? path.replaceFirst('o1', 'unknown') : path;

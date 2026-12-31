@@ -103,6 +103,28 @@ class AppLocalizationsLo extends AppLocalizations {
   String get ordersEmpty => 'ຍັງບໍ່ມີຄຳສັ່ງຊື້. ກຳລັງລໍຖ້າລູກຄ້າ…';
 
   @override
+  String get ordersColumnHandled => 'ຄຳສັ່ງຊື້ທີ່ໄດ້ຮັບແລ້ວ';
+
+  @override
+  String get ordersColumnWaiting => 'ລໍຖ້າຢືນຢັນການຊຳລະ';
+
+  @override
+  String get ordersHandledEmpty => 'ຍັງບໍ່ມີຄຳສັ່ງຊື້ທີ່ໄດ້ຮັບ.';
+
+  @override
+  String get ordersWaitingEmpty => 'ບໍ່ມີຄຳສັ່ງຊື້ທີ່ລໍຖ້າຢືນຢັນການຊຳລະ.';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ຄຳສັ່ງຊື້ລໍຖ້າຢືນຢັນການຊຳລະ',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => 'ແກ້ໄຂເມນູ';
 
   @override
@@ -180,6 +202,9 @@ class AppLocalizationsLo extends AppLocalizations {
 
   @override
   String get orderConfirmTransferReceived => 'ໄດ້ຮັບເງິນໂອນແລ້ວ';
+
+  @override
+  String get orderConfirmCashReceived => 'ໄດ້ຮັບເງິນສົດແລ້ວ';
 
   @override
   String get orderSwitchToCash => 'ປ່ຽນເປັນເງິນສົດ';
@@ -284,6 +309,16 @@ class AppLocalizationsLo extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return 'ຄຳສັ່ງ #$id: ຮ້ານໄດ້ປ່ຽນເປັນໂອນເງິນຜ່ານທະນາຄານ, ກະລຸນາຊຳລະເງິນ';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return 'ຄຳສັ່ງ #$id: ຮ້ານໄດ້ປ່ຽນເປັນເງິນສົດ';
+  }
+
+  @override
   String get customerMenuLoadFailed => 'ບໍ່ສາມາດໂຫຼດເມນູໄດ້';
 
   @override
@@ -352,8 +387,8 @@ class AppLocalizationsLo extends AppLocalizations {
   String get customerTransferOff => 'ການໂອນເງິນຍັງບໍ່ໄດ້ເປີດໃຊ້';
 
   @override
-  String customerOrderPlaced(String name) {
-    return 'ສັ່ງຊື້ສຳເລັດແລ້ວ, $name!';
+  String customerCashOrderPlaced(String name) {
+    return 'ຂອບໃຈ, $name! ຮ້ານໄດ້ຮັບຄຳສັ່ງຊື້ແລ້ວ ແລະ ຈະຢືນຢັນການຊຳລະຂອງທ່ານ.';
   }
 
   @override
@@ -668,4 +703,54 @@ class AppLocalizationsLo extends AppLocalizations {
   @override
   String get paymentStaticSavedToDownloads =>
       'ບັນທຶກ QR ໄວ້ໃນການດາວໂຫຼດຂອງບຣາວເຊີແລ້ວ ທ່ານສາມາດເປີດຮູບນັ້ນ ແລ້ວບັນທຶກລົງໃນຮູບຖ່າຍໄດ້.';
+
+  @override
+  String get orderPaymentReceived => 'ໄດ້ຮັບການຊຳລະແລ້ວ';
+
+  @override
+  String get orderCancelThisOrder => 'ຍົກເລີກອໍເດີນີ້';
+
+  @override
+  String get orderCancelQuestion =>
+      'ທ່ານຕ້ອງການຍົກເລີກອໍເດີນີ້ແທ້ບໍ? ກະລຸນາກວດສອບກັບລູກຄ້າອີກຄັ້ງ.';
+
+  @override
+  String get commonYes => 'ແມ່ນ';
+
+  @override
+  String get commonNo => 'ບໍ່';
+
+  @override
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  ) {
+    return 'ທ່ານໄດ້ຮັບການຊຳລະສຳລັບອໍເດີ $items ຈຳນວນ $total ຂອງລູກຄ້າ $customer ແລ້ວບໍ? ກະລຸນາເລືອກສະຖານະໃໝ່ຂອງອໍເດີ.';
+  }
+
+  @override
+  String orderMoveToStatus(String status) {
+    return 'ປ່ຽນເປັນ $status';
+  }
+
+  @override
+  String get orderCustomerNameMissing => 'ບໍ່ຮູ້ຊື່';
+
+  @override
+  String orderStatusChangeQuestion(String from, String to) {
+    return 'ທ່ານແນ່ໃຈບໍວ່າຕ້ອງການປ່ຽນສະຖານະອໍເດີຈາກ $from ເປັນ $to?';
+  }
+
+  @override
+  String get orderSwitchPaymentMethod => 'ປ່ຽນວິທີຊຳລະເງິນ';
+
+  @override
+  String orderSwitchMethodQuestion(String current, String other) {
+    return 'ທ່ານຕ້ອງການປ່ຽນວິທີຊຳລະເງິນຈາກ $current ເປັນ $other ບໍ?';
+  }
+
+  @override
+  String get orderSwitchStaticNotSetUp =>
+      'ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ QR ໂອນເງິນໃນເຊີບເວີ';
 }

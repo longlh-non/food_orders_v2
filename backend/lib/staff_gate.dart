@@ -29,7 +29,8 @@ const lockoutWindow = Duration(seconds: 60);
 final _printableAscii = RegExp(r'^[\x20-\x7E]+$');
 
 /// The check in front of staff-only routes (the month export, menu writes,
-/// staff switch to cash and confirm payment, order status changes, and the
+/// both staff payment method switches, confirm payment, order status changes,
+/// and the
 /// session-only order feed, see [StaffGate.checkSessionOnly]).
 ///
 /// The backend reads `STAFF_ID` and `STAFF_PASSWORD` from its environment and
@@ -53,7 +54,7 @@ class StaffGate {
   /// A value that is missing or breaks the rules is dropped, which leaves the
   /// gate disabled. [now] is the clock for the lockout; tests inject one.
   ///
-  /// [sessions] are the staff login sessions the five session-accepting
+  /// [sessions] are the staff login sessions the six session-accepting
   /// routes also take (see [check]); without them a request carrying
   /// `X-Staff-Session` is always refused.
   StaffGate({
@@ -105,9 +106,9 @@ class StaffGate {
   /// nothing about the ID or password.
   bool get enabled => _id != null && _password != null;
 
-  /// The staff check for the five routes that also take a session (menu
+  /// The staff check for the six routes that also take a session (menu
   /// price and sold-out, adding a menu item, confirm payment, staff switch to
-  /// cash, order status change). Null when [req] may go on; otherwise the
+  /// cash, staff switch to static transfer, order status change). Null when [req] may go on; otherwise the
   /// 403, 429 or 401 response. Same as [checkRequest] without the session id.
   ///
   /// **If `X-Staff-Session` is present it alone is judged** and the password

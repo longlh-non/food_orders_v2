@@ -115,6 +115,32 @@ class AppLocalizationsRu extends AppLocalizations {
   String get ordersEmpty => 'Заказов пока нет. Ждём клиентов…';
 
   @override
+  String get ordersColumnHandled => 'Принятые заказы';
+
+  @override
+  String get ordersColumnWaiting => 'Ожидают подтверждения оплаты';
+
+  @override
+  String get ordersHandledEmpty => 'Принятых заказов пока нет.';
+
+  @override
+  String get ordersWaitingEmpty =>
+      'Нет заказов, ожидающих подтверждения оплаты.';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count заказа ожидают подтверждения оплаты',
+      many: '$count заказов ожидают подтверждения оплаты',
+      few: '$count заказа ожидают подтверждения оплаты',
+      one: '$count заказ ожидает подтверждения оплаты',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => 'Редактировать меню';
 
   @override
@@ -193,6 +219,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get orderConfirmTransferReceived => 'Перевод получен';
+
+  @override
+  String get orderConfirmCashReceived => 'Наличные получены';
 
   @override
   String get orderSwitchToCash => 'Перейти на наличные';
@@ -303,6 +332,16 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return 'Заказ #$id: заведение изменило оплату на банковский перевод, пожалуйста, оплатите';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return 'Заказ #$id: заведение изменило оплату на наличные';
+  }
+
+  @override
   String get customerMenuLoadFailed => 'Не удалось загрузить меню';
 
   @override
@@ -372,8 +411,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get customerTransferOff => 'Банковский перевод не включён';
 
   @override
-  String customerOrderPlaced(String name) {
-    return 'Заказ оформлен, $name!';
+  String customerCashOrderPlaced(String name) {
+    return 'Спасибо, $name! Заказ получен, заведение подтвердит оплату.';
   }
 
   @override
@@ -693,4 +732,54 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get paymentStaticSavedToDownloads =>
       'QR-код сохранён в загрузках браузера. Вы можете открыть его там и сохранить в свои фото.';
+
+  @override
+  String get orderPaymentReceived => 'Оплата получена';
+
+  @override
+  String get orderCancelThisOrder => 'Отменить этот заказ';
+
+  @override
+  String get orderCancelQuestion =>
+      'Вы действительно хотите отменить этот заказ? Уточните ещё раз у клиента.';
+
+  @override
+  String get commonYes => 'Да';
+
+  @override
+  String get commonNo => 'Нет';
+
+  @override
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  ) {
+    return 'Вы получили оплату за заказ: $items, сумма $total, клиент: $customer? Выберите новый статус заказа.';
+  }
+
+  @override
+  String orderMoveToStatus(String status) {
+    return 'Перевести в статус «$status»';
+  }
+
+  @override
+  String get orderCustomerNameMissing => 'имя не указано';
+
+  @override
+  String orderStatusChangeQuestion(String from, String to) {
+    return 'Вы уверены, что хотите изменить статус заказа с «$from» на «$to»?';
+  }
+
+  @override
+  String get orderSwitchPaymentMethod => 'Изменить способ оплаты';
+
+  @override
+  String orderSwitchMethodQuestion(String current, String other) {
+    return 'Изменить способ оплаты с «$current» на «$other»?';
+  }
+
+  @override
+  String get orderSwitchStaticNotSetUp =>
+      'QR-код для перевода не настроен на сервере';
 }

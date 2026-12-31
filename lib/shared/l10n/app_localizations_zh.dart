@@ -102,6 +102,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ordersEmpty => '还没有订单，正在等待顾客…';
 
   @override
+  String get ordersColumnHandled => '已接订单';
+
+  @override
+  String get ordersColumnWaiting => '等待确认付款';
+
+  @override
+  String get ordersHandledEmpty => '还没有已接订单。';
+
+  @override
+  String get ordersWaitingEmpty => '没有等待确认付款的订单。';
+
+  @override
+  String ordersWaitingCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个订单等待确认付款',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get ordersEditMenuTooltip => '编辑菜单';
 
   @override
@@ -176,6 +198,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get orderConfirmTransferReceived => '已收到转账';
+
+  @override
+  String get orderConfirmCashReceived => '已收到现金';
 
   @override
   String get orderSwitchToCash => '改为现金支付';
@@ -279,6 +304,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return '订单 #$id：店家已改为银行转账，请付款';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return '订单 #$id：店家已改为现金支付';
+  }
+
+  @override
   String get customerMenuLoadFailed => '无法加载菜单';
 
   @override
@@ -347,8 +382,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get customerTransferOff => '尚未开通银行转账';
 
   @override
-  String customerOrderPlaced(String name) {
-    return '下单成功，$name！';
+  String customerCashOrderPlaced(String name) {
+    return '谢谢，$name！店家已收到你的订单，并会确认你的付款。';
   }
 
   @override
@@ -647,4 +682,52 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get paymentStaticSavedToDownloads => '二维码已保存到浏览器的下载内容。您可以在那里打开并保存到相册。';
+
+  @override
+  String get orderPaymentReceived => '已收到付款';
+
+  @override
+  String get orderCancelThisOrder => '取消此订单';
+
+  @override
+  String get orderCancelQuestion => '您确定要取消此订单吗？请再次与顾客确认。';
+
+  @override
+  String get commonYes => '是';
+
+  @override
+  String get commonNo => '否';
+
+  @override
+  String orderPaymentReceivedQuestion(
+    String items,
+    String total,
+    String customer,
+  ) {
+    return '您是否已收到顾客 $customer 的订单付款（$items，金额 $total）？请选择订单的新状态。';
+  }
+
+  @override
+  String orderMoveToStatus(String status) {
+    return '改为“$status”';
+  }
+
+  @override
+  String get orderCustomerNameMissing => '姓名未知';
+
+  @override
+  String orderStatusChangeQuestion(String from, String to) {
+    return '确定要将订单状态从“$from”改为“$to”吗？';
+  }
+
+  @override
+  String get orderSwitchPaymentMethod => '更改付款方式';
+
+  @override
+  String orderSwitchMethodQuestion(String current, String other) {
+    return '要将付款方式从“$current”改为“$other”吗？';
+  }
+
+  @override
+  String get orderSwitchStaticNotSetUp => '服务器上尚未设置转账二维码';
 }

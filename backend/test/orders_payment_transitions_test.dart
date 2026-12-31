@@ -31,7 +31,7 @@ Map<String, dynamic> _order(String id, {Map<String, dynamic>? extra}) => {
   'items': [
     {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
   ],
-  'status': 'preparing',
+  'status': 'awaiting_payment',
   'placedAt': '2026-11-19T12:00:00.000',
   ...?extra,
 };
@@ -176,7 +176,7 @@ void main() {
         );
         clock = due.add(const Duration(hours: 1));
         expect(api.expireOverdue(), 3);
-        expect((await get('cash'))['status'], 'preparing');
+        expect((await get('cash'))['status'], 'awaiting_payment');
         expect((await get('paid'))['status'], 'preparing');
         final sc = await get('staffcancel');
         expect(sc['status'], 'cancelled');
@@ -195,7 +195,7 @@ void main() {
         expect((await renew('r')).statusCode, 200);
         clock = due.add(const Duration(seconds: 1));
         expect(api.expireOverdue(), 0);
-        await expectStays('s', 'preparing');
+        await expectStays('s', 'awaiting_payment');
         await expectStays('r', 'awaiting_payment');
       },
     );
@@ -265,14 +265,14 @@ void main() {
   });
 
   group('customer switch-to-cash', () {
-    test('live order -> cash + preparing, deadline cleared', () async {
+    test('live order -> cash + awaiting_payment, deadline cleared', () async {
       await place(_transfer('t'));
       final r = await customerSwitch('t');
       expect(r.statusCode, 200);
       final o = await json(r);
       expect(o['paymentMethod'], 'cash');
       expect(o['paymentDueAt'], isNull);
-      expect(o['status'], 'preparing');
+      expect(o['status'], 'awaiting_payment');
       expect((await customerSwitch('t')).statusCode, 409);
     });
 
@@ -406,12 +406,12 @@ void main() {
   });
 
   group('races', () {
-    test('renew then staff switch -> cash preparing', () async {
+    test('renew then staff switch -> cash awaiting_payment', () async {
       await expire('t');
       expect((await renew('t')).statusCode, 200);
       expect((await staffSwitch('t')).statusCode, 200);
       expect((await get('t'))['paymentMethod'], 'cash');
-      await expectStays('t', 'preparing');
+      await expectStays('t', 'awaiting_payment');
     });
 
     test('staff switch then renew -> 409', () async {
@@ -487,7 +487,7 @@ void main() {
       expect(r.statusCode, 200);
       final o = await json(r);
       expect(o['paymentMethod'], 'cash');
-      expect(o['status'], 'preparing');
+      expect(o['status'], 'awaiting_payment');
       expect(o['paymentDueAt'], isNull);
     });
 
@@ -573,9 +573,9 @@ void main() {
       't:awaiting_payment',
       't:preparing',
       'u:awaiting_payment',
-      'u:preparing',
+      'u:awaiting_payment',
       'v:awaiting_payment',
-      'v:preparing',
+      'v:awaiting_payment',
     ]);
   });
 

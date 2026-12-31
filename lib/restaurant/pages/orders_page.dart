@@ -16,36 +16,24 @@ import 'menu_edit_page.dart';
 import 'order_status_dialogs.dart';
 import 'staff_action.dart';
 
-/// The two staff payment actions a card can offer, each a separate backend
-/// route (`restaurant-confirm-bank-transfer`).
-enum PaymentAction {
-  /// "Đã nhận chuyển khoản": the bank transfer arrived, only while the order
-  /// is still live and waiting (never on an expired one — a late transfer is
-  /// checked and refunded by hand).
-  confirm,
-
-  /// "Chuyển sang tiền mặt": make it a cash order, from either a live
-  /// waiting order or one the server cancelled by expiry. No time limit for
-  /// staff (PAY13).
-  switchToCash,
-}
-
 /// The fixed message staff see for a failed staff action, in the language
 /// of [l10n], or null when there is nothing to show (success, or a 401 that
 /// already brought up the login screen). It is chosen only by [outcome], so
-/// the server's own text is never shown. [otherText] is the text for any
-/// other failure and [conflictText] the one for a 409 (both differ between
-/// status changes and payment actions).
+/// the server's own text is never shown. [conflictText] is the text for a
+/// 409, [notSetUpText] for a 503 and [otherText] for any other failure; they
+/// differ between the buttons.
 String? _staffOutcomeText(
   StaffActionOutcome outcome,
   AppLocalizations l10n, {
   required String otherText,
   required String conflictText,
+  required String notSetUpText,
 }) => switch (outcome) {
   StaffActionOutcome.ok || StaffActionOutcome.sessionEnded => null,
   StaffActionOutcome.disabled => l10n.payDisabled,
   StaffActionOutcome.tooManyTries => l10n.payTryLater,
   StaffActionOutcome.conflict => conflictText,
+  StaffActionOutcome.notSetUp => notSetUpText,
   StaffActionOutcome.other => otherText,
 };
 
@@ -72,19 +60,22 @@ String transferReference(String orderId) {
 /// Home screen for the restaurant app.
 ///
 /// Three jobs:
-///   1. List incoming orders newest-first with status and payment method.
+///   1. List the orders in two lists ([splitOrders]): those the shop has taken
+///      on, and those whose payment staff still have to confirm. From
+///      [kTwoColumnMinWidth] up they stand side by side, below it they are two
+///      tabs. The second one has a red circle with its number of orders.
 ///   2. Fire a snackbar + play a two-note chime for new work: a new order id
-///      that arrives `preparing` (cash) or `awaiting_payment` (transfer), and
-///      a transfer order that was already on screen, never rang, and becomes
+///      that arrives `awaiting_payment` (cash or transfer), and an unpaid
+///      order that was already on screen, never rang, and becomes
 ///      `preparing` or `paid` after payment. Each id rings at most once, so a
 ///      new order that rang on arrival doesn't ring again when it is paid.
 ///   3. Show a live count of orders that need attention (`awaiting_payment`,
 ///      `preparing` and `paid`) as an AppBar badge.
-///   4. Let staff move orders on: the card's main button ("Đánh dấu đã phục
-///      vụ"), the cancel button and the "Đổi trạng thái" picker, with the
-///      confirmations of [confirmCheckPaid] and [confirmCancel] for the
-///      moves to `paid`, `finished` and `cancelled` (status-finished-
-///      restaurant), and "Đã nhận chuyển khoản" on a no-amount transfer.
+///   4. Let staff move orders on. An unpaid card has "Đã nhận thanh toán"
+///      ([confirmPaymentReceived]), "Hủy đơn này" ([confirmCancel]) and "Đổi
+///      phương thức thanh toán" ([confirmSwitchPaymentMethod]). The other
+///      cards have "Đánh dấu đã phục vụ" (sent at once), a cancel button and
+///      the "Đổi trạng thái" picker, which asks before every move.
 ///
 /// The AppBar also has buttons for the month export, for the menu editing
 /// screen (`MenuEditPage`, a plain `Navigator.push`) and to log out.
@@ -100,11 +91,9 @@ String transferReference(String orderId) {
 /// it is seeded again from the first list the feed loads
 /// ([OrderRepository.initialLoads] changed): signing in never rings for the
 /// orders that were already there.
-/// [_awaitingUnrung] holds the seeded transfer ids that were
+/// [_awaitingUnrung] holds the seeded ids (cash or transfer) that were
 /// `awaiting_payment`: the only known ids that may still ring (once, when
-/// they become `preparing` or `paid`). A cash order staff held in
-/// `awaiting_payment` is
-/// not a transfer waiting for money, so it is not in it.
+/// they become `preparing` or `paid`).
 /// An expired or revived order is never in it, so it never rings again.
 ///
 /// The server can show an order as `awaiting_payment` up to 15 s after its
@@ -138,6 +127,52 @@ bool _isLapsed(Order o, DateTime now) =>
 /// lapsed by the clock but not yet swept.
 bool _isExpired(Order o, DateTime now) => o.expiredUnpaid || _isLapsed(o, now);
 
+/// From this width (logical pixels) up the orders screen shows two columns,
+/// below it two tabs. Only the width decides, not the kind of device.
+const kTwoColumnMinWidth = 720.0;
+
+/// Splits [orders] into the two lists of the orders screen at time [now].
+///
+/// `waiting` holds the orders whose payment staff still have to confirm
+/// (`awaiting_payment` and not lapsed), newest placed first. `handled` holds
+/// everything else, by payment time ([Order.sortTime]), newest first; equal
+/// times go by status: preparing, paid, finished, cancelled. A lapsed order is
+/// shown as cancelled, so it is in `handled` and ranks as cancelled. The id
+/// decides last, so the order never changes between two rebuilds.
+({List<Order> handled, List<Order> waiting}) splitOrders(
+  List<Order> orders,
+  DateTime now,
+) {
+  int rank(Order o) => switch (o.status) {
+    OrderStatus.preparing => 0,
+    OrderStatus.paid => 1,
+    OrderStatus.finished => 2,
+    // `awaiting_payment` is only here when lapsed.
+    OrderStatus.cancelled || OrderStatus.awaiting_payment => 3,
+  };
+
+  final handled = <Order>[];
+  final waiting = <Order>[];
+  for (final o in orders) {
+    final waits =
+        o.status == OrderStatus.awaiting_payment && !_isLapsed(o, now);
+    (waits ? waiting : handled).add(o);
+  }
+  // compareTo, not ==: a payment time is UTC and a placed time local, and
+  // DateTime's == also compares that.
+  handled.sort((a, b) {
+    final byTime = b.sortTime.compareTo(a.sortTime);
+    if (byTime != 0) return byTime;
+    final byStatus = rank(a).compareTo(rank(b));
+    return byStatus != 0 ? byStatus : b.id.compareTo(a.id);
+  });
+  waiting.sort((a, b) {
+    final byTime = b.placedAt.compareTo(a.placedAt);
+    return byTime != 0 ? byTime : b.id.compareTo(a.id);
+  });
+  return (handled: handled, waiting: waiting);
+}
+
 /// State behind [OrdersPage]: remembers which orders it has already seen so
 /// only new work rings, tracks payment actions in flight, and keeps one timer
 /// for the next payment deadline. It listens to [OrderRepository] and calls
@@ -147,8 +182,8 @@ class _OrdersPageState extends State<OrdersPage> {
   /// processed. An id not in here is "new".
   final _seenIds = <String>{};
 
-  /// Known transfer orders seeded at start as `awaiting_payment` that have
-  /// not rung yet; each rings once if it becomes `preparing` or `paid`.
+  /// Known orders seeded at start as `awaiting_payment` that have not rung
+  /// yet; each rings once if it becomes `preparing` or `paid`.
   final _awaitingUnrung = <String>{};
 
   /// Ids with a staff action running (payment or status), so every action
@@ -176,7 +211,7 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   /// Marks every order in the repository as seen (so none rings) and notes
-  /// the transfer orders still waiting for money, the only known ids that
+  /// the orders still waiting for money, the only known ids that
   /// may ring later, once.
   void _seed(OrderRepository repo) {
     final now = widget.now();
@@ -185,9 +220,7 @@ class _OrdersPageState extends State<OrdersPage> {
     _awaitingUnrung.clear();
     for (final o in repo.orders) {
       _seenIds.add(o.id);
-      if (o.status == OrderStatus.awaiting_payment &&
-          o.paymentMethod != PaymentMethod.cash &&
-          !_isLapsed(o, now)) {
+      if (o.status == OrderStatus.awaiting_payment && !_isLapsed(o, now)) {
         _awaitingUnrung.add(o.id);
       }
     }
@@ -245,17 +278,14 @@ class _OrdersPageState extends State<OrdersPage> {
     final toAnnounce = <Order>[];
     for (final o in repo.orders) {
       if (!_seenIds.contains(o.id)) {
-        // A new id rings when it is work for staff right now. A cash order
-        // first seen in `awaiting_payment` (staff held it there on another
-        // device) is not a transfer waiting for money, so it doesn't ring.
+        // A new id rings when it is work for staff right now: an unpaid
+        // order, or one another device confirmed before this page saw it.
         if (o.status == OrderStatus.preparing ||
-            (o.status == OrderStatus.awaiting_payment &&
-                o.paymentMethod != PaymentMethod.cash &&
-                !_isLapsed(o, now))) {
+            (o.status == OrderStatus.awaiting_payment && !_isLapsed(o, now))) {
           toAnnounce.add(o);
         }
       } else if (_awaitingUnrung.contains(o.id)) {
-        // Known transfer order that never rang: paid -> rings once.
+        // Known unpaid order that never rang: paid -> rings once.
         if (o.status == OrderStatus.preparing || o.status == OrderStatus.paid) {
           toAnnounce.add(o);
           _awaitingUnrung.remove(o.id);
@@ -267,7 +297,10 @@ class _OrdersPageState extends State<OrdersPage> {
     if (toAnnounce.isNotEmpty) widget.chime();
     final l10n = AppLocalizations.of(context)!;
     for (final order in toAnnounce) {
-      final text = order.status == OrderStatus.awaiting_payment
+      final waitingTransfer =
+          order.status == OrderStatus.awaiting_payment &&
+          order.paymentMethod != PaymentMethod.cash;
+      final text = waitingTransfer
           ? l10n.orderNewFromWaitingTransfer(order.customerName)
           : l10n.orderNewFrom(order.customerName);
       ScaffoldMessenger.of(context)
@@ -281,86 +314,173 @@ class _OrdersPageState extends State<OrdersPage> {
     setState(() {});
   }
 
-  /// Moves [order] to [target] with the staff session, after the
-  /// confirmation the target needs (see [_confirmAndSend]). The card counts
-  /// as busy from the first tap, dialog included, so a second tap can't open
-  /// a second dialog or send twice.
-  Future<void> _changeStatus(Order order, OrderStatus target) async {
-    if (_busyIds.contains(order.id)) return;
-    setState(() => _busyIds.add(order.id));
-    try {
-      await _confirmAndSend(order.id, target);
-    } finally {
-      if (mounted) setState(() => _busyIds.remove(order.id));
-    }
-  }
+  /// The main button and the cancel buttons: a cancel asks first
+  /// ([confirmCancel]), "Đánh dấu đã phục vụ" is sent at once.
+  Future<void> _changeStatus(Order order, OrderStatus target) => _askAndSend(
+    order.id,
+    ask: (shown) async =>
+        target != OrderStatus.cancelled || await confirmCancel(context, shown)
+        ? target
+        : null,
+    send: (target, headers) => OrderRepository.instance.updateStatus(
+      order.id,
+      target,
+      staffHeaders: headers,
+    ),
+    conflictText: (l10n) =>
+        _statusConflictText(l10n, order.id, l10n.orderChangeStatusNotAllowed),
+  );
 
-  /// Opens "Đổi trạng thái" for [order] with [targets], then moves it to the
-  /// pick through [_confirmAndSend] (which asks only for `paid`, `finished`
-  /// and `cancelled`). Busy from the first tap, like [_changeStatus].
-  Future<void> _pickStatus(Order order, List<OrderStatus> targets) async {
-    if (_busyIds.contains(order.id)) return;
-    setState(() => _busyIds.add(order.id));
-    try {
-      final target = await pickStatus(context, targets);
-      if (target == null || !mounted) return;
-      await _confirmAndSend(order.id, target);
-    } finally {
-      if (mounted) setState(() => _busyIds.remove(order.id));
-    }
-  }
+  /// "Đổi trạng thái" with [targets]; every pick asks once more
+  /// ([confirmCancel] or [confirmStatusChange]).
+  Future<void> _pickStatus(Order order, List<OrderStatus> targets) =>
+      _askAndSend(
+        order.id,
+        ask: (shown) async {
+          final shownExpired = _isExpired(shown, widget.now());
+          final target = await pickStatus(context, targets);
+          if (target == null || !mounted) return null;
+          // Changed while the list was open: don't ask about an old status,
+          // [_askAndSend] refuses the pick.
+          if (_hasChanged(shown, shownExpired)) return target;
+          final yes = target == OrderStatus.cancelled
+              ? await confirmCancel(context, shown)
+              : await confirmStatusChange(context, shown, target);
+          return yes ? target : null;
+        },
+        send: (target, headers) => OrderRepository.instance.updateStatus(
+          order.id,
+          target,
+          staffHeaders: headers,
+        ),
+        conflictText: (l10n) => _statusConflictText(
+          l10n,
+          order.id,
+          l10n.orderChangeStatusNotAllowed,
+        ),
+      );
 
-  /// Asks what [target] needs (`cancelled`: [confirmCancel]; `paid` or
-  /// `finished`: [confirmCheckPaid]; anything else: nothing), then sends it.
-  /// Only Yes sends.
+  /// "Đã nhận thanh toán": staff choose the new status in
+  /// [confirmPaymentReceived]. A plain status change for every payment method
+  /// (owner decision B); the server records the payment time.
+  Future<void> _paymentReceived(Order order) => _askAndSend(
+    order.id,
+    ask: (shown) => confirmPaymentReceived(context, shown),
+    send: (target, headers) => OrderRepository.instance.updateStatus(
+      order.id,
+      target,
+      staffHeaders: headers,
+    ),
+    conflictText: (l10n) =>
+        _statusConflictText(l10n, order.id, l10n.payConflict),
+  );
+
+  /// "Đổi phương thức thanh toán": cash to the no-amount transfer, or a
+  /// transfer to cash. The order stays unpaid.
+  Future<void> _switchPaymentMethod(Order order) => _askAndSend(
+    order.id,
+    ask: (shown) async => await confirmSwitchPaymentMethod(context, shown)
+        ? otherPaymentMethod(shown)
+        : null,
+    send: (method, headers) => method == PaymentMethod.cash
+        ? OrderRepository.instance.staffSwitchToCash(
+            order.id,
+            staffHeaders: headers,
+          )
+        : OrderRepository.instance.staffSwitchToStaticTransfer(
+            order.id,
+            staffHeaders: headers,
+          ),
+    // Only the switch to transfer needs the server's QR picture.
+    notSetUpText: (l10n) => order.paymentMethod == PaymentMethod.cash
+        ? l10n.orderSwitchStaticNotSetUp
+        : l10n.orderUpdateFailed,
+  );
+
+  /// "Chuyển sang tiền mặt" on an expired transfer: sent at once. No time
+  /// limit for staff (PAY13).
+  Future<void> _reviveAsCash(Order order) => _askAndSend(
+    order.id,
+    ask: (_) async => true,
+    send: (_, headers) => OrderRepository.instance.staffSwitchToCash(
+      order.id,
+      staffHeaders: headers,
+    ),
+    otherText: (l10n) => l10n.payFailed,
+  );
+
+  /// The one path of every staff button on a card: [ask] (a dialog, or
+  /// nothing) and then [send] with its answer. A null answer sends nothing.
+  ///
+  /// The card counts as busy from the first tap, dialog included, so a second
+  /// tap can't open a second dialog or send twice.
   ///
   /// The dialog is built from the order as it is now in the repository, and
-  /// after Yes the order is read again: if it changed while the dialog was
-  /// open (another device moved it, it was paid, or its payment window ran
-  /// out), nothing is sent and staff see that the order was already handled,
-  /// so a confirmation never acts on a state staff didn't see.
+  /// after the answer the order is read again: if it changed meanwhile (see
+  /// [_hasChanged]), nothing is sent and staff see that the order was already
+  /// handled, so an answer never acts on a state staff didn't see.
   ///
   /// On success the repository (and the live stream) update the card. On
-  /// failure staff see a short fixed message and the order keeps its old
-  /// status, because the cache only changes after the server says yes. A 409
-  /// re-reads the repository and says the move isn't allowed (or that the
-  /// order is cancelled). A 401 ends the session (the login screen appears)
-  /// and the change is not retried.
-  Future<void> _confirmAndSend(String id, OrderStatus target) async {
-    Order? current() => _current(id);
-    final shown = current();
-    if (shown == null) return;
-    // Taken now, before the dialog: compared after Yes, so a payment window
-    // that runs out while the dialog is open counts as a change.
-    final shownExpired = _isExpired(shown, widget.now());
-    final ok = target == OrderStatus.cancelled
-        ? await confirmCancel(context, shown)
-        : !needsConfirmation(target) ||
-              await confirmCheckPaid(context, target: target);
-    if (!ok || !mounted) return;
-    final latest = current();
-    if (latest == null ||
-        latest.status != shown.status ||
-        latest.paymentDueAt != shown.paymentDueAt ||
-        _isExpired(latest, widget.now()) != shownExpired) {
-      _showSnack(AppLocalizations.of(context)!.payConflict);
-      return;
+  /// failure staff see a short fixed message and the order stays as it was,
+  /// because the cache only changes after the server says yes. A 409 re-reads
+  /// the repository. A 401 ends the session (the login screen appears) and
+  /// the action is not retried.
+  Future<void> _askAndSend<T extends Object>(
+    String id, {
+    required Future<T?> Function(Order shown) ask,
+    required Future<void> Function(T answer, Map<String, String> staffHeaders)
+    send,
+    String Function(AppLocalizations l10n) conflictText = _payConflict,
+    String Function(AppLocalizations l10n) otherText = _updateFailed,
+    String Function(AppLocalizations l10n)? notSetUpText,
+  }) async {
+    if (_busyIds.contains(id)) return;
+    setState(() => _busyIds.add(id));
+    try {
+      final shown = _current(id);
+      if (shown == null) return;
+      // Taken now, before the dialog, so a payment window that runs out while
+      // it is open counts as a change.
+      final shownExpired = _isExpired(shown, widget.now());
+      final answer = await ask(shown);
+      if (answer == null || !mounted) return;
+      if (_hasChanged(shown, shownExpired)) {
+        _showSnack(AppLocalizations.of(context)!.payConflict);
+        return;
+      }
+      final outcome = await runStaffAction((headers) => send(answer, headers));
+      await _report(
+        outcome,
+        otherText: otherText,
+        conflictText: conflictText,
+        notSetUpText: notSetUpText ?? otherText,
+      );
+    } finally {
+      if (mounted) setState(() => _busyIds.remove(id));
     }
-    final outcome = await runStaffAction(
-      (headers) => OrderRepository.instance.updateStatus(
-        id,
-        target,
-        staffHeaders: headers,
-      ),
-    );
-    await _report(
-      outcome,
-      otherText: (l10n) => l10n.orderUpdateFailed,
-      conflictText: (l10n) => current()?.status == OrderStatus.cancelled
-          ? l10n.orderChangeStatusCancelled
-          : l10n.orderChangeStatusNotAllowed,
-    );
   }
+
+  static String _payConflict(AppLocalizations l10n) => l10n.payConflict;
+  static String _updateFailed(AppLocalizations l10n) => l10n.orderUpdateFailed;
+
+  /// Whether the order staff were shown is no longer the one in the
+  /// repository: gone, another status or payment method, another deadline, or
+  /// its payment window ran out since ([shownExpired] is how it was shown).
+  bool _hasChanged(Order shown, bool shownExpired) {
+    final latest = _current(shown.id);
+    return latest == null ||
+        latest.status != shown.status ||
+        latest.paymentMethod != shown.paymentMethod ||
+        latest.paymentDueAt != shown.paymentDueAt ||
+        _isExpired(latest, widget.now()) != shownExpired;
+  }
+
+  /// The 409 text of a status change: that the order was cancelled, if the
+  /// re-read says so, otherwise [text].
+  String _statusConflictText(AppLocalizations l10n, String id, String text) =>
+      _current(id)?.status == OrderStatus.cancelled
+      ? l10n.orderChangeStatusCancelled
+      : text;
 
   /// The order with [id] as it is now in the repository, or null.
   Order? _current(String id) =>
@@ -373,55 +493,6 @@ class _OrdersPageState extends State<OrdersPage> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  /// Confirms a transfer or switches an order to cash, with the staff
-  /// session. Every failure shows a short fixed message, and a 409 also
-  /// re-reads the repository (the customer or another staff device may have
-  /// already changed it). A 401 ends the session (the login screen appears)
-  /// and the action is not retried.
-  ///
-  /// "Đã nhận chuyển khoản" on a no-amount transfer ends in `paid`, so it
-  /// first asks the check-payment question ([confirmCheckPaid]); like every
-  /// confirmation, nothing is sent if the order changed while it was open.
-  Future<void> _doPaymentAction(String id, PaymentAction action) async {
-    if (_busyIds.contains(id)) return;
-    setState(() => _busyIds.add(id));
-    try {
-      final shown = _current(id);
-      if (action == PaymentAction.confirm &&
-          shown?.paymentMethod == PaymentMethod.bank_transfer_static) {
-        final ok = await confirmCheckPaid(context, target: OrderStatus.paid);
-        if (!ok || !mounted) return;
-        final latest = _current(id);
-        if (latest == null ||
-            latest.status != shown!.status ||
-            latest.paymentMethod != shown.paymentMethod) {
-          _showSnack(AppLocalizations.of(context)!.payConflict);
-          return;
-        }
-      }
-      final outcome = await runStaffAction(
-        (headers) => switch (action) {
-          PaymentAction.confirm => OrderRepository.instance.confirmPayment(
-            id,
-            staffHeaders: headers,
-          ),
-          PaymentAction.switchToCash =>
-            OrderRepository.instance.staffSwitchToCash(
-              id,
-              staffHeaders: headers,
-            ),
-        },
-      );
-      await _report(
-        outcome,
-        otherText: (l10n) => l10n.payFailed,
-        conflictText: (l10n) => l10n.payConflict,
-      );
-    } finally {
-      if (mounted) setState(() => _busyIds.remove(id));
-    }
-  }
-
   /// Shows the snackbar for a finished staff action, if it needs one. A 409
   /// first re-reads the repository, awaited, not fire-and-forget: the
   /// refresh's own merge can ring the new-work chime and show its own
@@ -432,6 +503,7 @@ class _OrdersPageState extends State<OrdersPage> {
     StaffActionOutcome outcome, {
     required String Function(AppLocalizations l10n) otherText,
     required String Function(AppLocalizations l10n) conflictText,
+    required String Function(AppLocalizations l10n) notSetUpText,
   }) async {
     if (outcome == StaffActionOutcome.conflict) {
       await OrderRepository.instance.refresh();
@@ -445,17 +517,56 @@ class _OrdersPageState extends State<OrdersPage> {
       conflictText: outcome == StaffActionOutcome.conflict
           ? conflictText(l10n)
           : '',
+      notSetUpText: notSetUpText(l10n),
     );
     if (text == null) return;
     _showSnack(text);
   }
 
+  /// One of the two lists, or [emptyText] when it has no orders. [name] is the
+  /// key its scroll position is stored under, so that the position survives a
+  /// tab change and a change between tabs and columns.
+  Widget _orderList(
+    List<Order> orders, {
+    required String name,
+    required String emptyText,
+    required DateTime now,
+  }) {
+    if (orders.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(emptyText, textAlign: TextAlign.center),
+        ),
+      );
+    }
+    return ListView.separated(
+      key: PageStorageKey<String>(name),
+      // Two lists can be on screen at once: neither may claim the page's one
+      // primary scroll controller.
+      primary: false,
+      padding: const EdgeInsets.all(16),
+      itemCount: orders.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, i) => _OrderCard(
+        order: orders[i],
+        now: now,
+        onChangeStatus: (next) => _changeStatus(orders[i], next),
+        onPickStatus: (targets) => _pickStatus(orders[i], targets),
+        onPaymentReceived: () => _paymentReceived(orders[i]),
+        onSwitchPaymentMethod: () => _switchPaymentMethod(orders[i]),
+        onReviveAsCash: () => _reviveAsCash(orders[i]),
+        busy: _busyIds.contains(orders[i].id),
+      ),
+    );
+  }
+
   /// Builds the app bar (menu editing button, month export button, language
-  /// picker, logout button and a bell
-  /// [Badge] counting `preparing`, `paid` and not-yet-lapsed
-  /// `awaiting_payment` orders) and the order list, or an empty-state message. It rebuilds
-  /// through `setState` from [_onRepoChanged], the expiry timer and payment
-  /// actions.
+  /// picker, logout button and a bell [Badge] counting `preparing`, `paid` and
+  /// not-yet-lapsed `awaiting_payment` orders) and the two order lists, as
+  /// columns or tabs by the available width, or an empty-state message. It
+  /// rebuilds through `setState` from [_onRepoChanged], the expiry timer and
+  /// staff actions.
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -472,63 +583,215 @@ class _OrdersPageState extends State<OrdersPage> {
               (o.status == OrderStatus.awaiting_payment && !_isLapsed(o, now)),
         )
         .length;
+    final (:handled, :waiting) = splitOrders(orders, now);
+    final handledList = _orderList(
+      handled,
+      name: 'orders-handled',
+      emptyText: l10n.ordersHandledEmpty,
+      now: now,
+    );
+    final waitingList = _orderList(
+      waiting,
+      name: 'orders-waiting',
+      emptyText: l10n.ordersWaitingEmpty,
+      now: now,
+    );
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.ordersTitle),
-        actions: [
-          IconButton(
-            tooltip: l10n.ordersEditMenuTooltip,
-            icon: const Icon(Icons.restaurant_menu),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const MenuEditPage()),
-            ),
-          ),
-          IconButton(
-            tooltip: l10n.ordersExportTooltip,
-            icon: const Icon(Icons.download),
-            onPressed: () => showExportMonthDialog(context),
-          ),
-          const LanguagePicker(),
-          // One tap, no dialog: ends this device's session only. The login
-          // gate then shows the login screen.
-          IconButton(
-            tooltip: l10n.staffLogout,
-            icon: const Icon(Icons.logout),
-            onPressed: () => StaffSessionController.instance.signOut(),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Center(
-              child: Badge(
-                label: Text('$activeCount'),
-                isLabelVisible: activeCount > 0,
-                child: Icon(
-                  activeCount > 0
-                      ? Icons.notifications_active
-                      : Icons.notifications_none,
+    // The tab controller sits above both layouts, so the chosen tab is kept
+    // when the width changes (a rotated tablet) or the lists are empty.
+    return DefaultTabController(
+      length: 2,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final twoColumns = constraints.maxWidth >= kTwoColumnMinWidth;
+          return Scaffold(
+            appBar: AppBar(
+              title: Text(l10n.ordersTitle),
+              bottom: twoColumns || orders.isEmpty
+                  ? null
+                  : TabBar(
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      tabs: [
+                        _tab(context, l10n.ordersColumnHandled),
+                        _tab(
+                          context,
+                          l10n.ordersColumnWaiting,
+                          count: waiting.length,
+                        ),
+                      ],
+                    ),
+              actions: [
+                IconButton(
+                  tooltip: l10n.ordersEditMenuTooltip,
+                  icon: const Icon(Icons.restaurant_menu),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const MenuEditPage(),
+                    ),
+                  ),
                 ),
-              ),
+                IconButton(
+                  tooltip: l10n.ordersExportTooltip,
+                  icon: const Icon(Icons.download),
+                  onPressed: () => showExportMonthDialog(context),
+                ),
+                const LanguagePicker(),
+                // One tap, no dialog: ends this device's session only. The login
+                // gate then shows the login screen.
+                IconButton(
+                  tooltip: l10n.staffLogout,
+                  icon: const Icon(Icons.logout),
+                  onPressed: () => StaffSessionController.instance.signOut(),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 16),
+                  child: Center(
+                    child: Badge(
+                      label: Text('$activeCount'),
+                      isLabelVisible: activeCount > 0,
+                      child: Icon(
+                        activeCount > 0
+                            ? Icons.notifications_active
+                            : Icons.notifications_none,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            body: orders.isEmpty
+                ? Center(child: Text(l10n.ordersEmpty))
+                : twoColumns
+                ? Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: _column(
+                          context,
+                          l10n.ordersColumnHandled,
+                          handledList,
+                        ),
+                      ),
+                      const VerticalDivider(width: 1),
+                      Expanded(
+                        flex: 2,
+                        child: _column(
+                          context,
+                          l10n.ordersColumnWaiting,
+                          waitingList,
+                          count: waiting.length,
+                        ),
+                      ),
+                    ],
+                  )
+                : TabBarView(children: [handledList, waitingList]),
+          );
+        },
+      ),
+    );
+  }
+
+  /// One tab of the narrow layout. Two lines, because the names don't fit a
+  /// phone's half width on one; the height follows the phone's text size.
+  Tab _tab(BuildContext context, String name, {int count = 0}) => Tab(
+    height: MediaQuery.textScalerOf(context).scale(46) + 8,
+    child: _TitleWithCount(name, count: count, centered: true),
+  );
+
+  /// One column of the wide layout: its name (fixed) above its own list.
+  Widget _column(
+    BuildContext context,
+    String name,
+    Widget list, {
+    int count = 0,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: Semantics(
+          header: true,
+          child: DefaultTextStyle.merge(
+            style: Theme.of(context).textTheme.titleMedium,
+            child: _TitleWithCount(name, count: count),
+          ),
+        ),
+      ),
+      Expanded(child: list),
+    ],
+  );
+}
+
+/// The name of a list, with the red circle for [count] orders waiting for
+/// payment confirmation after it (none at 0). Used by the tabs and the column
+/// headers.
+class _TitleWithCount extends StatelessWidget {
+  const _TitleWithCount(
+    this.title, {
+    required this.count,
+    this.centered = false,
+  });
+
+  final String title;
+  final int count;
+
+  /// Centred in a tab, at the start in a column header.
+  final bool centered;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: centered
+        ? MainAxisAlignment.center
+        : MainAxisAlignment.start,
+    children: [
+      Flexible(
+        child: Text(
+          title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: centered ? TextAlign.center : null,
+        ),
+      ),
+      if (count > 0) ...[const SizedBox(width: 8), WaitingCountCircle(count)],
+    ],
+  );
+}
+
+/// The number of orders waiting for payment confirmation, in a red circle
+/// ("99+" above 99). Screen readers hear the full sentence instead.
+class WaitingCountCircle extends StatelessWidget {
+  const WaitingCountCircle(this.count, {super.key});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // Grows with the phone's text size, so the number always fits.
+    final size = MediaQuery.textScalerOf(context).scale(24);
+    return Semantics(
+      label: AppLocalizations.of(context)!.ordersWaitingCountSemantics(count),
+      excludeSemantics: true,
+      child: Container(
+        height: size,
+        constraints: BoxConstraints(minWidth: size),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        // A circle for one or two digits; "99+" stretches it a little.
+        decoration: const ShapeDecoration(
+          color: Colors.red,
+          shape: StadiumBorder(),
+        ),
+        child: Center(
+          widthFactor: 1,
+          child: Text(
+            count > 99 ? '99+' : '$count',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.scaffoldBackgroundColor,
+              height: 1,
             ),
           ),
-        ],
+        ),
       ),
-      body: orders.isEmpty
-          ? Center(child: Text(l10n.ordersEmpty))
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: orders.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (context, i) => _OrderCard(
-                order: orders[i],
-                now: now,
-                onChangeStatus: (next) => _changeStatus(orders[i], next),
-                onPickStatus: (targets) => _pickStatus(orders[i], targets),
-                onPaymentAction: (action) =>
-                    _doPaymentAction(orders[i].id, action),
-                busy: _busyIds.contains(orders[i].id),
-              ),
-            ),
     );
   }
 }
@@ -537,9 +800,11 @@ class _OrdersPageState extends State<OrdersPage> {
 /// button, the payment buttons for an unpaid transfer, and the "Đổi trạng
 /// thái" picker and cancel button.
 ///
-/// The main button only exists for `preparing` and `paid`: "Đánh dấu đã phục
-/// vụ" (`finished`, after the check-payment question). There is no "ready"
-/// step. A `paid` order shows the localized "Đã thanh toán" status chip.
+/// The main button is "Đánh dấu đã phục vụ" (`finished`, after the
+/// check-payment question) for `preparing` and `paid`, and "Đã nhận tiền mặt"
+/// (`preparing`, sent at once) for a cash order in `awaiting_payment`. There
+/// is no "ready" step. A `paid` order shows the localized "Đã thanh toán"
+/// status chip.
 ///
 /// A no-amount transfer (`bank_transfer_static`) reads "Chuyển khoản" like
 /// the old one but has no deadline, so it is never shown as expired, and no
@@ -550,8 +815,8 @@ class _OrdersPageState extends State<OrdersPage> {
 /// transfer gets "Đã nhận chuyển khoản" and "Chuyển sang tiền mặt"; an
 /// expired one (cancelled by the 5-minute window) gets only "Chuyển sang tiền
 /// mặt", with no time limit for staff — a late transfer is checked and
-/// refunded by hand. A cash order, even one staff held in `awaiting_payment`
-/// ("Chưa thanh toán"), gets neither and shows no transfer content.
+/// refunded by hand. A cash order, also while it is unpaid ("Chưa thanh
+/// toán"), gets neither and shows no transfer content.
 ///
 /// The picker lists [allowedTargets] and is absent on a `cancelled` or
 /// expired card (cancelled is final). The cancel button is on every card that
@@ -559,17 +824,22 @@ class _OrdersPageState extends State<OrdersPage> {
 class _OrderCard extends StatelessWidget {
   final Order order;
 
-  /// Called with the target status from the main button or the cancel
-  /// button; the page asks for confirmation where needed, sends it and
-  /// reports a failure.
+  /// Called with the target status from the main button or a cancel button;
+  /// the page asks for confirmation where needed, sends it and reports a
+  /// failure.
   final void Function(OrderStatus next) onChangeStatus;
 
   /// Called by "Đổi trạng thái" with the statuses it may offer.
   final void Function(List<OrderStatus> targets) onPickStatus;
 
-  /// Called when a staff payment button is pressed; the page sends the
-  /// request with the staff session and reports the result.
-  final void Function(PaymentAction action) onPaymentAction;
+  /// "Đã nhận thanh toán" on an unpaid card.
+  final VoidCallback onPaymentReceived;
+
+  /// "Đổi phương thức thanh toán" on an unpaid card.
+  final VoidCallback onSwitchPaymentMethod;
+
+  /// "Chuyển sang tiền mặt" on an expired transfer.
+  final VoidCallback onReviveAsCash;
 
   /// True while any staff action for this order is in flight, so every
   /// action button disables instead of allowing a second tap.
@@ -583,33 +853,28 @@ class _OrderCard extends StatelessWidget {
     required this.order,
     required this.onChangeStatus,
     required this.onPickStatus,
-    required this.onPaymentAction,
+    required this.onPaymentReceived,
+    required this.onSwitchPaymentMethod,
+    required this.onReviveAsCash,
     required this.busy,
     required this.now,
   });
 
-  /// The status the main button moves the order to, or null when there is no
-  /// such button (everything except `preparing` and `paid`).
-  OrderStatus? get _nextStatus => switch (order.status) {
-    OrderStatus.preparing || OrderStatus.paid => OrderStatus.finished,
-    _ => null,
-  };
-
   /// Builds one card: title, status and payment chips, the item lines with
-  /// toppings and prices, the total, the main status button and, for an unpaid
-  /// or expired transfer, the payment buttons. It reads only its fields.
+  /// toppings and prices, the total and the buttons. An unpaid order has its
+  /// own three ([_unpaidButtons]); an expired one only the switch to cash. It
+  /// reads only its fields.
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final next = _nextStatus;
     final expired = _isExpired(order, now);
     final awaiting = order.status == OrderStatus.awaiting_payment && !expired;
-    final isTransfer = order.paymentMethod != PaymentMethod.cash;
-    final targets = allowedTargets(order, expired: expired);
-    final canCancel =
-        !expired &&
-        order.status != OrderStatus.cancelled &&
-        order.status != OrderStatus.finished;
+    final inKitchen =
+        order.status == OrderStatus.preparing ||
+        order.status == OrderStatus.paid;
+    final targets = awaiting
+        ? const <OrderStatus>[]
+        : allowedTargets(order, expired: expired);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -722,52 +987,41 @@ class _OrderCard extends StatelessWidget {
                   l10n.orderTotal(formatVnd(order.total)),
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
-                if (next != null && !expired)
+                if (inKitchen)
                   FilledButton(
-                    onPressed: busy ? null : () => onChangeStatus(next),
+                    onPressed: busy
+                        ? null
+                        : () => onChangeStatus(OrderStatus.finished),
                     child: Text(l10n.orderMarkFinished),
                   ),
               ],
             ),
-            if (isTransfer && (awaiting || expired)) ...[
+            if (awaiting) ..._unpaidButtons(context, l10n),
+            // Not "payment received" for an expired order: a late transfer is
+            // checked and refunded by hand, outside the app (PAY5).
+            if (expired) ...[
               const SizedBox(height: 8),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  // Not for an expired order: a late transfer is checked and
-                  // refunded by hand, outside the app (PAY5).
-                  if (awaiting)
-                    OutlinedButton(
-                      onPressed: busy
-                          ? null
-                          : () => onPaymentAction(PaymentAction.confirm),
-                      child: Text(l10n.orderConfirmTransferReceived),
-                    ),
-                  OutlinedButton(
-                    onPressed: busy
-                        ? null
-                        : () => onPaymentAction(PaymentAction.switchToCash),
-                    child: Text(l10n.orderSwitchToCash),
-                  ),
-                ],
+              Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton(
+                  onPressed: busy ? null : onReviveAsCash,
+                  child: Text(l10n.orderSwitchToCash),
+                ),
               ),
             ],
-            if (targets.isNotEmpty || canCancel) ...[
+            if (targets.isNotEmpty) ...[
               const SizedBox(height: 8),
-              // Below the payment buttons; cancel always last (SF5).
+              // Cancel always last (SF5).
               Wrap(
                 alignment: WrapAlignment.end,
                 spacing: 8,
                 runSpacing: 4,
                 children: [
-                  if (targets.isNotEmpty)
-                    TextButton(
-                      onPressed: busy ? null : () => onPickStatus(targets),
-                      child: Text(l10n.orderChangeStatus),
-                    ),
-                  if (canCancel)
+                  TextButton(
+                    onPressed: busy ? null : () => onPickStatus(targets),
+                    child: Text(l10n.orderChangeStatus),
+                  ),
+                  if (inKitchen)
                     TextButton(
                       style: TextButton.styleFrom(
                         foregroundColor: Theme.of(context).colorScheme.error,
@@ -784,5 +1038,51 @@ class _OrderCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// The buttons of an unpaid order, full width under the total: two big ones
+  /// ("Đã nhận thanh toán", "Hủy đơn này") and the weaker payment method
+  /// switch. The heights are minimums, so a long label or a large text size
+  /// wraps and grows the button.
+  List<Widget> _unpaidButtons(BuildContext context, AppLocalizations l10n) {
+    final theme = Theme.of(context);
+    final error = theme.colorScheme.error;
+    const bigSize = Size.fromHeight(56);
+    // Flutter makes buttons 8 dp lower on a computer; keep them big there too.
+    const density = VisualDensity.standard;
+    return [
+      const SizedBox(height: 12),
+      FilledButton(
+        style: FilledButton.styleFrom(
+          minimumSize: bigSize,
+          visualDensity: density,
+          textStyle: theme.textTheme.titleMedium,
+        ),
+        onPressed: busy ? null : onPaymentReceived,
+        child: Text(l10n.orderPaymentReceived, textAlign: TextAlign.center),
+      ),
+      const SizedBox(height: 12),
+      OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          minimumSize: bigSize,
+          visualDensity: density,
+          textStyle: theme.textTheme.titleMedium,
+          foregroundColor: error,
+          side: BorderSide(color: busy ? theme.disabledColor : error),
+        ),
+        onPressed: busy ? null : () => onChangeStatus(OrderStatus.cancelled),
+        child: Text(l10n.orderCancelThisOrder, textAlign: TextAlign.center),
+      ),
+      const SizedBox(height: 12),
+      TextButton.icon(
+        style: TextButton.styleFrom(
+          minimumSize: const Size.fromHeight(48),
+          visualDensity: density,
+        ),
+        onPressed: busy ? null : onSwitchPaymentMethod,
+        icon: const Icon(Icons.swap_horiz),
+        label: Text(l10n.orderSwitchPaymentMethod, textAlign: TextAlign.center),
+      ),
+    ];
   }
 }

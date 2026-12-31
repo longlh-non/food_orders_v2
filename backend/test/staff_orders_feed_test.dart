@@ -36,7 +36,7 @@ Map<String, dynamic> _order(String id) => {
   'items': [
     {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 1, 'price': 25000},
   ],
-  'status': 'preparing',
+  'status': 'awaiting_payment',
   'placedAt': '2026-12-05T08:00:00.000',
 };
 

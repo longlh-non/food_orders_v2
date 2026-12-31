@@ -241,9 +241,10 @@ class _CartPageState extends State<CartPage> {
   /// On failure it keeps the cart and shows an error line. On success it
   /// tracks the id in [MyOrders] and empties the cart. A transfer order then
   /// replaces this page with its payment page ([StaticQrPaymentPage] for the
-  /// no-amount transfer); a cash order shows a thank-you SnackBar and closes
-  /// the page. If the server's total differs from the one the customer
-  /// confirmed, a SnackBar says so (owner decision PAYUI14).
+  /// no-amount transfer); a cash order shows a thank-you SnackBar, which says
+  /// the shop will confirm the payment, and closes the page. If the server's
+  /// total differs from the one the customer confirmed, a SnackBar says so
+  /// (owner decision PAYUI14).
   Future<void> _placeOrder(String name, PaymentMethod method) async {
     final cart = Cart.instance;
     // The method may have been switched off while the confirmation was open:
@@ -262,7 +263,8 @@ class _CartPageState extends State<CartPage> {
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       customerName: name,
       items: cart.toOrderItems(),
-      status: transfer ? OrderStatus.awaiting_payment : OrderStatus.preparing,
+      // Cash too: it waits until staff confirm they have the money.
+      status: OrderStatus.awaiting_payment,
       paymentMethod: method,
       placedAt: DateTime.now(),
     );
@@ -357,7 +359,8 @@ class _CartPageState extends State<CartPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          AppLocalizations.of(context)!.customerOrderPlaced(order.customerName),
+          AppLocalizations.of(context)!
+              .customerCashOrderPlaced(order.customerName),
         ),
       ),
     );

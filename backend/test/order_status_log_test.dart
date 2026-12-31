@@ -34,7 +34,7 @@ Map<String, dynamic> _order(
   'items': [
     {'id': 'xoi-thit', 'name': 'Xôi thịt', 'quantity': 2, 'price': 25000},
   ],
-  'status': 'preparing',
+  'status': 'awaiting_payment',
   'placedAt': '2026-11-19T12:00:00.000',
   ...?extra,
 };
@@ -82,6 +82,8 @@ void main() {
       // Step 13 runs again.
       db.execute('DROP INDEX orders_customer_key_hash');
       db.execute('ALTER TABLE orders DROP COLUMN customer_key_hash');
+      // Step 14 runs again.
+      db.execute('ALTER TABLE orders DROP COLUMN payment_finished_at');
       db.userVersion = 11;
       db.execute(
         "INSERT INTO orders (id, customer_name, status, placed_at, "
@@ -91,7 +93,7 @@ void main() {
 
       migrate(db);
 
-      expect(db.userVersion, 13);
+      expect(db.userVersion, 14);
       expect(db.select('SELECT id FROM orders').map((r) => r['id']), ['keep']);
       expect(_logCount(db), 0);
       final columns = db
@@ -115,7 +117,7 @@ void main() {
       final db = openDatabase(':memory:');
       addTearDown(db.close);
       migrate(db); // openDatabase already ran it once
-      expect(db.userVersion, 13);
+      expect(db.userVersion, 14);
       expect(_logCount(db), 0);
     });
 
@@ -141,7 +143,7 @@ void main() {
 
       migrate(db);
 
-      expect(db.userVersion, 13);
+      expect(db.userVersion, 14);
       expect(_logCount(db), 0);
     });
   });
@@ -244,7 +246,7 @@ void main() {
         {
           'order_id': 'c',
           'from_status': null,
-          'to_status': 'preparing',
+          'to_status': 'awaiting_payment',
           'via': 'create',
           'actor_kind': 'customer',
           'session_id': null,
@@ -264,7 +266,7 @@ void main() {
       expect(r.statusCode, 200);
       expect(_logRows(db).last, {
         'order_id': 'c',
-        'from_status': 'preparing',
+        'from_status': 'awaiting_payment',
         'to_status': 'finished',
         'via': 'patch',
         'actor_kind': 'staff-password',
@@ -328,7 +330,7 @@ void main() {
         expect(_logRows(db).last, {
           'order_id': 't',
           'from_status': 'awaiting_payment',
-          'to_status': 'preparing',
+          'to_status': 'awaiting_payment',
           'via': 'switch-to-cash',
           'actor_kind': 'customer',
           'session_id': null,
@@ -492,7 +494,7 @@ void main() {
       final r = await send(
         'PATCH',
         '/orders/c',
-        body: {'status': 'preparing'},
+        body: {'status': 'awaiting_payment'},
         headers: _pw,
       );
       expect(r.statusCode, 200);
@@ -501,14 +503,11 @@ void main() {
 
     test('a 409 writes nothing', () async {
       await place(_order('c'));
-      final r = await send(
-        'PATCH',
-        '/orders/c',
-        body: {'status': 'paid'},
-        headers: _pw,
-      );
-      expect(r.statusCode, 409);
-      expect(_logCount(db), 1); // just the creation
+      Future<Response> patch(String status) =>
+          send('PATCH', '/orders/c', body: {'status': status}, headers: _pw);
+      expect((await patch('cancelled')).statusCode, 200);
+      expect((await patch('paid')).statusCode, 409);
+      expect(_logCount(db), 2); // the creation and the cancel
     });
 
     test('a 401 writes nothing', () async {
@@ -603,7 +602,7 @@ void main() {
       await expectFailed(
         send('PATCH', '/orders/c', body: {'status': 'finished'}, headers: _pw),
       );
-      expect(statusOf('c'), 'preparing'); // unchanged
+      expect(statusOf('c'), 'awaiting_payment'); // unchanged
     });
 
     test('confirm-payment', () async {
