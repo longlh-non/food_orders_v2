@@ -330,6 +330,16 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return 'Commande #$id : le restaurant est passé au virement bancaire, veuillez payer';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return 'Commande #$id : le restaurant est passé au paiement en espèces';
+  }
+
+  @override
   String get customerMenuLoadFailed => 'Impossible de charger le menu';
 
   @override

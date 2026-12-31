@@ -282,6 +282,18 @@ No code uses these older keys any more; removing them is a follow-up:
 - `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
   **unverified**. No plural messages.
 
+## The shop changed the payment method (orders-switch-method-customer-banner)
+
+2 keys were added to all 10 files: `customerOrderNowTransferSnack` and
+`customerOrderNowCashSnack` (`id`, the last 4 characters of the order id). The
+customer's menu page shows them in a snackbar when staff switch an unpaid
+order between cash and bank transfer.
+
+- `vi`: agent drafts, awaiting owner acceptance.
+- `en`: drafted.
+- `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
+  **unverified**. No plural messages.
+
 ## Where to record a review
 
 The per-language sign-off table is the "Language review log" in

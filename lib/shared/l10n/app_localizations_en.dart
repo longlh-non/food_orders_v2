@@ -324,6 +324,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return 'Order #$id: the shop changed it to bank transfer, please pay';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return 'Order #$id: the shop changed it to cash';
+  }
+
+  @override
   String get customerMenuLoadFailed => 'Could not load the menu';
 
   @override

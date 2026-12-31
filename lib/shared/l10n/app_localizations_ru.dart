@@ -332,6 +332,16 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return 'Заказ #$id: заведение изменило оплату на банковский перевод, пожалуйста, оплатите';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return 'Заказ #$id: заведение изменило оплату на наличные';
+  }
+
+  @override
   String get customerMenuLoadFailed => 'Не удалось загрузить меню';
 
   @override

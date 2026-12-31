@@ -83,6 +83,8 @@
   "customerCartRemoved": "{count, plural, one{{count} блюда больше нет в меню, оно удалено из корзины.} few{{count} блюд больше нет в меню, они удалены из корзины.} many{{count} блюд больше нет в меню, они удалены из корзины.} other{{count} блюда больше нет в меню, оно удалено из корзины.}}",
   "customerOrderStatusSnack": "Заказ #{shortId}: {status}",
   "customerOrderExpiredSnack": "Заказ #{shortId}: время оплаты истекло",
+  "customerOrderNowTransferSnack": "Заказ #{id}: заведение изменило оплату на банковский перевод, пожалуйста, оплатите",
+  "customerOrderNowCashSnack": "Заказ #{id}: заведение изменило оплату на наличные",
   "customerMenuLoadFailed": "Не удалось загрузить меню",
   "customerCartTooltip": "Корзина",
   "customerCategoryFood": "Еда",

@@ -331,6 +331,16 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return 'Bestellung #$id: Das Lokal hat auf Banküberweisung umgestellt, bitte bezahlen';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return 'Bestellung #$id: Das Lokal hat auf Barzahlung umgestellt';
+  }
+
+  @override
   String get customerMenuLoadFailed =>
       'Die Speisekarte konnte nicht geladen werden';
 

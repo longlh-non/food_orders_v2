@@ -83,6 +83,8 @@
   "customerCartRemoved": "{count, plural, one{{count} item is no longer on the menu and was removed from your cart.} other{{count} items are no longer on the menu and were removed from your cart.}}",
   "customerOrderStatusSnack": "Order #{shortId}: {status}",
   "customerOrderExpiredSnack": "Order #{shortId}: payment expired",
+  "customerOrderNowTransferSnack": "Order #{id}: the shop changed it to bank transfer, please pay",
+  "customerOrderNowCashSnack": "Order #{id}: the shop changed it to cash",
   "customerMenuLoadFailed": "Could not load the menu",
   "customerCartTooltip": "Cart",
   "customerCategoryFood": "Food",

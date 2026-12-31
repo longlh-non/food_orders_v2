@@ -83,6 +83,8 @@
   "customerCartRemoved": "{count, plural, other{{count} ລາຍການບໍ່ຢູ່ໃນເມນູແລ້ວ ແລະ ຖືກເອົາອອກຈາກກະຕ່າ.}}",
   "customerOrderStatusSnack": "ຄຳສັ່ງ #{shortId}: {status}",
   "customerOrderExpiredSnack": "ຄຳສັ່ງ #{shortId}: ໝົດເວລາຊຳລະເງິນ",
+  "customerOrderNowTransferSnack": "ຄຳສັ່ງ #{id}: ຮ້ານໄດ້ປ່ຽນເປັນໂອນເງິນຜ່ານທະນາຄານ, ກະລຸນາຊຳລະເງິນ",
+  "customerOrderNowCashSnack": "ຄຳສັ່ງ #{id}: ຮ້ານໄດ້ປ່ຽນເປັນເງິນສົດ",
   "customerMenuLoadFailed": "ບໍ່ສາມາດໂຫຼດເມນູໄດ້",
   "customerCartTooltip": "ກະຕ່າ",
   "customerCategoryFood": "ອາຫານ",

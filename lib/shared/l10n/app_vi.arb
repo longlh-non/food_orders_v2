@@ -416,6 +416,24 @@
       }
     }
   },
+  "customerOrderNowTransferSnack": "Đơn #{id}: quán đã đổi sang chuyển khoản, vui lòng thanh toán",
+  "@customerOrderNowTransferSnack": {
+    "description": "Snackbar when the shop changed an unpaid cash order to bank transfer; {id} is the last 4 characters of the order id.",
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "customerOrderNowCashSnack": "Đơn #{id}: quán đã đổi sang tiền mặt",
+  "@customerOrderNowCashSnack": {
+    "description": "Snackbar when the shop changed an unpaid bank transfer order to cash; {id} is the last 4 characters of the order id.",
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
   "customerMenuLoadFailed": "Không tải được thực đơn",
   "@customerMenuLoadFailed": {
     "description": "Menu page: the menu could not be loaded."

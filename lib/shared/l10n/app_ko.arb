@@ -83,6 +83,8 @@
   "customerCartRemoved": "{count, plural, other{{count}개 상품이 메뉴에서 없어져 장바구니에서 삭제되었습니다.}}",
   "customerOrderStatusSnack": "주문 #{shortId}: {status}",
   "customerOrderExpiredSnack": "주문 #{shortId}: 결제 시간이 만료되었습니다",
+  "customerOrderNowTransferSnack": "주문 #{id}: 매장에서 계좌 이체로 변경했습니다. 결제해 주세요",
+  "customerOrderNowCashSnack": "주문 #{id}: 매장에서 현금 결제로 변경했습니다",
   "customerMenuLoadFailed": "메뉴를 불러오지 못했습니다",
   "customerCartTooltip": "장바구니",
   "customerCategoryFood": "음식",

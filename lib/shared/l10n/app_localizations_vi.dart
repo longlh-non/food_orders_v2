@@ -312,6 +312,16 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return 'Đơn #$id: quán đã đổi sang chuyển khoản, vui lòng thanh toán';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return 'Đơn #$id: quán đã đổi sang tiền mặt';
+  }
+
+  @override
   String get customerMenuLoadFailed => 'Không tải được thực đơn';
 
   @override

@@ -83,6 +83,8 @@
   "customerCartRemoved": "{count, plural, one{{count} Artikel ist nicht mehr auf der Speisekarte und wurde aus dem Warenkorb entfernt.} other{{count} Artikel sind nicht mehr auf der Speisekarte und wurden aus dem Warenkorb entfernt.}}",
   "customerOrderStatusSnack": "Bestellung #{shortId}: {status}",
   "customerOrderExpiredSnack": "Bestellung #{shortId}: Zahlungsfrist abgelaufen",
+  "customerOrderNowTransferSnack": "Bestellung #{id}: Das Lokal hat auf Banküberweisung umgestellt, bitte bezahlen",
+  "customerOrderNowCashSnack": "Bestellung #{id}: Das Lokal hat auf Barzahlung umgestellt",
   "customerMenuLoadFailed": "Die Speisekarte konnte nicht geladen werden",
   "customerCartTooltip": "Warenkorb",
   "customerCategoryFood": "Speisen",

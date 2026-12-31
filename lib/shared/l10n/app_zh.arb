@@ -83,6 +83,8 @@
   "customerCartRemoved": "{count, plural, other{{count} 件商品已不在菜单中，并已从购物车移除。}}",
   "customerOrderStatusSnack": "订单 #{shortId}：{status}",
   "customerOrderExpiredSnack": "订单 #{shortId}：支付已超时",
+  "customerOrderNowTransferSnack": "订单 #{id}：店家已改为银行转账，请付款",
+  "customerOrderNowCashSnack": "订单 #{id}：店家已改为现金支付",
   "customerMenuLoadFailed": "无法加载菜单",
   "customerCartTooltip": "购物车",
   "customerCategoryFood": "主食",

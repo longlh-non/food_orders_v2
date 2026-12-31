@@ -83,6 +83,8 @@
   "customerCartRemoved": "{count, plural, one{{count} article n’est plus au menu et a été retiré du panier.} other{{count} articles ne sont plus au menu et ont été retirés du panier.}}",
   "customerOrderStatusSnack": "Commande #{shortId} : {status}",
   "customerOrderExpiredSnack": "Commande #{shortId} : le délai de paiement est dépassé",
+  "customerOrderNowTransferSnack": "Commande #{id} : le restaurant est passé au virement bancaire, veuillez payer",
+  "customerOrderNowCashSnack": "Commande #{id} : le restaurant est passé au paiement en espèces",
   "customerMenuLoadFailed": "Impossible de charger le menu",
   "customerCartTooltip": "Panier",
   "customerCategoryFood": "Plats",

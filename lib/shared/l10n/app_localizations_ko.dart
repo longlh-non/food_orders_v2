@@ -304,6 +304,16 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return '주문 #$id: 매장에서 계좌 이체로 변경했습니다. 결제해 주세요';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return '주문 #$id: 매장에서 현금 결제로 변경했습니다';
+  }
+
+  @override
   String get customerMenuLoadFailed => '메뉴를 불러오지 못했습니다';
 
   @override

@@ -612,6 +612,18 @@ abstract class AppLocalizations {
   /// **'Đơn #{shortId}: hết hạn thanh toán'**
   String customerOrderExpiredSnack(String shortId);
 
+  /// Snackbar when the shop changed an unpaid cash order to bank transfer; {id} is the last 4 characters of the order id.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đơn #{id}: quán đã đổi sang chuyển khoản, vui lòng thanh toán'**
+  String customerOrderNowTransferSnack(String id);
+
+  /// Snackbar when the shop changed an unpaid bank transfer order to cash; {id} is the last 4 characters of the order id.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đơn #{id}: quán đã đổi sang tiền mặt'**
+  String customerOrderNowCashSnack(String id);
+
   /// Menu page: the menu could not be loaded.
   ///
   /// In vi, this message translates to:

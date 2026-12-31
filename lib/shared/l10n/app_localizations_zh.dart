@@ -304,6 +304,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return '订单 #$id：店家已改为银行转账，请付款';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return '订单 #$id：店家已改为现金支付';
+  }
+
+  @override
   String get customerMenuLoadFailed => '无法加载菜单';
 
   @override

@@ -305,6 +305,16 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return '注文 #$id: お店がお支払い方法を銀行振込に変更しました。お支払いをお願いします';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return '注文 #$id: お店がお支払い方法を現金に変更しました';
+  }
+
+  @override
   String get customerMenuLoadFailed => 'メニューを読み込めませんでした';
 
   @override

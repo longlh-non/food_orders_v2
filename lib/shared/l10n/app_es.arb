@@ -83,6 +83,8 @@
   "customerCartRemoved": "{count, plural, one{{count} artículo ya no está en el menú y se quitó del carrito.} other{{count} artículos ya no están en el menú y se quitaron del carrito.}}",
   "customerOrderStatusSnack": "Pedido #{shortId}: {status}",
   "customerOrderExpiredSnack": "Pedido #{shortId}: el pago ha caducado",
+  "customerOrderNowTransferSnack": "Pedido #{id}: el local lo ha cambiado a transferencia bancaria, realiza el pago",
+  "customerOrderNowCashSnack": "Pedido #{id}: el local lo ha cambiado a efectivo",
   "customerMenuLoadFailed": "No se pudo cargar el menú",
   "customerCartTooltip": "Carrito",
   "customerCategoryFood": "Comida",

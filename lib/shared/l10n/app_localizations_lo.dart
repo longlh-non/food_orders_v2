@@ -309,6 +309,16 @@ class AppLocalizationsLo extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return 'ຄຳສັ່ງ #$id: ຮ້ານໄດ້ປ່ຽນເປັນໂອນເງິນຜ່ານທະນາຄານ, ກະລຸນາຊຳລະເງິນ';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return 'ຄຳສັ່ງ #$id: ຮ້ານໄດ້ປ່ຽນເປັນເງິນສົດ';
+  }
+
+  @override
   String get customerMenuLoadFailed => 'ບໍ່ສາມາດໂຫຼດເມນູໄດ້';
 
   @override

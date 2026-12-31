@@ -331,6 +331,16 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String customerOrderNowTransferSnack(String id) {
+    return 'Pedido #$id: el local lo ha cambiado a transferencia bancaria, realiza el pago';
+  }
+
+  @override
+  String customerOrderNowCashSnack(String id) {
+    return 'Pedido #$id: el local lo ha cambiado a efectivo';
+  }
+
+  @override
   String get customerMenuLoadFailed => 'No se pudo cargar el menú';
 
   @override
