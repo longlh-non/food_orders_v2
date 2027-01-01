@@ -52,11 +52,19 @@ class LocaleController extends ChangeNotifier {
   /// The language to show now. Pass it to `MaterialApp.locale`.
   Locale get locale => _locale;
 
+  bool _needsChoice = false;
+
+  /// Whether [init] found no usable saved language and nobody has picked one
+  /// since. The customer app then asks (`FirstVisitLanguagePrompt`). False
+  /// before [init]. A browser that blocks storage asks once per page load.
+  bool get needsChoice => _needsChoice;
+
   /// Restores the saved choice, if there is one and it is a supported
   /// language. Call once from each `main()` before `runApp`. Notifies only if
   /// the language changes.
   void init() {
     final saved = _match(_readCode());
+    _needsChoice = saved == null;
     if (saved != null && saved != _locale) {
       _locale = saved;
       notifyListeners();
@@ -71,6 +79,7 @@ class LocaleController extends ChangeNotifier {
   void setLocale(Locale locale) {
     final match = _match(locale.languageCode);
     if (match == null) return;
+    _needsChoice = false;
     _writeCode(match.languageCode);
     if (match == _locale) return;
     _locale = match;

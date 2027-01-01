@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../locale_controller.dart';
 
 /// Each language's name in its own language, keyed by language code.
-const Map<String, String> _nativeNames = {
+const Map<String, String> languageNativeNames = {
   'vi': 'Tiếng Việt',
   'en': 'English',
   'de': 'Deutsch',
@@ -54,7 +54,7 @@ class LanguagePicker extends StatelessWidget {
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
-                          _nativeNames[locale.languageCode] ??
+                          languageNativeNames[locale.languageCode] ??
                               locale.languageCode,
                           overflow: TextOverflow.ellipsis,
                         ),

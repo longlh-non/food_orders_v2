@@ -435,13 +435,17 @@ In the restaurant app, press the download button in the top bar ("Xuất đơn h
 
 Both apps speak 10 languages: Tiếng Việt (the default), English, Deutsch, Español, Français, Русский, ລາວ, 日本語, 中文, 한국어. Background and rules: "Languages" in `CLAUDE.md`.
 
+### The first visit
+
+The customer site asks for the language when that browser has none saved: tap one, or close the question to keep Vietnamese. It asks again in a private window, on another phone or after the site's data is cleared. The restaurant site doesn't ask.
+
 ### Change the language of an app
 
 1. Open the app (customer menu or restaurant orders screen) and tap the **globe icon** in the top bar.
 2. Pick a language. The whole app switches at once; the current one has a check mark.
 3. The choice is remembered **in that browser, for that site**. The customer site and the restaurant site remember separately, and a different browser or phone starts again in Vietnamese. It survives a reload.
 
-To forget the choice (back to Vietnamese): in Chrome open DevTools (F12), then Application, Local storage, pick the site, delete the key `food_orders_locale`, and reload. Clearing the site's data in the browser settings does the same.
+To forget the choice (back to Vietnamese, and the customer site asks again): in Chrome open DevTools (F12), then Application, Local storage, pick the site, delete the key `food_orders_locale`, and reload. Clearing the site's data in the browser settings does the same.
 
 Not translated, on purpose: the monthly CSV and Excel reports, server error messages, and menu item names and descriptions (they stay as stored in the database). Prices always show as `25.000 VNĐ`. The browser tab title follows the language; the installed-app name (`web/manifest.json`) stays "Đặt Món".
 
@@ -451,7 +455,7 @@ Example: Thai, code `th`. Every step is needed; the tests catch a missing one.
 
 1. Copy `lib/shared/l10n/app_vi.arb` to `lib/shared/l10n/app_th.arb`. Set `"@@locale": "th"` and translate **every** key (a key missing in one language fails the test). Keep placeholders such as `{name}` unchanged. Plural messages need the forms of that language.
 2. In `lib/shared/locale_controller.dart`, add `Locale('th')` to `LocaleController.supported`. The list order is the picker order.
-3. In `lib/shared/widgets/language_picker.dart`, add the language's own name to the `_nativeNames` map (e.g. `'th': 'ไทย'`). Without it the picker shows the bare code.
+3. In `lib/shared/widgets/language_picker.dart`, add the language's own name to the `languageNativeNames` map (e.g. `'th': 'ไทย'`). Without it the picker and the first-visit question show the bare code.
 4. Update the tests that pin the list: `test/shared/arb_completeness_test.dart` and `test/shared/locale_controller_test.dart` (count 10 to 11, new code in the set), the names map in `test/shared/language_picker_test.dart`, and the `hasLength(10)` check on `AppLocalizations.supportedLocales` in `test/restaurant_l10n_test.dart`. Any other test that fails after step 2 pins the list too; `make test` shows which.
 5. Check that Flutter's own widgets have the language (`flutter_localizations` covers most, Lao was checked for Material text only, in `test/shared/app_localizations_smoke_test.dart`); a language it doesn't cover needs extra work, so ask first.
 6. Run `flutter pub get` (or `flutter gen-l10n`) to regenerate `lib/shared/l10n/app_localizations*.dart`, then `make test`, then `make check`. Commit the new generated files with the ARB file.
@@ -809,4 +813,5 @@ Status (2026-11-23): the first five cards are done (in `docs/tasks/done/`); only
 - **Statuses:** the status picker, the confirmations and re-downloading a report after a status change (section 3b).
 - **Excel reports:** how Excel shows them compared with your sample files (section 4b).
 - **Languages:** the wording of 9 of the 10 languages (section 4c), that the globe picker works on real phones, and that Lao, Chinese, Japanese, Korean and Russian text draws without missing characters in a browser.
+- **First-visit language question (customer site):** in a private window it appears, a pick survives a reload and it isn't asked again; the browser's back button closes it and keeps Vietnamese; all 10 names draw correctly on a phone on mobile data (fonts load on demand, so some may show as boxes for a moment); a screen reader reads the title and the selected language.
 - **Generated language files on CI:** `app_localizations*.dart` were generated with Flutter 3.50.1 locally; CI pins 3.47.7. Whether the checks give the same result there is unverified until CI runs.

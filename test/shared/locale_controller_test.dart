@@ -48,6 +48,37 @@ void main() {
     expect(saved, ['en', 'en']);
   });
 
+  group('needsChoice', () {
+    LocaleController stored(String? code, [List<String>? saved]) =>
+        LocaleController(readCode: () => code, writeCode: (c) => saved?.add(c));
+
+    test('is false before init', () {
+      expect(stored(null).needsChoice, isFalse);
+    });
+
+    test('after init: true without a usable saved language', () {
+      for (final (code, expected) in [
+        (null, true),
+        ('xx', true),
+        ('ja', false),
+        ('vi', false),
+      ]) {
+        expect((stored(code)..init()).needsChoice, expected, reason: '$code');
+      }
+    });
+
+    test('a pick clears it, also of the current language; an unsupported '
+        'one does not', () {
+      final saved = <String>[];
+      final controller = stored(null, saved)..init();
+      controller.setLocale(const Locale('xx'));
+      expect(controller.needsChoice, isTrue);
+      controller.setLocale(const Locale('vi'));
+      expect(controller.needsChoice, isFalse);
+      expect(saved, ['vi']);
+    });
+  });
+
   test('setLocale ignores an unsupported language', () {
     final saved = <String>[];
     final controller = LocaleController(
