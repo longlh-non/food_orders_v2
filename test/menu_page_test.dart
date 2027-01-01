@@ -4,6 +4,7 @@ import 'dart:convert';
 // ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/l10n_app.dart';
@@ -14,7 +15,9 @@ import 'package:food_orders/customer/pages/static_qr_payment_page.dart';
 import 'package:food_orders/customer/state/cart.dart';
 import 'package:food_orders/customer/state/menu_state.dart';
 import 'package:food_orders/customer/state/my_orders.dart';
+import 'package:food_orders/customer/widgets/order_panel.dart';
 import 'package:food_orders/shared/api/order_api_client.dart';
+import 'package:food_orders/shared/l10n.dart';
 import 'package:food_orders/shared/models/order.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -1288,33 +1291,146 @@ void main() {
         },
     ];
 
-    Finder badgeText() => find.descendant(
-      of: find.byType(FloatingActionButton),
-      matching: find.byType(Text),
+    final cartButton = find.byTooltip('Giỏ hàng');
+    final globe = find.byIcon(Icons.language);
+
+    Finder badgeText() =>
+        find.descendant(of: cartButton, matching: find.byType(Text));
+
+    /// The white pill of the count, not just its digits.
+    Rect badgeRect(WidgetTester tester) => tester.getRect(
+      find.ancestor(of: badgeText(), matching: find.byType(DecoratedBox)).first,
     );
 
-    testWidgets('one round cart button at the bottom, none in the top bar', (
+    testWidgets('one round cart button in the top bar, right of the globe', (
       tester,
     ) async {
       final state = stateWith(() => ok(foods(2)));
       await state.load();
-      await pumpPage(tester, state);
+      await pumpPage(tester, state, width: 360);
 
-      expect(find.byTooltip('Giỏ hàng'), findsOneWidget);
+      expect(cartButton, findsOneWidget);
       expect(
-        find.descendant(
-          of: find.byType(AppBar),
-          matching: find.byIcon(Icons.shopping_cart),
-        ),
-        findsNothing,
+        find.descendant(of: find.byType(AppBar), matching: cartButton),
+        findsOneWidget,
       );
-      expect(find.byType(BottomAppBar), findsOneWidget);
-      final button = tester.getSize(find.byType(FloatingActionButton));
-      expect(button.width, greaterThanOrEqualTo(56));
+      expect(find.byType(FloatingActionButton), findsNothing);
       expect(
-        tester.getCenter(find.byType(FloatingActionButton)).dx,
-        closeTo(400, 1),
-        reason: 'centred on an 800 px screen',
+        tester.getRect(cartButton).left,
+        greaterThanOrEqualTo(tester.getRect(globe).right),
+      );
+      final button = find.ancestor(
+        of: find.byIcon(Icons.shopping_cart),
+        matching: find.byType(IconButton),
+      );
+      final size = tester.getSize(button);
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+      // Just inside the 48 px area, outside the 40 px circle.
+      await tester.tapAt(tester.getCenter(button) + const Offset(0, 23));
+      await tester.pumpAndSettle();
+      expect(find.text('Giỏ hàng của bạn'), findsOneWidget);
+    });
+
+    testWidgets('white cart on red, white count with red digits', (
+      tester,
+    ) async {
+      final state = stateWith(() => ok(foods(1)));
+      await state.load();
+      await pumpPage(tester, state);
+      await tester.tap(find.byTooltip('Thêm Món 0'));
+      await tester.pump();
+
+      const red = Color(0xFF7E1109);
+      final icon = tester.element(find.byIcon(Icons.shopping_cart));
+      expect(IconTheme.of(icon).color, Colors.white);
+      final circle = tester.widget<Material>(
+        find
+            .ancestor(
+              of: find.byIcon(Icons.shopping_cart),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(circle.color, red);
+      final badge = tester.widget<Badge>(find.byType(Badge));
+      expect((badge.backgroundColor, badge.textColor), (Colors.white, red));
+    });
+
+    for (final scale in [1.0, 2.0]) {
+      for (final count in [1, 28, 100]) {
+        testWidgets('the count $count is fully visible (text x$scale)', (
+          tester,
+        ) async {
+          // The real font: the test font's digits are nearly twice as wide.
+          await tester.runAsync(
+            () => (FontLoader(
+              'Roboto',
+            )..addFont(rootBundle.load('fonts/Roboto-Bold.ttf'))).load(),
+          );
+          final state = stateWith(() => ok(foods(1)));
+          await state.load();
+          await pumpPage(tester, state, width: 360, textScale: scale);
+          for (var i = 0; i < count; i++) {
+            Cart.instance.add(state.items.single);
+          }
+          await tester.pump();
+
+          final badge = badgeRect(tester);
+          final bar = tester.getRect(find.byType(AppBar));
+          expect(tester.widget<Text>(badgeText()).data, '$count');
+          expect(bar.expandToInclude(badge), bar, reason: '$badge in $bar');
+          expect(badge.overlaps(tester.getRect(globe)), isFalse);
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
+    testWidgets('the longest titles leave room for both buttons', (
+      tester,
+    ) async {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final state = stateWith(() => ok(foods(1)));
+        await state.load();
+        await pumpPage(tester, state, width: 360, textScale: 2, locale: locale);
+        while (Cart.instance.itemCount < 100) {
+          Cart.instance.add(state.items.single);
+        }
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: '$locale');
+        expect(find.byIcon(Icons.shopping_cart), findsOneWidget);
+      }
+    });
+
+    testWidgets('scrolling the menu does not move the button', (tester) async {
+      final state = stateWith(() => ok(foods(12)));
+      await state.load();
+      await pumpPage(tester, state, width: 360);
+      final before = tester.getRect(cartButton);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(cartButton), before);
+    });
+
+    testWidgets('screen readers: one button with name and count, after the '
+        'globe', (tester) async {
+      final state = stateWith(() => ok(foods(1)));
+      await state.load();
+      await pumpPage(tester, state, width: 360);
+      await tester.tap(find.byTooltip('Thêm Món 0'));
+      await tester.pumpAndSettle();
+      final node = tester.getSemantics(find.byIcon(Icons.shopping_cart));
+      expect(
+        node,
+        isSemantics(isButton: true, label: '1', tooltip: 'Giỏ hàng'),
+      );
+      final order = tester.semantics
+          .simulatedAccessibilityTraversal()
+          .map((n) => n.id)
+          .toList();
+      expect(
+        order.indexOf(node.id),
+        greaterThan(order.indexOf(tester.getSemantics(globe).id)),
       );
     });
 
@@ -1360,58 +1476,129 @@ void main() {
       await tester.tap(find.byTooltip('Giỏ hàng'));
       await tester.pumpAndSettle();
       expect(find.text('Giỏ hàng của bạn'), findsOneWidget);
-      expect(find.byType(BottomAppBar), findsNothing, reason: 'menu only');
 
       await goBack(tester);
       await tester.pumpAndSettle();
       expect(find.text('Trà đá'), findsOneWidget);
     });
 
+    Future<void> toEnd(WidgetTester tester) async {
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(0, -3000),
+        5000,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Finder tileOf(String name) => find.ancestor(
+      of: find.byTooltip('Thêm $name'),
+      matching: find.byType(Card),
+    );
+
     for (final scale in [1.0, 1.3, 2.0]) {
-      testWidgets('at 360 px (text x$scale) the last tile scrolls clear of '
-          'the bar and its "+" works', (tester) async {
+      for (final filled in [false, true]) {
+        final cart = filled ? 'filled' : 'empty';
+        testWidgets('at 360 px (text x$scale, cart $cart) the last tile '
+            'scrolls into view and its "+" works', (tester) async {
+          final state = stateWith(() => ok(foods(9)));
+          await state.load();
+          await pumpPage(tester, state, width: 360, textScale: scale);
+          if (filled) Cart.instance.add(state.items.first);
+          await tester.pumpAndSettle();
+          await toEnd(tester);
+          expect(tester.takeException(), isNull);
+
+          final last = find.byTooltip('Thêm Món 8');
+          final bottom = filled
+              ? tester.getRect(find.byType(OrderSummaryBar)).top
+              : 900;
+          expect(
+            tester.getRect(tileOf('Món 8')).bottom,
+            lessThanOrEqualTo(bottom),
+          );
+          await tester.tap(last);
+          await tester.pump();
+          expect(Cart.instance.lines.keys.last.item.id, 'f8');
+          expect(tester.takeException(), isNull);
+          // Still 2 columns: some row holds exactly two "+" buttons.
+          final rows = addButtonRows(tester);
+          expect(
+            rows.any((y) => rows.where((r) => r == y).length == 2),
+            isTrue,
+          );
+        });
+      }
+    }
+
+    for (final filled in [false, true]) {
+      testWidgets('a second tap on the last "+" works while the "Added" '
+          'message shows (cart ${filled ? 'filled' : 'empty'})', (
+        tester,
+      ) async {
         final state = stateWith(() => ok(foods(9)));
         await state.load();
-        await pumpPage(tester, state, width: 360, textScale: scale);
-        expect(tester.takeException(), isNull);
-
-        final last = find.byTooltip('Thêm Món 8');
-        await tester.scrollUntilVisible(
-          last,
-          300,
-          scrollable: find
-              .descendant(
-                of: find.byType(CustomScrollView),
-                matching: find.byType(Scrollable),
-              )
-              .first,
-        );
-        await tester.fling(
-          find.byType(CustomScrollView),
-          const Offset(0, -2000),
-          3000,
-        );
+        await pumpPage(tester, state, width: 360);
+        if (filled) Cart.instance.add(state.items.first);
         await tester.pumpAndSettle();
-
-        final plus = tester.getRect(last);
-        final fab = tester.getRect(find.byType(FloatingActionButton));
-        // The whole last tile, not just its "+", stays clear of the cart
-        // button that sticks up above the bar. (The body ends at the top of
-        // the bar, so only the button can cover a tile.)
-        final tile = tester.getRect(
-          find.ancestor(of: last, matching: find.byType(Card)),
-        );
-        expect(plus.overlaps(fab), isFalse);
-        expect(tile.overlaps(fab), isFalse);
+        await toEnd(tester);
+        final last = find.byTooltip('Thêm Món 8');
+        await tester.tap(last);
+        await tester.pumpAndSettle();
+        expect(find.text('Đã thêm Món 8'), findsOneWidget);
         await tester.tap(last);
         await tester.pump();
-        expect(Cart.instance.lines.keys.single.item.id, 'f8');
-        expect(tester.takeException(), isNull);
-        // Still 2 columns: some row holds exactly two "+" buttons.
-        final rows = addButtonRows(tester);
-        expect(rows.any((y) => rows.where((r) => r == y).length == 2), isTrue);
+        expect(Cart.instance.lines.values.last, 2);
       });
     }
+
+    testWidgets('two activations of the button open one cart page', (
+      tester,
+    ) async {
+      final state = stateWith(() => ok(foods(1)));
+      await state.load();
+      await pumpPage(tester, state, width: 360);
+      final press = tester
+          .widget<IconButton>(
+            find.ancestor(
+              of: find.byIcon(Icons.shopping_cart),
+              matching: find.byType(IconButton),
+            ),
+          )
+          .onPressed!;
+      press();
+      press();
+      await tester.pumpAndSettle();
+      await goBack(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('Giỏ hàng của bạn'), findsNothing);
+    });
+
+    testWidgets('the last tile and the summary stay above the iPhone home '
+        'bar', (tester) async {
+      tester.view.padding = const FakeViewPadding(bottom: 34);
+      tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+      final state = stateWith(() => ok(foods(9)));
+      await state.load();
+      await pumpPage(tester, state, width: 360);
+      await toEnd(tester);
+      expect(tester.getRect(tileOf('Món 8')).bottom, lessThanOrEqualTo(866));
+
+      Cart.instance.add(state.items.first);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.text('Tổng cộng: 25.000 VNĐ')).bottom,
+        lessThanOrEqualTo(866),
+      );
+      expect(tester.getRect(find.byType(OrderSummaryBar)).bottom, 900);
+      // The home bar's space isn't added a second time above the summary.
+      await toEnd(tester);
+      expect(
+        tester.getRect(find.byType(OrderSummaryBar)).top -
+            tester.getRect(tileOf('Món 8')).bottom,
+        lessThan(16 + 56 + 10),
+      );
+    });
 
     testWidgets('the "Added" SnackBar does not cover the cart button', (
       tester,
@@ -1420,13 +1607,14 @@ void main() {
       await state.load();
       await pumpPage(tester, state, width: 360);
 
+      final before = tester.getRect(cartButton);
       await tester.tap(find.byTooltip('Thêm Món 0'));
       await tester.pumpAndSettle();
 
       final snack = tester.getRect(find.byType(SnackBar));
-      final fab = tester.getRect(find.byType(FloatingActionButton));
       expect(find.text('Đã thêm Món 0'), findsOneWidget);
-      expect(snack.overlaps(fab), isFalse);
+      expect(tester.getRect(cartButton), before);
+      expect(snack.overlaps(before), isFalse);
     });
   });
 }

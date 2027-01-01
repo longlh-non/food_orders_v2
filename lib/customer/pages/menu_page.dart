@@ -11,6 +11,7 @@ import '../../shared/localized_labels.dart';
 import '../state/cart.dart';
 import '../state/menu_state.dart';
 import '../state/my_orders.dart';
+import '../widgets/order_panel.dart';
 import '../widgets/unpaid_order_notice.dart' show shortOrderId;
 import 'add_food_dialog.dart';
 import 'cart_page.dart';
@@ -171,9 +172,10 @@ class _MenuPageState extends State<MenuPage> {
     }).toList();
   }
 
-  /// The whole screen: app bar, category tiles, the menu tabs and the round
-  /// cart button. The page rebuilds when orders change ([_onOrdersChanged]); the
-  /// tabs also rebuild when the menu loads (`ListenableBuilder` on [_menu]).
+  /// The whole screen: app bar with the cart button, category tiles, the menu
+  /// tabs and, while the cart isn't empty, the order summary at the bottom.
+  /// The page rebuilds when orders change ([_onOrdersChanged]); the tabs also
+  /// rebuild when the menu loads (`ListenableBuilder` on [_menu]).
   @override
   Widget build(BuildContext context) {
     final myActive = _myActiveOrders;
@@ -181,23 +183,27 @@ class _MenuPageState extends State<MenuPage> {
     // while the customer visits the cart and comes back.
     return DefaultTabController(
       length: _tabs.length,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(AppLocalizations.of(context)!.customerMenuTitle),
-          actions: const [LanguagePicker()],
+      child: ListenableBuilder(
+        listenable: Cart.instance,
+        builder: (context, body) => Scaffold(
+          appBar: AppBar(
+            title: Text(AppLocalizations.of(context)!.customerMenuTitle),
+            actions: const [
+              LanguagePicker(),
+              _CartButton(),
+              // Room for a three-digit count, which grows to the right.
+              SizedBox(width: 16),
+            ],
+          ),
+          // Null, not an empty widget, while the cart is empty: the page then
+          // keeps the space for the iPhone home bar itself.
+          bottomNavigationBar: Cart.instance.isEmpty
+              ? null
+              : OrderSummaryBar(menu: _menu),
+          body: body,
         ),
-        // One cart button, round and red, docked in the middle of a slim
-        // bar at the bottom (decision NAV1). The cart opens as its own page
-        // on top (NAV2), so the chosen category is still there on return.
-        floatingActionButton: const _CartButton(),
-        floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-        bottomNavigationBar: const BottomAppBar(
-          shape: CircularNotchedRectangle(),
-          notchMargin: 6,
-          height: 56,
-          color: Colors.white,
-        ),
-        body: Column(
+        // Built once, so a cart change doesn't rebuild the whole menu.
+        child: Column(
           children: [
             const _CategoryBar(),
             Expanded(
@@ -249,30 +255,43 @@ class _MenuPageState extends State<MenuPage> {
   }
 }
 
-/// The round red cart button with a live count of items in the cart.
-/// Opens the cart page; the badge is hidden while the cart is empty.
+/// The round red cart button at the right end of the app bar, with a live
+/// count of items in the cart (hidden while it is empty). Opens the cart page.
 class _CartButton extends StatelessWidget {
   const _CartButton();
 
-  /// A floating button with a count badge. A `ListenableBuilder` rebuilds it
-  /// whenever the [Cart] calls `notifyListeners`.
   @override
   Widget build(BuildContext context) {
     final cart = Cart.instance;
     final scheme = Theme.of(context).colorScheme;
-    return ListenableBuilder(
-      listenable: cart,
-      builder: (context, _) => FloatingActionButton(
-        tooltip: AppLocalizations.of(context)!.customerCartTooltip,
-        shape: const CircleBorder(),
+    return IconButton.filled(
+      tooltip: AppLocalizations.of(context)!.customerCartTooltip,
+      // Colours set here, because an app bar may pass its own icon colour to
+      // its buttons. The circle is 40 px, the tap area 48, also on desktop.
+      style: IconButton.styleFrom(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
-        onPressed: () =>
-            Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => const CartPage())),
-        child: Badge(
-          label: cart.isEmpty ? null : Text('${cart.itemCount}'),
-          isLabelVisible: !cart.isEmpty,
+        fixedSize: const Size.square(40),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+      onPressed: () {
+        if (!isOnTop(context)) return;
+        Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => const CartPage()));
+      },
+      // Limited like the app bar's title, so a big count stays on screen.
+      icon: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.34,
+        child: ListenableBuilder(
+          listenable: cart,
+          builder: (context, icon) => Badge(
+            label: Text('${cart.itemCount}'),
+            isLabelVisible: !cart.isEmpty,
+            // White: the default red would hardly show on the red button.
+            backgroundColor: scheme.onPrimary,
+            textColor: scheme.primary,
+            child: icon,
+          ),
           child: const Icon(Icons.shopping_cart),
         ),
       ),
@@ -431,6 +450,22 @@ class _TabContent extends StatelessWidget {
   /// For the add dialog's toppings and drinks.
   final MenuState menu;
 
+  /// The space under the last row. The "Added" message covers about 56 px
+  /// there, and the last "+" must stay free for a second tap.
+  ///
+  /// With an empty cart: also the height the summary bar is about to take
+  /// (one dish, about 70 px), so the last row isn't covered when the first
+  /// dish brings it up, and the iPhone home bar. With the bar shown, it keeps
+  /// clear of the home bar itself.
+  double _roomBelow(BuildContext context) =>
+      16 +
+      56 +
+      (Cart.instance.isEmpty
+          ? 24 +
+                MediaQuery.textScalerOf(context).scale(46) +
+                MediaQuery.paddingOf(context).bottom
+          : 0);
+
   /// A scrolling list: the banner (if any orders are active), then a grid of
   /// [_MenuTile]s or an empty-category message. Gets its data from the parent.
   @override
@@ -447,11 +482,13 @@ class _TabContent extends StatelessWidget {
             ),
           )
         else
-          SliverPadding(
-            // Extra room at the bottom: the cart button sticks up above the
-            // bottom bar, and the last row must scroll fully clear of it.
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16 + 56),
-            sliver: SliverGrid(
+          ListenableBuilder(
+            listenable: Cart.instance,
+            builder: (context, grid) => SliverPadding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, _roomBelow(context)),
+              sliver: grid,
+            ),
+            child: SliverGrid(
               // Columns follow the width: tiles are at most 220 px wide, so a
               // 360 px phone gets 2 columns and a laptop gets 4-6. The height
               // is 250 px at the normal text size and grows by 16 px for each

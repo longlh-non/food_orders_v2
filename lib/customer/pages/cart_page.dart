@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../../shared/api/order_api_client.dart';
 import '../../shared/l10n.dart';
-import '../../shared/models/menu_item.dart';
 import '../../shared/models/order.dart';
 import '../../shared/money.dart';
 import '../api/payment_client.dart';
@@ -13,8 +12,8 @@ import '../state/cart.dart';
 import '../state/menu_changes.dart';
 import '../state/menu_state.dart';
 import '../state/my_orders.dart';
+import '../widgets/cart_lines.dart';
 import '../widgets/unpaid_order_notice.dart';
-import 'add_food_dialog.dart';
 import 'checkout_confirm_page.dart';
 import 'payment_method_picker.dart';
 import 'payment_page_for.dart';
@@ -175,26 +174,6 @@ class _CartPageState extends State<CartPage> {
   }
 
   MenuState get _menu => widget.menuState ?? MenuState.instance;
-
-  /// Whether tapping [line] has anything to change: a food that takes
-  /// toppings, while the menu has some.
-  bool _canEdit(CartLine line) =>
-      line.item.category == MenuCategory.food &&
-      addFoodAsks(line.item, _menu.toppings, const []);
-
-  /// Opens the dialog with the line's toppings ticked; saving applies the new
-  /// set to the whole line, cancelling changes nothing.
-  Future<void> _editLine(CartLine line) async {
-    final choice = await showAddFoodDialog(
-      context,
-      dish: line.item,
-      toppings: _menu.toppings,
-      drinks: const [],
-      selected: line.toppings,
-    );
-    if (choice == null) return;
-    Cart.instance.changeToppings(line, choice.toppings);
-  }
 
   /// Shows the "choose a payment method" prompt and clears the choice.
   void _promptForMethod() {
@@ -440,7 +419,7 @@ class _CartPageState extends State<CartPage> {
     ),
   );
 
-  /// The cart screen: one card per line with minus and plus buttons, then the
+  /// The cart screen: the dishes ([CartLines]), then the
   /// name field, payment choice, total and order button. The list rebuilds
   /// when the cart or the customer's orders change (`ListenableBuilder`); an empty cart shows a note.
   @override
@@ -475,59 +454,7 @@ class _CartPageState extends State<CartPage> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              for (final MapEntry(key: line, value: qty) in cart.lines.entries)
-                Card(
-                  child: ListTile(
-                    onTap: _canEdit(line) ? () => _editLine(line) : null,
-                    title: _canEdit(line)
-                        ? Text.rich(
-                            TextSpan(
-                              text: '${line.item.name} ',
-                              children: [
-                                WidgetSpan(
-                                  alignment: PlaceholderAlignment.middle,
-                                  child: Icon(
-                                    Icons.edit,
-                                    size: 18,
-                                    semanticLabel: l10n.customerEditItem(
-                                      line.item.name,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        : Text(line.item.name),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (line.toppings.isNotEmpty)
-                          Text(
-                            line.toppings.map((t) => '+ ${t.name}').join('   '),
-                          ),
-                        Text(
-                          l10n.customerPricePerItem(formatVnd(line.unitPrice)),
-                        ),
-                      ],
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.remove),
-                          onPressed: () => cart.remove(line),
-                        ),
-                        Text('$qty'),
-                        IconButton(
-                          icon: const Icon(Icons.add),
-                          onPressed: () =>
-                              cart.add(line.item, toppings: line.toppings),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              CartLines(menu: _menu),
               const SizedBox(height: 16),
               TextField(
                 controller: _nameController,
