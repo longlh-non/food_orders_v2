@@ -1,4 +1,5 @@
 import 'display_text.dart';
+import 'name_translations.dart';
 
 /// Which tab an item belongs to. The server sends these exact names.
 ///
@@ -34,6 +35,8 @@ final menuImageName = RegExp(r'^[a-z0-9][a-z0-9-]{0,63}\.(jpg|jpeg|png|webp)$');
 /// an address with `OrderApiClient.imageUrlFor`.
 class MenuItem {
   final String id;
+
+  /// The Vietnamese name.
   final String name;
   final String description;
 
@@ -52,6 +55,10 @@ class MenuItem {
   /// means available.
   final bool available;
 
+  /// Language code to translated name; empty when there is none (also from
+  /// an older backend). Never holds `vi`.
+  final Map<String, String> nameTranslations;
+
   const MenuItem({
     required this.id,
     required this.name,
@@ -61,7 +68,13 @@ class MenuItem {
     this.allowToppings = true,
     this.image,
     this.available = true,
+    this.nameTranslations = const {},
   });
+
+  /// The name in the language [languageCode] (`en`, `ja` ...), or the
+  /// Vietnamese [name] when there is no translation. For showing only: orders
+  /// always carry [name].
+  String nameFor(String languageCode) => nameTranslations[languageCode] ?? name;
 
   /// Parses one item of `GET /menu`.
   ///
@@ -156,6 +169,7 @@ class MenuItem {
       allowToppings: allowToppings,
       image: raw as String?,
       available: available,
+      nameTranslations: parseNameTranslations(json['nameTranslations']),
     );
   }
 

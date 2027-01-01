@@ -861,7 +861,7 @@ void main() {
       final fileDb = openDatabase(dbPath);
       addTearDown(fileDb.close);
 
-      expect(fileDb.userVersion, 14);
+      expect(fileDb.userVersion, 15);
     });
 
     test('reopening does not re-run the migration or lose data', () async {
@@ -877,7 +877,7 @@ void main() {
 
       final reopenedDb = openDatabase(dbPath);
       addTearDown(reopenedDb.close);
-      expect(reopenedDb.userVersion, 14);
+      expect(reopenedDb.userVersion, 15);
       expect(reopenedDb.select('SELECT id FROM orders').length, 1);
     });
 

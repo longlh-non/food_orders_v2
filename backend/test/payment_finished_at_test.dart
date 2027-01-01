@@ -129,6 +129,7 @@ void main() {
   group('schema step 14', () {
     test('a version 13 database migrates; old orders read back null and '
         'keep their status', () async {
+      db.execute('DROP TABLE menu_name_translations'); // step 15 again
       db.execute('ALTER TABLE orders DROP COLUMN payment_finished_at');
       db.userVersion = 13;
       db.execute(
@@ -147,7 +148,7 @@ void main() {
 
       migrate(db);
 
-      expect(db.userVersion, 14);
+      expect(db.userVersion, 15);
       final after = db.select('SELECT rowid, * FROM orders').toList();
       expect([
         for (final r in after) Map.of(r)..remove('payment_finished_at'),

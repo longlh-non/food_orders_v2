@@ -25,6 +25,7 @@ Database _before(int version) {
   db.execute('DROP TABLE staff_sessions');
   // Also undo step 12's table, so it can run again.
   db.execute('DROP TABLE order_status_log');
+  db.execute('DROP TABLE menu_name_translations'); // and step 15's
   db.execute(_oldTable);
   db.userVersion = version;
   return db;
@@ -70,7 +71,7 @@ void main() {
 
       migrate(db);
 
-      expect(db.userVersion, 14);
+      expect(db.userVersion, 15);
       final after = db.select('SELECT rowid, * FROM orders ORDER BY rowid');
       expect(after.length, _rows.length);
       expect(after.map((r) => r['id']), _rows.reversed.map((r) => r.$1));
@@ -142,7 +143,7 @@ void main() {
       );
       final before = db.select('SELECT rowid, * FROM orders ORDER BY rowid');
       migrate(db);
-      expect(db.userVersion, 14);
+      expect(db.userVersion, 15);
       final after = db.select('SELECT rowid, * FROM orders ORDER BY rowid');
       expect(after.length, before.length);
       expect(after.last['payment_method'], 'bank_transfer_static');
@@ -192,7 +193,7 @@ void main() {
 
       migrate(db);
 
-      expect(db.userVersion, 14);
+      expect(db.userVersion, 15);
       final rows = db.select('SELECT * FROM orders ORDER BY rowid');
       expect(rows.map((r) => r['status']), ['finished', 'preparing']);
       expect(rows.map((r) => r['payment_method']), ['cash', 'bank_transfer']);

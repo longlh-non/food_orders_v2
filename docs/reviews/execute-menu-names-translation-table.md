@@ -7,7 +7,7 @@ p1: 0
 
 # Review: menu names in 10 languages
 
-**The card stays in `docs/tasks/`** until the owner accepts the table.
+The owner answered the open questions in the file on 2027-01-01 and asked for the other languages to follow. That accepts the table; the texts were updated to match.
 
 ## Gates
 
@@ -30,5 +30,6 @@ Only documentation changed. The script was run again after the corrections below
 
 ## Unverified
 
-- The live menu's names: the owner hasn't supplied them.
-- Every translation. The owner checks the ingredients in the English column; the other languages need a fluent reader.
+- The live menu's names: the owner hasn't supplied them. A name that isn't in the table shows in Vietnamese.
+- The 8 languages other than English need a fluent reader.
+- Whether the soup powder of "Mì tôm" contains shrimp (asked, not answered).

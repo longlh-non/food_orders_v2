@@ -157,6 +157,7 @@ void main() {
       db.execute('DROP INDEX orders_customer_key_hash');
       db.execute('ALTER TABLE orders DROP COLUMN customer_key_hash');
       // Step 14 runs again.
+      db.execute('DROP TABLE menu_name_translations'); // step 15 again
       db.execute('ALTER TABLE orders DROP COLUMN payment_finished_at');
       db.userVersion = 10;
       db.execute(
@@ -164,7 +165,7 @@ void main() {
         "VALUES ('keep', 'N', 'preparing', '2026-11-28T10:00:00', '[]')",
       );
       migrate(db);
-      expect(db.userVersion, 14);
+      expect(db.userVersion, 15);
       expect(db.select('SELECT id FROM orders').single['id'], 'keep');
       expect(
         db
@@ -189,7 +190,7 @@ void main() {
         throwsA(isA<SqliteException>()),
       );
       migrate(db); // a second run changes nothing
-      expect(db.userVersion, 14);
+      expect(db.userVersion, 15);
     });
   });
 

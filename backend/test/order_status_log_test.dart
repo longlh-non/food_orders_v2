@@ -83,6 +83,7 @@ void main() {
       db.execute('DROP INDEX orders_customer_key_hash');
       db.execute('ALTER TABLE orders DROP COLUMN customer_key_hash');
       // Step 14 runs again.
+      db.execute('DROP TABLE menu_name_translations'); // step 15 again
       db.execute('ALTER TABLE orders DROP COLUMN payment_finished_at');
       db.userVersion = 11;
       db.execute(
@@ -93,7 +94,7 @@ void main() {
 
       migrate(db);
 
-      expect(db.userVersion, 14);
+      expect(db.userVersion, 15);
       expect(db.select('SELECT id FROM orders').map((r) => r['id']), ['keep']);
       expect(_logCount(db), 0);
       final columns = db
@@ -117,7 +118,7 @@ void main() {
       final db = openDatabase(':memory:');
       addTearDown(db.close);
       migrate(db); // openDatabase already ran it once
-      expect(db.userVersion, 14);
+      expect(db.userVersion, 15);
       expect(_logCount(db), 0);
     });
 
@@ -139,11 +140,12 @@ void main() {
       addTearDown(db.close);
       db.execute('DROP TABLE staff_sessions');
       db.execute('DROP TABLE order_status_log');
+      db.execute('DROP TABLE menu_name_translations');
       db.userVersion = 8;
 
       migrate(db);
 
-      expect(db.userVersion, 14);
+      expect(db.userVersion, 15);
       expect(_logCount(db), 0);
     });
   });

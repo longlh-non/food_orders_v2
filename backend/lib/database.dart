@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:sqlite3/sqlite3.dart';
 
+import 'menu_name_translations_seed.dart';
+
 /// Opens the backend's SQLite database at [path] and brings its schema up to
 /// date. Pass `':memory:'` for a throwaway database (tests).
 ///
@@ -40,12 +42,18 @@ Database openDatabase(String path) {
 /// 12 the `order_status_log` table (who changed which order's status);
 /// 13 `orders.customer_key_hash` (SHA-256 of the customer order key) with a
 /// unique index;
-/// 14 `orders.payment_finished_at` (when the payment was finished).
+/// 14 `orders.payment_finished_at` (when the payment was finished);
+/// 15 the `menu_name_translations` table, filled once.
 ///
 /// Before starting a backend whose code adds a step, stop the backend and
 /// make a dated backup of the database file (`CLAUDE.md`, "Storage"): a
 /// step can't be undone without it.
-void migrate(Database db) {
+///
+/// [menuNames] is what step 15 fills in; only tests pass their own.
+void migrate(
+  Database db, {
+  Map<String, Map<String, String>> menuNames = seedMenuNameTranslations,
+}) {
   // Step 1: the `orders` table (id, customer name, status, placement time, and
   // the items as one JSON string).
   if (db.userVersion < 1) {
@@ -456,6 +464,44 @@ void migrate(Database db) {
     try {
       db.execute('ALTER TABLE orders ADD COLUMN payment_finished_at TEXT');
       db.userVersion = 14;
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  // Step 15: menu names in the other languages (MI1), keyed by the exact
+  // Vietnamese name of an item or topping, so a renamed item can't show an
+  // outdated translation. Filled once from [seedMenuNameTranslations]; later
+  // the owner edits the table with the sqlite3 CLI, hence the CHECKs. No
+  // other table is read or changed.
+  if (db.userVersion < 15) {
+    db.execute('BEGIN');
+    try {
+      db.execute('''
+        CREATE TABLE menu_name_translations (
+          name_vi TEXT NOT NULL CHECK (typeof(name_vi) = 'text' AND name_vi <> ''),
+          locale  TEXT NOT NULL CHECK (locale GLOB '[a-z][a-z]' AND locale <> 'vi'),
+          text    TEXT NOT NULL CHECK (typeof(text) = 'text'
+                                       AND length(text) BETWEEN 1 AND 100),
+          PRIMARY KEY (name_vi, locale)
+        )
+      ''');
+      final insert = db.prepare(
+        'INSERT INTO menu_name_translations (name_vi, locale, text) '
+        'VALUES (?, ?, ?)',
+      );
+      try {
+        for (final MapEntry(key: name, value: texts) in menuNames.entries) {
+          for (final MapEntry(key: locale, value: text) in texts.entries) {
+            insert.execute([name, locale, text]);
+          }
+        }
+      } finally {
+        insert.close();
+      }
+      db.userVersion = 15;
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');

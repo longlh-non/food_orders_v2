@@ -507,7 +507,7 @@ void main() {
 
   group('migration', () {
     test('a fresh database reaches version 10', () {
-      expect(db.userVersion, 14);
+      expect(db.userVersion, 15);
     });
 
     test(
@@ -521,6 +521,7 @@ void main() {
         v6.execute('DROP INDEX orders_customer_key_hash');
         v6.execute('ALTER TABLE orders DROP COLUMN customer_key_hash');
         // Step 14 runs again.
+        v6.execute('DROP TABLE menu_name_translations'); // step 15 again
         v6.execute('ALTER TABLE orders DROP COLUMN payment_finished_at');
         v6.execute('ALTER TABLE orders DROP COLUMN payment_method');
         v6.execute('ALTER TABLE orders DROP COLUMN payment_due_at');
@@ -544,7 +545,7 @@ void main() {
 
         migrate(v6);
 
-        expect(v6.userVersion, 14);
+        expect(v6.userVersion, 15);
         final rows = v6.select(
           'SELECT id, status, payment_method, payment_due_at FROM orders ORDER BY rowid',
         );
