@@ -1103,7 +1103,7 @@ void main() {
       (1000.0, 1.3),
       (1000.0, 2.0),
     ]) {
-      testWidgets('no empty band, nothing overflows, one height '
+      testWidgets('one photo size, at most one free line, no overflow '
           '(${width.toInt()} px, text x$scale)', (tester) async {
         final state = stateWith(() => ok(dishes()));
         await state.load();
@@ -1119,26 +1119,22 @@ void main() {
         expect(heights, hasLength(1));
         if (scale == 1.0) expect(heights.single, lessThan(225));
 
+        // Every photo is equally high (owner, 2027-01-01), so a one-line name
+        // leaves exactly its second line free, above the price.
+        final style = tester.widget<Text>(find.text(short)).style!;
+        final line = style.fontSize! * style.height! * scale;
+        // At very large text the tile keeps a whole line for the price, which
+        // shrinks to fit its width and may need less than that.
+        final priceSlack = line > 48 ? line - 48 : 0;
         for (final n in names) {
-          final gap =
-              plusOf(tester, n).top - tester.getRect(find.text(n)).bottom;
-          expect(gap, inInclusiveRange(0, 8), reason: n);
-          expect(
-            pictureOf(tester, n).height,
-            greaterThanOrEqualTo(96),
-            reason: n,
-          );
+          final text = tester.getRect(find.text(n));
+          final free = 2 * line - text.height;
+          final gap = plusOf(tester, n).top - text.bottom;
+          expect(gap - free, inInclusiveRange(0, 8 + priceSlack), reason: n);
+          expect(pictureOf(tester, n).height, 96, reason: n);
         }
-        // Prices line up across the row; the one-line name's free line went
-        // to its picture.
+        // Prices line up across the row.
         expect(plusOf(tester, short).top, plusOf(tester, twoLines).top);
-        // At x3.0 the wide test font cuts every name to one line.
-        if (scale < 3) {
-          expect(
-            pictureOf(tester, short).height,
-            greaterThan(pictureOf(tester, cut).height),
-          );
-        }
         final label = tester.getRect(find.text('Hết hàng'));
         final picture = pictureOf(tester, 'Chả');
         expect(label.top, greaterThanOrEqualTo(picture.top));

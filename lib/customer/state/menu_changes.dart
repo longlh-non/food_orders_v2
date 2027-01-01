@@ -10,8 +10,8 @@ enum MenuChangeKind { soldOut, priceChanged, toppingGone }
 /// One thing that differs between the cart and a freshly loaded menu: what
 /// the customer should be told after the server refused an order with 409.
 ///
-/// [name] is the name the customer saw in the cart. [from] and [to] are set
-/// for a price change only.
+/// [name] is the Vietnamese name from the cart, the main name in every
+/// language. [from] and [to] are set for a price change only.
 class MenuChange {
   const MenuChange(this.kind, this.name, {this.from, this.to});
 

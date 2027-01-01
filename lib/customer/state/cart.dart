@@ -170,6 +170,10 @@ class Cart extends ChangeNotifier {
   /// carries the dish id and each topping's id (owner decision TOP3), so the
   /// server can later check prices against the menu. `price` is the dish's
   /// base price; the toppings carry their own.
+  ///
+  /// Names stay Vietnamese whatever language the customer sees: staff, the
+  /// reports and the transfer note use them, and the server stores its own
+  /// Vietnamese menu name anyway.
   List<OrderItem> toOrderItems() => [
     for (final MapEntry(key: line, value: quantity) in _lines.entries)
       OrderItem(

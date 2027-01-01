@@ -5,6 +5,7 @@ import '../../shared/l10n.dart';
 import '../../shared/models/menu_item.dart';
 import '../../shared/models/topping.dart';
 import '../../shared/money.dart';
+import '../widgets/translated_name.dart';
 
 /// The most toppings one dish can carry, repeats counted: the server refuses
 /// more (`backend/lib/orders_api.dart`).
@@ -141,13 +142,21 @@ class _AddFoodDialogState extends State<_AddFoodDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final dish = widget.dish;
     return AlertDialog(
       // Narrower margins than the default 40 px: the rows need the width.
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      title: Text(
-        widget.selected == null
-            ? l10n.customerAddItem(widget.dish.name)
-            : l10n.customerEditItem(widget.dish.name),
+      title: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.selected == null
+                ? l10n.customerAddItem(dish.name)
+                : l10n.customerEditItem(dish.name),
+          ),
+          TranslatedName(dish.nameFor(l10n.localeName), vietnamese: dish.name),
+        ],
       ),
       // Scrolls when tall (big text, long lists); the buttons stay visible.
       scrollable: true,
@@ -162,6 +171,7 @@ class _AddFoodDialogState extends State<_AddFoodDialog> {
                 amounts: _toppings,
                 id: t.id,
                 name: t.name,
+                translated: t.nameFor(l10n.localeName),
                 detail: '+${formatVnd(t.price)}',
                 canAdd: () => !_toppingsFull,
               ),
@@ -179,6 +189,7 @@ class _AddFoodDialogState extends State<_AddFoodDialog> {
                 amounts: _drinks,
                 id: d.id,
                 name: d.name,
+                translated: d.nameFor(l10n.localeName),
                 detail: d.available ? formatVnd(d.price) : l10n.customerSoldOut,
                 canAdd: () => d.available && _drinks[d.id]! < maxDrinksPerAdd,
               ),
@@ -206,6 +217,7 @@ class _AddFoodDialogState extends State<_AddFoodDialog> {
     required Map<String, int> amounts,
     required String id,
     required String name,
+    required String translated,
     required String detail,
     required bool Function() canAdd,
   }) {
@@ -227,6 +239,7 @@ class _AddFoodDialogState extends State<_AddFoodDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(name, style: text.bodyLarge),
+        TranslatedName(translated, vietnamese: name),
         Text(detail, style: text.bodyMedium),
       ],
     );

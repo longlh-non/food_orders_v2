@@ -8,6 +8,7 @@ import '../../shared/money.dart';
 import '../pages/add_food_dialog.dart';
 import '../state/cart.dart';
 import '../state/menu_state.dart';
+import 'translated_name.dart';
 
 /// The dishes in the [Cart], one card per line with minus and plus buttons;
 /// a food that takes toppings says "Chỉnh sửa món ăn", and tapping it changes
@@ -66,6 +67,7 @@ class CartLines extends StatelessWidget {
                         each: qty > 1 ? l10n.toppingAmountEach : null,
                       ).map((name) => '+ $name').join('   '),
                     ),
+                  TranslatedName.ofLine(line, qty, l10n),
                   Text(l10n.customerPricePerItem(formatVnd(line.unitPrice))),
                   // Looks like a link; the whole card reacts to a tap.
                   if (_canEdit(line))

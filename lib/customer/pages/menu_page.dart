@@ -15,6 +15,7 @@ import '../state/cart.dart';
 import '../state/menu_state.dart';
 import '../state/my_orders.dart';
 import '../widgets/order_panel.dart';
+import '../widgets/translated_name.dart';
 import '../widgets/unpaid_order_notice.dart' show shortOrderId;
 import 'add_food_dialog.dart';
 import 'cart_page.dart';
@@ -661,36 +662,51 @@ class _MenuTile extends StatelessWidget {
   final MenuState menu;
   const _MenuTile({required this.item, required this.menu});
 
-  /// The picture's height next to a two-line name. Next to a one-line name
-  /// the picture also takes the free line.
-  static const _minPicture = 96.0;
+  /// The picture's height, the same in every tile (owner, 2027-01-01).
+  static const _picture = 96.0;
   static const _textPadding = EdgeInsets.fromLTRB(12, 10, 6, 4);
   static const _nameToPrice = 4.0;
 
-  /// The height of every tile: the smallest picture, two lines of the name at
-  /// the phone's text size, and the price row. Measured: 216 px at the
-  /// normal text size, 262 px at x2.0.
-  static double heightFor(BuildContext context) {
+  /// The most lines of the translation under the name; the rest is cut.
+  static const _translationLines = 3;
+
+  /// The height of one line in [style] at the phone's text size.
+  static double _lineHeight(BuildContext context, TextStyle? style) {
     final oneLine = TextPainter(
-      text: TextSpan(text: 'X', style: Theme.of(context).textTheme.titleSmall),
+      text: TextSpan(text: 'X', style: style),
       textDirection: TextDirection.ltr,
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
-    final line = oneLine.height;
+    final height = oneLine.height;
     oneLine.dispose();
+    return height;
+  }
+
+  /// The height of every tile: the picture, two lines of the name, the price
+  /// row and, in the other languages, three lines of translation. Shorter
+  /// texts leave room above the price. Measured at text x1.0 and x2.0: 216
+  /// and 262 px in Vietnamese, 272 and 374 px in the others.
+  static double heightFor(BuildContext context) {
+    final line = _lineHeight(context, Theme.of(context).textTheme.titleSmall);
+    final translation = AppLocalizations.of(context)!.localeName == 'vi'
+        ? 0.0
+        : _translationLines *
+              _lineHeight(context, TranslatedName.style(context));
     final margin = CardTheme.of(context).margin ?? const EdgeInsets.all(4);
     // The "+" needs 48 px to tap; a very large price is higher than that.
     final priceRow = math.max(kMinInteractiveDimension, line);
     return (margin.vertical +
-            _minPicture +
+            _picture +
             _textPadding.vertical +
             2 * line +
+            translation +
             _nameToPrice +
             priceRow)
         .ceilToDouble();
   }
 
-  /// A card with the picture, the name (two lines at most), the price and
+  /// A card with the picture, the Vietnamese name (two lines at most), in
+  /// other languages the translation under it, the price and
   /// the "+" button, which calls [_add] (null when sold out). A sold-out card
   /// is drawn at half opacity with the [_SoldOutLabel] on top, undimmed.
   @override
@@ -700,13 +716,13 @@ class _MenuTile extends StatelessWidget {
     return Stack(
       children: [
         Positioned.fill(child: Opacity(opacity: 0.5, child: card)),
-        const Positioned(
+        Positioned(
           left: 0,
           right: 0,
           top: 0,
-          height: _minPicture,
+          height: _picture,
           // Shrinks instead of being cut off: long in some languages.
-          child: Padding(
+          child: const Padding(
             padding: EdgeInsets.symmetric(horizontal: 10),
             child: Center(
               child: FittedBox(fit: BoxFit.scaleDown, child: _SoldOutLabel()),
@@ -720,48 +736,59 @@ class _MenuTile extends StatelessWidget {
   /// The card itself: picture on top, then the name, then price and "+".
   Widget _card(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final l10n = AppLocalizations.of(context)!;
     // White rounded card with a soft shadow (from the customer theme's
     // cardTheme).
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: _TileImage(item: item)),
-          Padding(
-            padding: _textPadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // The description isn't shown (owner decision TILE1).
-                Text(
-                  item.name,
-                  style: text.titleSmall,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: _nameToPrice),
-                Row(
-                  children: [
-                    Expanded(
-                      // One line always; shrinks instead of wrapping.
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          formatVnd(item.price),
-                          style: text.titleSmall,
-                          maxLines: 1,
+          SizedBox(
+            height: _picture,
+            child: _TileImage(item: item),
+          ),
+          Expanded(
+            child: Padding(
+              padding: _textPadding,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // The menu's own description isn't shown (owner decision TILE1).
+                  Text(
+                    item.name,
+                    style: text.titleSmall,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  TranslatedName(
+                    item.nameFor(l10n.localeName),
+                    vietnamese: item.name,
+                    maxLines: _translationLines,
+                  ),
+                  const Spacer(),
+                  const SizedBox(height: _nameToPrice),
+                  Row(
+                    children: [
+                      Expanded(
+                        // One line always; shrinks instead of wrapping.
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            formatVnd(item.price),
+                            style: text.titleSmall,
+                            maxLines: 1,
+                          ),
                         ),
                       ),
-                    ),
-                    AddItemButton(
-                      tooltip: AppLocalizations.of(context)!
-                          .customerAddItem(item.name),
-                      onPressed: item.available ? () => _add(context) : null,
-                    ),
-                  ],
-                ),
-              ],
+                      AddItemButton(
+                        tooltip: l10n.customerAddItem(item.name),
+                        onPressed: item.available ? () => _add(context) : null,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -798,11 +825,11 @@ class _MenuTile extends StatelessWidget {
       Cart.instance.add(drink);
     }
     if (!context.mounted) return;
+    final l10n = AppLocalizations.of(context)!;
     final added = [
       item.name,
       ...countedNames(choice.drinks.map((d) => d.name)),
     ].join(' + ');
-    final l10n = AppLocalizations.of(context)!;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -866,7 +893,7 @@ class _TileImage extends StatelessWidget {
         url,
         fit: BoxFit.cover,
         cacheWidth: _decodeWidth,
-        semanticLabel: item.name,
+        semanticLabel: item.nameFor(AppLocalizations.of(context)!.localeName),
         // The placeholder until the first frame is ready (a cached picture
         // arrives synchronously and shows at once), so a tile is never blank.
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>

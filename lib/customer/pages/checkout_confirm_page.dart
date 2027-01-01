@@ -8,6 +8,7 @@ import '../../shared/money.dart';
 import '../state/cart.dart';
 import '../state/menu_changes.dart';
 import '../state/menu_state.dart';
+import '../widgets/translated_name.dart';
 import 'payment_method_picker.dart';
 
 /// The order confirmation screen, pushed on top of the cart.
@@ -189,6 +190,7 @@ class _CheckoutConfirmPageState extends State<CheckoutConfirmPage> {
                                 each: qty > 1 ? l10n.toppingAmountEach : null,
                               ).map((name) => '+ $name').join('   '),
                             ),
+                          TranslatedName.ofLine(line, qty, l10n),
                           Text(
                             l10n.customerPricePerItem(
                               formatVnd(line.unitPrice),
