@@ -11,10 +11,11 @@ import '../../shared/localized_labels.dart';
 import '../state/cart.dart';
 import '../state/menu_state.dart';
 import '../state/my_orders.dart';
+import '../widgets/unpaid_order_notice.dart' show shortOrderId;
 import 'add_food_dialog.dart';
 import 'cart_page.dart';
-import 'payment_qr_page.dart';
-import 'static_qr_payment_page.dart';
+import 'payment_page_for.dart';
+import 'payment_qr_page.dart' show safeRenewableUntil;
 
 /// Home screen for the customer app.
 ///
@@ -137,7 +138,7 @@ class _MenuPageState extends State<MenuPage> {
     Order order,
   ) {
     final (prevStatus, prevMethod) = prev;
-    final id = _shortId(order.id);
+    final id = shortOrderId(order.id);
     if (prevStatus != order.status) {
       return order.expiredUnpaid
           ? l10n.customerOrderExpiredSnack(id)
@@ -501,10 +502,6 @@ class _MenuMessage extends StatelessWidget {
   }
 }
 
-/// Shows the last 4 chars of an order id — matches what the restaurant UI
-/// shows, so both sides can refer to orders by the same short identifier.
-String _shortId(String id) => id.substring(id.length - 4);
-
 /// A banner at the top of the menu listing this session's active orders.
 /// Rendered only when there's at least one; hidden otherwise.
 class _MyOrdersBanner extends StatelessWidget {
@@ -546,7 +543,7 @@ class _MyOrdersBanner extends StatelessWidget {
                 child: Row(
                   children: [
                     Text(
-                      '#${_shortId(o.id)}',
+                      '#${shortOrderId(o.id)}',
                       style: TextStyle(color: scheme.onPrimaryContainer),
                     ),
                     const SizedBox(width: 12),
@@ -582,7 +579,7 @@ class _MyOrdersBanner extends StatelessWidget {
 /// One banner line. An old transfer order that is waiting for payment, or
 /// expired and still renewable, opens the payment page when tapped; a
 /// no-amount (`bank_transfer_static`) order waiting for payment opens
-/// [StaticQrPaymentPage]. A cash order is
+/// `StaticQrPaymentPage`. A cash order is
 /// never tappable, even in `awaiting_payment`, where it starts (it has no QR
 /// and nothing to pay online).
 class _BannerRow extends StatelessWidget {
@@ -609,9 +606,7 @@ class _BannerRow extends StatelessWidget {
     return InkWell(
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => opensStaticPayment
-              ? StaticQrPaymentPage(orderId: order.id)
-              : PaymentQrPage(orderId: order.id),
+          builder: (_) => paymentPageFor(order.id, order.paymentMethod),
         ),
       ),
       child: ConstrainedBox(

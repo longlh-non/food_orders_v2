@@ -207,5 +207,7 @@
   "orderStatusChangeQuestion": "注文のステータスを「{from}」から「{to}」に変更しますか？",
   "orderSwitchPaymentMethod": "支払い方法を変更",
   "orderSwitchMethodQuestion": "支払い方法を「{current}」から「{other}」に変更しますか？",
-  "orderSwitchStaticNotSetUp": "振込用QRコードがサーバーに設定されていません"
+  "orderSwitchStaticNotSetUp": "振込用QRコードがサーバーに設定されていません",
+  "customerUnpaidBlocksOrder": "お支払い待ちの注文があります。お店が入金を確認すると、新しい注文ができます。すでにお支払い済みの場合や、その注文を取り消したい場合は、お店の人にお知らせください。",
+  "customerUnpaidOpenPayment": "支払いページを開く"
 }

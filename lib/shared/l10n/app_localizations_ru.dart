@@ -782,4 +782,11 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get orderSwitchStaticNotSetUp =>
       'QR-код для перевода не настроен на сервере';
+
+  @override
+  String get customerUnpaidBlocksOrder =>
+      'У вас есть заказ, ожидающий оплаты. Новый заказ можно оформить после того, как заведение подтвердит получение денег. Если вы уже оплатили или хотите отменить тот заказ, сообщите сотрудникам.';
+
+  @override
+  String get customerUnpaidOpenPayment => 'Открыть страницу оплаты';
 }

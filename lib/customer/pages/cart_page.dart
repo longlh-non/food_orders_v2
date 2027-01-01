@@ -13,11 +13,11 @@ import '../state/cart.dart';
 import '../state/menu_changes.dart';
 import '../state/menu_state.dart';
 import '../state/my_orders.dart';
+import '../widgets/unpaid_order_notice.dart';
 import 'add_food_dialog.dart';
 import 'checkout_confirm_page.dart';
 import 'payment_method_picker.dart';
-import 'payment_qr_page.dart';
-import 'static_qr_payment_page.dart';
+import 'payment_page_for.dart';
 
 /// Whether the cart offers the old QR-with-amount transfer (`bank_transfer`).
 /// Suspended (owner decision QS12, 2026-11-26): the cart offers cash and the
@@ -35,6 +35,10 @@ const offerAmountQrTransfer = false;
 /// and submits via [MyOrders.placeOrder]. It waits for the server:
 /// only when the order is accepted (and its key stored) is the cart emptied
 /// and the page closed or replaced by the payment page. A failure keeps everything and says so.
+///
+/// While this browser has a transfer order staff haven't confirmed yet, no
+/// new order can be sent ([MyOrders.unpaidTransferOrders]); the button is off
+/// and a notice says why.
 class CartPage extends StatefulWidget {
   const CartPage({
     super.key,
@@ -117,6 +121,13 @@ class _CartPageState extends State<CartPage> {
   /// On the failure line, so it can be scrolled into view after a failure.
   final _failureKey = GlobalKey();
 
+  /// On the unpaid-order notice, for the same reason.
+  final _unpaidKey = GlobalKey();
+
+  /// The cart lines and the customer's orders: either can change what the
+  /// page shows (staff confirming an order switches the button back on).
+  final _shown = Listenable.merge([Cart.instance, MyOrders.instance]);
+
   /// Starts the "is bank transfer set up?" check as soon as the page opens.
   @override
   void initState() {
@@ -191,8 +202,13 @@ class _CartPageState extends State<CartPage> {
       _chooseFirst = true;
       _method = null;
     });
+    _scrollTo(_chooseKey);
+  }
+
+  /// Brings the widget with [key] into view once it has been laid out.
+  void _scrollTo(GlobalKey key) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final target = _chooseKey.currentContext;
+      final target = key.currentContext;
       if (mounted && target != null) Scrollable.ensureVisible(target);
     });
   }
@@ -240,8 +256,7 @@ class _CartPageState extends State<CartPage> {
   /// Builds the order and sends it to the server, then waits for the answer.
   /// On failure it keeps the cart and shows an error line. On success it
   /// tracks the id in [MyOrders] and empties the cart. A transfer order then
-  /// replaces this page with its payment page ([StaticQrPaymentPage] for the
-  /// no-amount transfer); a cash order shows a thank-you SnackBar, which says
+  /// replaces this page with its payment page ([paymentPageFor]); a cash order shows a thank-you SnackBar, which says
   /// the shop will confirm the payment, and closes the page. If the server's
   /// total differs from the one the customer confirmed, a SnackBar says so
   /// (owner decision PAYUI14).
@@ -274,6 +289,15 @@ class _CartPageState extends State<CartPage> {
       _failure = null;
       _changes = const [];
     });
+    // This screen may be old, or another tab may have ordered: ask once more.
+    // [order] is already built, so later cart changes don't alter it.
+    await MyOrders.instance.checkForUnpaid();
+    if (MyOrders.instance.unpaidTransferOrders.isNotEmpty) {
+      if (!mounted) return;
+      setState(() => _sending = false);
+      _scrollTo(_unpaidKey);
+      return;
+    }
     try {
       await MyOrders.instance.placeOrder(order);
     } on OrderRequestException catch (e) {
@@ -305,16 +329,14 @@ class _CartPageState extends State<CartPage> {
       }
       // At large text the new line can land just below the fold: bring it
       // into view once it has been laid out.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final target = _failureKey.currentContext;
-        if (mounted && target != null) Scrollable.ensureVisible(target);
-      });
+      _scrollTo(_failureKey);
       return;
     }
 
     // Accepted, and its key is stored (so a failed order never shows up in
     // the "Đơn của bạn" banner). This happens even if the customer left the
-    // page meanwhile: the order exists either way.
+    // page meanwhile: the order exists either way. Emptied before the next
+    // frame, so the unpaid-order notice never shows for the order just placed.
     cart.clear();
     if (!mounted) return;
     _nameController.clear();
@@ -349,9 +371,7 @@ class _CartPageState extends State<CartPage> {
       // Hand over to the payment page, replacing the cart (it is empty now).
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
-          builder: (_) => method == PaymentMethod.bank_transfer_static
-              ? StaticQrPaymentPage(orderId: order.id)
-              : PaymentQrPage(orderId: order.id),
+          builder: (_) => paymentPageFor(order.id, method),
         ),
       );
       return;
@@ -422,7 +442,7 @@ class _CartPageState extends State<CartPage> {
 
   /// The cart screen: one card per line with minus and plus buttons, then the
   /// name field, payment choice, total and order button. The list rebuilds
-  /// when the cart changes (`ListenableBuilder`); an empty cart shows a note.
+  /// when the cart or the customer's orders change (`ListenableBuilder`); an empty cart shows a note.
   @override
   Widget build(BuildContext context) {
     final cart = Cart.instance;
@@ -430,7 +450,7 @@ class _CartPageState extends State<CartPage> {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.customerCartTitle)),
       body: ListenableBuilder(
-        listenable: cart,
+        listenable: _shown,
         builder: (context, _) {
           if (cart.isEmpty) {
             // After a 409 the menu reload can remove every line (the dish is
@@ -448,6 +468,7 @@ class _CartPageState extends State<CartPage> {
             }
             return Center(child: Text(l10n.customerCartEmpty));
           }
+          final unpaid = MyOrders.instance.unpaidTransferOrders;
           // One scrollable list for everything (lines, name, total, button,
           // failure text), so nothing can overflow at large text sizes. The
           // button is not pinned: with many lines the customer scrolls to it.
@@ -526,8 +547,10 @@ class _CartPageState extends State<CartPage> {
               ),
               const SizedBox(height: 12),
               if (_failure != null) _failureBlock(context, l10n),
+              if (unpaid.isNotEmpty)
+                UnpaidOrderNotice(key: _unpaidKey, orders: unpaid),
               FilledButton(
-                onPressed: _sending ? null : _checkout,
+                onPressed: _sending || unpaid.isNotEmpty ? null : _checkout,
                 child: _sending
                     ? const SizedBox.square(
                         dimension: 20,

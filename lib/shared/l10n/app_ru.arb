@@ -207,5 +207,7 @@
   "orderStatusChangeQuestion": "Вы уверены, что хотите изменить статус заказа с «{from}» на «{to}»?",
   "orderSwitchPaymentMethod": "Изменить способ оплаты",
   "orderSwitchMethodQuestion": "Изменить способ оплаты с «{current}» на «{other}»?",
-  "orderSwitchStaticNotSetUp": "QR-код для перевода не настроен на сервере"
+  "orderSwitchStaticNotSetUp": "QR-код для перевода не настроен на сервере",
+  "customerUnpaidBlocksOrder": "У вас есть заказ, ожидающий оплаты. Новый заказ можно оформить после того, как заведение подтвердит получение денег. Если вы уже оплатили или хотите отменить тот заказ, сообщите сотрудникам.",
+  "customerUnpaidOpenPayment": "Открыть страницу оплаты"
 }

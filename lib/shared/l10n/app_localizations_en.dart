@@ -772,4 +772,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get orderSwitchStaticNotSetUp =>
       'The transfer QR code is not set up on the server';
+
+  @override
+  String get customerUnpaidBlocksOrder =>
+      'You have an order waiting for payment. You can place a new order once the shop confirms it has received the money. If you have already paid or want to cancel that order, please tell the shop.';
+
+  @override
+  String get customerUnpaidOpenPayment => 'Open payment page';
 }

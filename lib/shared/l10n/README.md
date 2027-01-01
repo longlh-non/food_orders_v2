@@ -294,6 +294,17 @@ order between cash and bank transfer.
 - `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
   **unverified**. No plural messages.
 
+## No new order while a transfer is unpaid (unpaid-order-blocks-new-order)
+
+2 keys were added to all 10 files: `customerUnpaidBlocksOrder` (the notice in
+the cart) and `customerUnpaidOpenPayment` (its button).
+
+- `vi`: the notice is accepted by the owner (2026-12-31); the button "Mở trang
+  thanh toán" is an agent draft, awaiting acceptance.
+- `en`: drafted.
+- `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
+  **unverified**. No plural messages.
+
 ## Where to record a review
 
 The per-language sign-off table is the "Language review log" in

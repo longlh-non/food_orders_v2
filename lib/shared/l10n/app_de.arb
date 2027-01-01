@@ -207,5 +207,7 @@
   "orderStatusChangeQuestion": "Möchten Sie den Status der Bestellung wirklich von „{from}“ auf „{to}“ ändern?",
   "orderSwitchPaymentMethod": "Zahlungsart ändern",
   "orderSwitchMethodQuestion": "Möchten Sie die Zahlungsart von „{current}“ auf „{other}“ ändern?",
-  "orderSwitchStaticNotSetUp": "Der QR-Code für Überweisungen ist auf dem Server nicht eingerichtet"
+  "orderSwitchStaticNotSetUp": "Der QR-Code für Überweisungen ist auf dem Server nicht eingerichtet",
+  "customerUnpaidBlocksOrder": "Sie haben eine Bestellung, die noch auf Zahlung wartet. Sie können neu bestellen, sobald das Lokal den Zahlungseingang bestätigt hat. Wenn Sie bereits bezahlt haben oder die Bestellung stornieren möchten, sagen Sie bitte dem Lokal Bescheid.",
+  "customerUnpaidOpenPayment": "Zahlungsseite öffnen"
 }

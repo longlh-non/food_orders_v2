@@ -1064,5 +1064,13 @@
   "orderSwitchStaticNotSetUp": "Chưa cài đặt mã QR chuyển khoản trên máy chủ",
   "@orderSwitchStaticNotSetUp": {
     "description": "Restaurant: snackbar when a cash order can't be switched to transfer because the server has no transfer QR picture (503)."
+  },
+  "customerUnpaidBlocksOrder": "Bạn có đơn đang chờ thanh toán. Bạn có thể đặt đơn mới sau khi quán xác nhận đã nhận tiền. Nếu bạn đã trả tiền hoặc muốn hủy đơn đó, hãy báo với quán.",
+  "@customerUnpaidBlocksOrder": {
+    "description": "Cart: why no new order can be sent while a bank transfer order is waiting for staff to confirm the money."
+  },
+  "customerUnpaidOpenPayment": "Mở trang thanh toán",
+  "@customerUnpaidOpenPayment": {
+    "description": "Cart: button under the unpaid order, opens its payment page."
   }
 }

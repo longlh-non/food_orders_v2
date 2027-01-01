@@ -207,5 +207,7 @@
   "orderStatusChangeQuestion": "¿Seguro que quiere cambiar el estado del pedido de {from} a {to}?",
   "orderSwitchPaymentMethod": "Cambiar método de pago",
   "orderSwitchMethodQuestion": "¿Quiere cambiar el método de pago de {current} a {other}?",
-  "orderSwitchStaticNotSetUp": "El código QR de transferencia no está configurado en el servidor"
+  "orderSwitchStaticNotSetUp": "El código QR de transferencia no está configurado en el servidor",
+  "customerUnpaidBlocksOrder": "Tienes un pedido pendiente de pago. Podrás hacer un pedido nuevo cuando el local confirme que ha recibido el dinero. Si ya has pagado o quieres cancelar ese pedido, avisa al local.",
+  "customerUnpaidOpenPayment": "Abrir la página de pago"
 }

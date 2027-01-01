@@ -736,4 +736,11 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get orderSwitchStaticNotSetUp => '振込用QRコードがサーバーに設定されていません';
+
+  @override
+  String get customerUnpaidBlocksOrder =>
+      'お支払い待ちの注文があります。お店が入金を確認すると、新しい注文ができます。すでにお支払い済みの場合や、その注文を取り消したい場合は、お店の人にお知らせください。';
+
+  @override
+  String get customerUnpaidOpenPayment => '支払いページを開く';
 }

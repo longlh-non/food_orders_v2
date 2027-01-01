@@ -736,4 +736,11 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get orderSwitchStaticNotSetUp => '서버에 이체용 QR 코드가 설정되어 있지 않습니다';
+
+  @override
+  String get customerUnpaidBlocksOrder =>
+      '결제 대기 중인 주문이 있습니다. 매장에서 입금을 확인하면 새로 주문할 수 있습니다. 이미 결제했거나 그 주문을 취소하고 싶다면 매장에 알려 주세요.';
+
+  @override
+  String get customerUnpaidOpenPayment => '결제 페이지 열기';
 }

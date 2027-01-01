@@ -730,4 +730,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get orderSwitchStaticNotSetUp => '服务器上尚未设置转账二维码';
+
+  @override
+  String get customerUnpaidBlocksOrder =>
+      '您有一笔订单正在等待付款。店家确认收到款项后，您就可以下新订单。如果您已经付款或想取消该订单，请告知店家。';
+
+  @override
+  String get customerUnpaidOpenPayment => '打开付款页面';
 }

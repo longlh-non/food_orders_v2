@@ -784,4 +784,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get orderSwitchStaticNotSetUp =>
       'El código QR de transferencia no está configurado en el servidor';
+
+  @override
+  String get customerUnpaidBlocksOrder =>
+      'Tienes un pedido pendiente de pago. Podrás hacer un pedido nuevo cuando el local confirme que ha recibido el dinero. Si ya has pagado o quieres cancelar ese pedido, avisa al local.';
+
+  @override
+  String get customerUnpaidOpenPayment => 'Abrir la página de pago';
 }

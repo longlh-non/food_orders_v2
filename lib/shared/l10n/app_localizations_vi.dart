@@ -761,4 +761,11 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get orderSwitchStaticNotSetUp =>
       'Chưa cài đặt mã QR chuyển khoản trên máy chủ';
+
+  @override
+  String get customerUnpaidBlocksOrder =>
+      'Bạn có đơn đang chờ thanh toán. Bạn có thể đặt đơn mới sau khi quán xác nhận đã nhận tiền. Nếu bạn đã trả tiền hoặc muốn hủy đơn đó, hãy báo với quán.';
+
+  @override
+  String get customerUnpaidOpenPayment => 'Mở trang thanh toán';
 }

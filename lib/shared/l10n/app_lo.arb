@@ -207,5 +207,7 @@
   "orderStatusChangeQuestion": "ທ່ານແນ່ໃຈບໍວ່າຕ້ອງການປ່ຽນສະຖານະອໍເດີຈາກ {from} ເປັນ {to}?",
   "orderSwitchPaymentMethod": "ປ່ຽນວິທີຊຳລະເງິນ",
   "orderSwitchMethodQuestion": "ທ່ານຕ້ອງການປ່ຽນວິທີຊຳລະເງິນຈາກ {current} ເປັນ {other} ບໍ?",
-  "orderSwitchStaticNotSetUp": "ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ QR ໂອນເງິນໃນເຊີບເວີ"
+  "orderSwitchStaticNotSetUp": "ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ QR ໂອນເງິນໃນເຊີບເວີ",
+  "customerUnpaidBlocksOrder": "ທ່ານມີອໍເດີທີ່ກຳລັງລໍຖ້າການຊຳລະເງິນ. ທ່ານສາມາດສັ່ງໃໝ່ໄດ້ຫຼັງຈາກຮ້ານຢືນຢັນວ່າໄດ້ຮັບເງິນແລ້ວ. ຖ້າທ່ານຈ່າຍແລ້ວ ຫຼື ຕ້ອງການຍົກເລີກອໍເດີນັ້ນ, ກະລຸນາແຈ້ງຮ້ານ.",
+  "customerUnpaidOpenPayment": "ເປີດໜ້າຊຳລະເງິນ"
 }

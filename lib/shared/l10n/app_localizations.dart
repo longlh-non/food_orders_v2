@@ -1365,6 +1365,18 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Chưa cài đặt mã QR chuyển khoản trên máy chủ'**
   String get orderSwitchStaticNotSetUp;
+
+  /// Cart: why no new order can be sent while a bank transfer order is waiting for staff to confirm the money.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bạn có đơn đang chờ thanh toán. Bạn có thể đặt đơn mới sau khi quán xác nhận đã nhận tiền. Nếu bạn đã trả tiền hoặc muốn hủy đơn đó, hãy báo với quán.'**
+  String get customerUnpaidBlocksOrder;
+
+  /// Cart: button under the unpaid order, opens its payment page.
+  ///
+  /// In vi, this message translates to:
+  /// **'Mở trang thanh toán'**
+  String get customerUnpaidOpenPayment;
 }
 
 class _AppLocalizationsDelegate

@@ -43,6 +43,9 @@ class MyOrders extends ChangeNotifier {
   static const pollFirst = Duration(seconds: 15);
   static const pollMax = Duration(seconds: 30);
 
+  /// How long [checkForUnpaid] waits for the server.
+  static const checkTimeout = Duration(seconds: 5);
+
   /// An ended order is forgotten after this long (phone clock).
   static const forgetAfter = Duration(hours: 24);
 
@@ -75,9 +78,10 @@ class MyOrders extends ChangeNotifier {
   /// only refetches, it does not open another stream in the same poll.
   bool _streamFromPoll = false;
 
-  /// A counter: each merge of a single order (stream event, payment call)
-  /// takes the next number, so a slower `GET /my-orders` that started earlier
-  /// cannot overwrite that newer copy.
+  /// A counter: each `GET /my-orders` takes the next number when it starts,
+  /// and each merge of a single order (stream event, payment call) when it
+  /// happens. A copy is only replaced by one with a higher number, so a slow
+  /// request that started earlier cannot overwrite something newer.
   int _tick = 0;
   final Map<String, int> _mergedAt = {};
 
@@ -96,6 +100,16 @@ class MyOrders extends ChangeNotifier {
       ..sort((a, b) => b.placedAt.compareTo(a.placedAt));
     return list;
   }
+
+  /// The transfer orders staff haven't confirmed yet, oldest first. While
+  /// there is one, the cart sends no new order. Unpaid cash orders don't
+  /// count: the customer may eat first and pay at the end.
+  List<Order> get unpaidTransferOrders => [
+    for (final order in orders.reversed)
+      if (order.status == OrderStatus.awaiting_payment &&
+          order.paymentMethod != PaymentMethod.cash)
+        order,
+  ];
 
   /// The ids of every order this browser remembers.
   Set<String> get ids => Set.unmodifiable({for (final pair in _pairs) pair.id});
@@ -151,7 +165,7 @@ class MyOrders extends ChangeNotifier {
   Future<bool> _load() async {
     final asked = _pairs;
     if (asked.isEmpty) return true;
-    final startTick = _tick;
+    final startTick = ++_tick;
     final MyOrdersReply reply;
     try {
       reply = await _api.fetchMyOrdersWithIds([for (final p in asked) p.key]);
@@ -201,6 +215,7 @@ class MyOrders extends ChangeNotifier {
       if (o == null) continue;
       if ((_mergedAt[pair.id] ?? 0) > startTick) continue; // newer copy
       _store(o);
+      _mergedAt[pair.id] = startTick;
     }
     var changed = !listEquals(before, _pairs.map((p) => p.key).toList());
     var adopted = false;
@@ -289,6 +304,24 @@ class MyOrders extends ChangeNotifier {
   Future<void> refresh() async {
     if (_pairs.isEmpty) return;
     await _load();
+  }
+
+  /// Brings [unpaidTransferOrders] up to date just before an order is sent:
+  /// takes over the keys another tab stored since, then asks the server once.
+  /// Never throws and waits at most [checkTimeout]; after that the last known
+  /// state counts, and a later answer is still merged. With no keys it asks
+  /// nothing, so a first order isn't slowed down.
+  Future<void> checkForUnpaid() async {
+    if (_disposed) return;
+    final mine = ids;
+    if (cleanOrderKeys(_readKeys()).any((p) => !mine.contains(p.id))) {
+      _persist(const {}); // adds storage's pairs to ours; removes none
+      _pruneToPairs();
+      // The live stream must follow the new keys too.
+      if (_started != null) _connect();
+    }
+    if (_pairs.isEmpty) return;
+    await _load().timeout(checkTimeout, onTimeout: () => false);
   }
 
   // ---- actions ----

@@ -788,4 +788,11 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get orderSwitchStaticNotSetUp =>
       'Le code QR de virement n’est pas configuré sur le serveur';
+
+  @override
+  String get customerUnpaidBlocksOrder =>
+      'Vous avez une commande en attente de paiement. Vous pourrez en passer une nouvelle dès que le restaurant aura confirmé la réception de l\'argent. Si vous avez déjà payé ou souhaitez annuler cette commande, prévenez le restaurant.';
+
+  @override
+  String get customerUnpaidOpenPayment => 'Ouvrir la page de paiement';
 }
