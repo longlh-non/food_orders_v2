@@ -57,6 +57,8 @@ Future<OrderStatus?> confirmPaymentReceived(BuildContext context, Order order) {
     context: context,
     builder: (context) => AlertDialog(
       scrollable: true,
+      // On a phone the buttons are stacked; without this they nearly touch.
+      actionsOverflowButtonSpacing: 12,
       content: Text(
         l10n.orderPaymentReceivedQuestion(
           orderItemsSummary(order),
