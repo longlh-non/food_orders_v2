@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 // ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 
@@ -491,16 +493,11 @@ class _TabContent extends StatelessWidget {
             ),
             child: SliverGrid(
               // Columns follow the width: tiles are at most 220 px wide, so a
-              // 360 px phone gets 2 columns and a laptop gets 4-6. The height
-              // is 250 px at the normal text size and grows by 16 px for each
-              // extra 1x of the phone's text scale (+8 px was the measured
-              // shortfall at 2x, doubled as margin). It fits a 2-line name and a
-              // long price; the 360 px fit tests in test/menu_page_test.dart
-              // check it at 2x.
+              // 360 px phone gets 2 columns and a laptop gets 4-6. All tiles
+              // are equally high: see [_MenuTile.heightFor].
               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 220,
-                mainAxisExtent:
-                    250 + 16 * (MediaQuery.textScalerOf(context).scale(1) - 1),
+                mainAxisExtent: _MenuTile.heightFor(context),
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
               ),
@@ -664,6 +661,35 @@ class _MenuTile extends StatelessWidget {
   final MenuState menu;
   const _MenuTile({required this.item, required this.menu});
 
+  /// The picture's height next to a two-line name. Next to a one-line name
+  /// the picture also takes the free line.
+  static const _minPicture = 96.0;
+  static const _textPadding = EdgeInsets.fromLTRB(12, 10, 6, 4);
+  static const _nameToPrice = 4.0;
+
+  /// The height of every tile: the smallest picture, two lines of the name at
+  /// the phone's text size, and the price row. Measured: 216 px at the
+  /// normal text size, 262 px at x2.0.
+  static double heightFor(BuildContext context) {
+    final oneLine = TextPainter(
+      text: TextSpan(text: 'X', style: Theme.of(context).textTheme.titleSmall),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final line = oneLine.height;
+    oneLine.dispose();
+    final margin = CardTheme.of(context).margin ?? const EdgeInsets.all(4);
+    // The "+" needs 48 px to tap; a very large price is higher than that.
+    final priceRow = math.max(kMinInteractiveDimension, line);
+    return (margin.vertical +
+            _minPicture +
+            _textPadding.vertical +
+            2 * line +
+            _nameToPrice +
+            priceRow)
+        .ceilToDouble();
+  }
+
   /// A card with the picture, the name (two lines at most), the price and
   /// the "+" button, which calls [_add] (null when sold out). A sold-out card
   /// is drawn at half opacity with the [_SoldOutLabel] on top, undimmed.
@@ -678,8 +704,14 @@ class _MenuTile extends StatelessWidget {
           left: 0,
           right: 0,
           top: 0,
-          height: 96,
-          child: Center(child: _SoldOutLabel()),
+          height: _minPicture,
+          // Shrinks instead of being cut off: long in some languages.
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10),
+            child: Center(
+              child: FittedBox(fit: BoxFit.scaleDown, child: _SoldOutLabel()),
+            ),
+          ),
         ),
       ],
     );
@@ -694,45 +726,42 @@ class _MenuTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _TileImage(item: item, height: 96),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 6, 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.name,
-                    style: text.titleSmall,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  // The description isn't shown (owner decision TILE1); the
-                  // space pushes the price row to the bottom of the card.
-                  const Spacer(),
-                  Row(
-                    children: [
-                      Expanded(
-                        // One line always; shrinks instead of wrapping.
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            formatVnd(item.price),
-                            style: text.titleSmall,
-                            maxLines: 1,
-                          ),
+          Expanded(child: _TileImage(item: item)),
+          Padding(
+            padding: _textPadding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // The description isn't shown (owner decision TILE1).
+                Text(
+                  item.name,
+                  style: text.titleSmall,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: _nameToPrice),
+                Row(
+                  children: [
+                    Expanded(
+                      // One line always; shrinks instead of wrapping.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          formatVnd(item.price),
+                          style: text.titleSmall,
+                          maxLines: 1,
                         ),
                       ),
-                      AddItemButton(
-                        tooltip: AppLocalizations.of(context)!
-                            .customerAddItem(item.name),
-                        onPressed: item.available ? () => _add(context) : null,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                    AddItemButton(
+                      tooltip: AppLocalizations.of(context)!
+                          .customerAddItem(item.name),
+                      onPressed: item.available ? () => _add(context) : null,
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ],
@@ -811,15 +840,14 @@ class _SoldOutLabel extends StatelessWidget {
   }
 }
 
-/// The item's picture from `/api/images/<name>`, cropped to fill a block
-/// of [height]. With no picture, while it loads, or when it fails (missing
+/// The item's picture from `/api/images/<name>`, cropped to fill the
+/// space it gets. With no picture, while it loads, or when it fails (missing
 /// file, offline), the placeholder shows instead, so the tile always looks
-/// complete and keeps the same size.
+/// complete.
 class _TileImage extends StatelessWidget {
-  const _TileImage({required this.item, required this.height});
+  const _TileImage({required this.item});
 
   final MenuItem item;
-  final double height;
 
   /// Tiles are at most 220 px wide (about 170 px on a phone); decoding at
   /// 480 px keeps photos sharp on phone screens up to 3x pixel density,
@@ -831,11 +859,9 @@ class _TileImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = OrderApiClient.imageUrlFor(item);
-    if (url == null) return _TileImagePlaceholder(height: height);
-    final placeholder = _TileImagePlaceholder(height: height);
-    return SizedBox(
-      height: height,
-      width: double.infinity,
+    const placeholder = _TileImagePlaceholder();
+    if (url == null) return placeholder;
+    return SizedBox.expand(
       child: Image.network(
         url,
         fit: BoxFit.cover,
@@ -853,16 +879,13 @@ class _TileImage extends StatelessWidget {
 
 /// Coloured block with an icon, shown when there is no picture to show.
 class _TileImagePlaceholder extends StatelessWidget {
-  const _TileImagePlaceholder({required this.height});
+  const _TileImagePlaceholder();
 
-  final double height;
-
-  /// A block of [height] filled with a theme colour and a restaurant icon.
+  /// The whole space filled with a theme colour and a restaurant icon.
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: height,
+    return SizedBox.expand(
       child: ColoredBox(
         color: scheme.secondaryContainer,
         child: Icon(

@@ -1050,6 +1050,146 @@ void main() {
     });
   });
 
+  group('tile height', () {
+    const short = 'Xôi';
+    const twoLines = 'Mì tôm trứng chần với hai miếng xúc xích';
+    const cut =
+        'Xôi thịt với trứng ốp, trứng rán, xúc xích, lạp xưởng, ruốc '
+        'và thật nhiều hành phi giòn cho người rất đói';
+    List<Map<String, Object?>> dishes() => [
+      for (final (name, sold) in [
+        (short, false),
+        (twoLines, false),
+        (cut, false),
+        ('Chả', true),
+      ])
+        {
+          'id': 'id-$name',
+          'name': name,
+          'description': '',
+          'price': name == cut ? 1000000 : 25000,
+          'category': 'food',
+          'available': !sold,
+          'image': name == short ? 'xoi.webp' : null,
+        },
+    ];
+
+    Finder cardOf(String name) =>
+        find.ancestor(of: find.text(name), matching: find.byType(Card));
+    Rect plusOf(WidgetTester tester, String name) => tester.getRect(
+      find.descendant(of: cardOf(name), matching: find.byType(AddItemButton)),
+    );
+
+    /// The picture, or the block drawn instead: from the card's top edge to
+    /// its own bottom.
+    Rect pictureOf(WidgetTester tester, String name) => tester.getRect(
+      find
+          .ancestor(
+            of: find.descendant(
+              of: cardOf(name),
+              matching: find.byIcon(Icons.restaurant),
+            ),
+            matching: find.byType(ColoredBox),
+          )
+          .first,
+    );
+
+    for (final (width, scale) in [
+      (360.0, 1.0),
+      (360.0, 1.3),
+      (360.0, 2.0),
+      (360.0, 3.0),
+      (1000.0, 1.0),
+      (1000.0, 1.3),
+      (1000.0, 2.0),
+    ]) {
+      testWidgets('no empty band, nothing overflows, one height '
+          '(${width.toInt()} px, text x$scale)', (tester) async {
+        final state = stateWith(() => ok(dishes()));
+        await state.load();
+        await pumpPage(tester, state, width: width, textScale: scale);
+        tester.view.physicalSize = Size(width, 1600); // every tile on screen
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        final names = [short, twoLines, cut, 'Chả'];
+        final heights = {
+          for (final n in names) tester.getSize(cardOf(n)).height,
+        };
+        expect(heights, hasLength(1));
+        if (scale == 1.0) expect(heights.single, lessThan(225));
+
+        for (final n in names) {
+          final gap =
+              plusOf(tester, n).top - tester.getRect(find.text(n)).bottom;
+          expect(gap, inInclusiveRange(0, 8), reason: n);
+          expect(
+            pictureOf(tester, n).height,
+            greaterThanOrEqualTo(96),
+            reason: n,
+          );
+        }
+        // Prices line up across the row; the one-line name's free line went
+        // to its picture.
+        expect(plusOf(tester, short).top, plusOf(tester, twoLines).top);
+        // At x3.0 the wide test font cuts every name to one line.
+        if (scale < 3) {
+          expect(
+            pictureOf(tester, short).height,
+            greaterThan(pictureOf(tester, cut).height),
+          );
+        }
+        final label = tester.getRect(find.text('Hết hàng'));
+        final picture = pictureOf(tester, 'Chả');
+        expect(label.top, greaterThanOrEqualTo(picture.top));
+        expect(label.bottom, lessThanOrEqualTo(picture.bottom));
+      });
+    }
+
+    for (final scale in [1.0, 1.3, 2.0]) {
+      testWidgets('the whole sold-out label shows, in every language '
+          '(360 px, text x$scale)', (tester) async {
+        for (final locale in AppLocalizations.supportedLocales) {
+          final state = stateWith(() => ok([dishes().last]));
+          await state.load();
+          await pumpPage(
+            tester,
+            state,
+            width: 360,
+            textScale: scale,
+            locale: locale,
+          );
+          await tester.pumpAndSettle();
+          final label = find.text(
+            lookupAppLocalizations(locale).customerSoldOut,
+          );
+          final text = tester.renderObject<RenderParagraph>(
+            find.descendant(of: label, matching: find.byType(RichText)),
+          );
+          expect(text.didExceedMaxLines, isFalse, reason: '$locale');
+          final drawn = tester.getRect(label);
+          final tile = tester.getRect(cardOf('Chả'));
+          expect(drawn.left, greaterThan(tile.left), reason: '$locale');
+          expect(drawn.right, lessThan(tile.right), reason: '$locale');
+        }
+      });
+    }
+
+    testWidgets('a new text size changes the height of a shown page', (
+      tester,
+    ) async {
+      final state = stateWith(() => ok(dishes()));
+      await state.load();
+      await pumpPage(tester, state, width: 360);
+      await tester.pumpAndSettle();
+      final before = tester.getSize(cardOf(short)).height;
+      await pumpPage(tester, state, width: 360, textScale: 2);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(cardOf(short)).height, greaterThan(before + 30));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('cart refresh after a menu reload', () {
     testWidgets('cart lines take the new price; removed items leave', (
       tester,
