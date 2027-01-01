@@ -4,6 +4,7 @@ import 'dart:convert';
 // ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_orders/shared/l10n.dart';
 import 'package:food_orders/shared/theme.dart';
 import 'package:food_orders/restaurant/pages/order_status_dialogs.dart';
 import 'package:food_orders/restaurant/pages/orders_page.dart';
@@ -170,9 +171,38 @@ void main() {
   ];
 
   group('orderItemsSummary', () {
+    final vi = lookupAppLocalizations(const Locale('vi'));
+
+    test('an amount of a topping, also in orders stored earlier', () {
+      Order order(int quantity) => Order.fromJson({
+        ...make(PaymentMethod.cash).toJson(),
+        'items': [
+          {
+            'id': 'xoi',
+            'name': 'Xôi thịt',
+            'quantity': quantity,
+            'price': 25000,
+            'toppings': [
+              {'id': 'cha', 'name': 'Thêm chả', 'price': 10000},
+              {'id': 'cha', 'name': 'Thêm chả', 'price': 10000},
+              {'id': 'thit', 'name': 'Thêm thịt', 'price': 10000},
+            ],
+          },
+        ],
+      });
+      expect(
+        orderItemsSummary(vi, order(1)),
+        '1× Xôi thịt (+ Thêm chả x2, + Thêm thịt)',
+      );
+      expect(
+        orderItemsSummary(vi, order(3)),
+        '3× Xôi thịt (+ Thêm chả x2 (mỗi phần), + Thêm thịt)',
+      );
+    });
+
     test('quantity, toppings, several lines; accents stay', () {
       expect(
-        orderItemsSummary(make(PaymentMethod.cash)),
+        orderItemsSummary(vi, make(PaymentMethod.cash)),
         '2× Xôi thịt (+ Thêm chả, + Thêm thịt), 1× Trà đá',
       );
     });

@@ -1,12 +1,14 @@
 // ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 
+import '../../shared/counted_names.dart';
 import '../../shared/l10n.dart';
 import '../../shared/models/order.dart';
 import '../../shared/money.dart';
 import '../state/cart.dart';
 import '../state/menu_changes.dart';
 import '../state/menu_state.dart';
+import '../widgets/translated_name.dart';
 import 'payment_method_picker.dart';
 
 /// The order confirmation screen, pushed on top of the cart.
@@ -183,10 +185,12 @@ class _CheckoutConfirmPageState extends State<CheckoutConfirmPage> {
                         children: [
                           if (line.toppings.isNotEmpty)
                             Text(
-                              line.toppings
-                                  .map((t) => '+ ${t.name}')
-                                  .join('   '),
+                              countedNames(
+                                line.toppings.map((t) => t.name),
+                                each: qty > 1 ? l10n.toppingAmountEach : null,
+                              ).map((name) => '+ $name').join('   '),
                             ),
+                          TranslatedName.ofLine(line, qty, l10n),
                           Text(
                             l10n.customerPricePerItem(
                               formatVnd(line.unitPrice),

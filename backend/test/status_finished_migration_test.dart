@@ -6,9 +6,10 @@ import 'package:test/test.dart';
 /// `finished` status left behind.
 Database _version8() {
   final db = openDatabase(':memory:');
-  // openDatabase ran every step; undo steps 11 and 12's tables so they can
+  // openDatabase ran every step; undo the tables of steps 11, 12 and 15 so they can
   // run again.
   db.execute('DROP TABLE staff_sessions');
+  db.execute('DROP TABLE menu_name_translations');
   db.execute('DROP TABLE order_status_log');
   db.userVersion = 8;
   return db;
@@ -48,7 +49,7 @@ void main() {
 
     migrate(db);
 
-    expect(db.userVersion, 14);
+    expect(db.userVersion, 15);
     final after = db.select('SELECT * FROM orders ORDER BY rowid');
     expect(after.map((r) => r['id']), rows.map((r) => r.$1));
     expect(after.map((r) => r['status']), [
@@ -89,7 +90,7 @@ void main() {
       "VALUES ('b', 'x', 'delivered', '2026-11-01T10:00:00', '[]')",
     );
     migrate(db);
-    expect(db.userVersion, 14);
+    expect(db.userVersion, 15);
     expect(
       db
           .select('SELECT id, status FROM orders ORDER BY rowid')
@@ -128,6 +129,6 @@ void main() {
   test('a fresh database ends at version 11', () {
     final db = openDatabase(':memory:');
     addTearDown(db.close);
-    expect(db.userVersion, 14);
+    expect(db.userVersion, 15);
   });
 }

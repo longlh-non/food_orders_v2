@@ -78,11 +78,49 @@ void main() {
       expect(cart.lines, hasLength(2));
     });
 
-    test('a topping picked twice counts once on the line', () {
-      cart.add(xoi, toppings: [cha, cha]);
+    test('a topping picked twice is two of it, and its own line', () {
+      cart
+        ..add(xoi, toppings: [cha, cha])
+        ..add(xoi, toppings: [cha]);
 
-      expect(cart.lines.keys.single.toppings, [cha]);
-      expect(cart.total, 35000);
+      expect(cart.lines.keys.first.toppings, [cha, cha]);
+      expect(cart.lines, hasLength(2));
+      expect(cart.total, 45000 + 35000);
+      expect(cart.toOrderItems().first.toppings, hasLength(2));
+    });
+
+    test('the same amounts in another order are one line', () {
+      final other = Topping(id: 'other', name: 'Khác', price: 1000);
+      cart
+        ..add(xoi, toppings: [cha, other, cha])
+        ..add(xoi, toppings: [cha, cha, other]);
+      expect(cart.lines.values.single, 2);
+
+      // The same kinds in other amounts are not.
+      cart.add(xoi, toppings: [cha, other, other]);
+      expect(cart.lines.values, [2, 1]);
+      expect(
+        CartLine(xoi, [cha, other, cha]).hashCode,
+        CartLine(xoi, [other, cha, cha]).hashCode,
+      );
+    });
+
+    test('editing amounts into an existing line merges the two', () {
+      cart
+        ..add(xoi, toppings: [cha, cha])
+        ..add(xoi, toppings: [cha])
+        ..changeToppings(CartLine(xoi, [cha]), [cha, cha]);
+      expect(cart.lines.values.single, 2);
+      expect(cart.lines.keys.single.toppings, [cha, cha]);
+    });
+
+    test('a menu reload keeps amounts, reprices them, or drops the line', () {
+      cart.add(xoi, toppings: [cha, cha]);
+      final dearer = Topping(id: cha.id, name: cha.name, price: cha.price + 1);
+      expect(cart.refreshItems([xoi], [dearer]), (removed: 0, repriced: 1));
+      expect(cart.total, 45002);
+      expect(cart.refreshItems([xoi], const []), (removed: 1, repriced: 0));
+      expect(cart.isEmpty, isTrue);
     });
 
     test('remove decrements, then deletes only that line', () {

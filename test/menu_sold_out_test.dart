@@ -171,19 +171,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Trà đá'), findsOneWidget);
     expect(find.text('Hết hàng'), findsOneWidget);
-    await tester.tap(find.text('Trà đá'), warnIfMissed: false);
+    await tester.tap(
+      find.byTooltip('Tăng số lượng: Trà đá'),
+      warnIfMissed: false,
+    );
     await tester.pumpAndSettle();
     // The sold-out row ignored the tap.
-    expect(
-      tester
-          .widget<CheckboxListTile>(
-            find.widgetWithText(CheckboxListTile, 'Trà đá'),
-          )
-          .value,
-      isFalse,
-    );
+    expect(find.bySemanticsLabel('Trà đá: 0'), findsOneWidget);
 
-    await tester.tap(find.text('Bò húc'));
+    await tester.tap(find.byTooltip('Tăng số lượng: Bò húc'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Thêm'));
     await tester.pumpAndSettle();

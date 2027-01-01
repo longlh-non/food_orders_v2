@@ -431,11 +431,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get customerAddButton => 'Hinzufügen';
 
   @override
-  String customerDishPrice(String name, String price) {
-    return '$name: $price';
-  }
-
-  @override
   String get customerPayNotFound => 'Bestellung nicht gefunden.';
 
   @override
@@ -789,4 +784,32 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get orderSwitchStaticNotSetUp =>
       'Der QR-Code für Überweisungen ist auf dem Server nicht eingerichtet';
+
+  @override
+  String get customerUnpaidBlocksOrder =>
+      'Sie haben eine Bestellung, die noch auf Zahlung wartet. Sie können neu bestellen, sobald das Lokal den Zahlungseingang bestätigt hat. Wenn Sie bereits bezahlt haben oder die Bestellung stornieren möchten, sagen Sie bitte dem Lokal Bescheid.';
+
+  @override
+  String get customerUnpaidOpenPayment => 'Zahlungsseite öffnen';
+
+  @override
+  String customerIncreaseAmount(String name) {
+    return 'Menge erhöhen: $name';
+  }
+
+  @override
+  String customerDecreaseAmount(String name) {
+    return 'Menge verringern: $name';
+  }
+
+  @override
+  String customerToppingLimit(int max) {
+    return 'Höchstens $max Toppings pro Gericht';
+  }
+
+  @override
+  String get toppingAmountEach => 'je Portion';
+
+  @override
+  String get customerChangeDish => 'Gericht ändern';
 }

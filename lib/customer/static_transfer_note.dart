@@ -1,3 +1,4 @@
+import '../shared/counted_names.dart';
 import '../shared/models/order.dart';
 
 /// The most characters of the transfer note (QS11).
@@ -10,7 +11,7 @@ const _ellipsis = '...';
 /// in the app (the backend doesn't know it and the QR image can't carry it).
 ///
 /// - Each line is `quantity name`, with its toppings in brackets after the
-///   name: `2 Xoi thit (Them cha)`. Lines are joined by `, `.
+///   name: `2 Xoi thit (Them cha x2)`. Lines are joined by `, `.
 /// - Accents are removed (`đ` becomes `d`), because many bank apps refuse or
 ///   mangle them in the transfer content.
 /// - Anything that isn't a plain printable ASCII character after that
@@ -44,10 +45,10 @@ String staticTransferNote(List<OrderItem> items) {
 /// One order line: `quantity name (topping, topping)`, cleaned.
 String _line(OrderItem item) {
   final name = plainText(item.name);
-  final toppings = [
+  final toppings = countedNames([
     for (final t in item.toppings)
       if (plainText(t.name).isNotEmpty) plainText(t.name),
-  ];
+  ]);
   final head = name.isEmpty ? '${item.quantity}' : '${item.quantity} $name';
   return toppings.isEmpty ? head : '$head (${toppings.join(', ')})';
 }

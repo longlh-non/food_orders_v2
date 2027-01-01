@@ -402,11 +402,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get customerAddButton => '追加';
 
   @override
-  String customerDishPrice(String name, String price) {
-    return '$name: $price';
-  }
-
-  @override
   String get customerPayNotFound => '注文が見つかりません。';
 
   @override
@@ -736,4 +731,32 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get orderSwitchStaticNotSetUp => '振込用QRコードがサーバーに設定されていません';
+
+  @override
+  String get customerUnpaidBlocksOrder =>
+      'お支払い待ちの注文があります。お店が入金を確認すると、新しい注文ができます。すでにお支払い済みの場合や、その注文を取り消したい場合は、お店の人にお知らせください。';
+
+  @override
+  String get customerUnpaidOpenPayment => '支払いページを開く';
+
+  @override
+  String customerIncreaseAmount(String name) {
+    return '数量を増やす: $name';
+  }
+
+  @override
+  String customerDecreaseAmount(String name) {
+    return '数量を減らす: $name';
+  }
+
+  @override
+  String customerToppingLimit(int max) {
+    return 'トッピングは1品につき$max個までです';
+  }
+
+  @override
+  String get toppingAmountEach => '1品につき';
+
+  @override
+  String get customerChangeDish => '料理を変更';
 }

@@ -1,4 +1,5 @@
 import 'display_text.dart';
+import 'name_translations.dart';
 
 /// An extra a food can take ("Thêm chả" …), from `GET /api/toppings`.
 ///
@@ -6,12 +7,27 @@ import 'display_text.dart';
 /// equal when their [id]s match.
 class Topping {
   final String id;
+
+  /// The Vietnamese name.
   final String name;
 
   /// VND, whole number (never cents).
   final double price;
 
-  const Topping({required this.id, required this.name, required this.price});
+  /// Language code to translated name; empty when there is none.
+  final Map<String, String> nameTranslations;
+
+  const Topping({
+    required this.id,
+    required this.name,
+    required this.price,
+    this.nameTranslations = const {},
+  });
+
+  /// The name in the language [languageCode] (`en`, `ja` ...), or the
+  /// Vietnamese [name] when there is no translation. For showing only: orders
+  /// always carry [name].
+  String nameFor(String languageCode) => nameTranslations[languageCode] ?? name;
 
   /// Parses one item of `GET /toppings`. Like menu items, toppings are
   /// edited by hand in the database, so every field is checked: anything
@@ -38,7 +54,12 @@ class Topping {
     if (shown.isEmpty) {
       throw const FormatException('topping name must have visible text');
     }
-    return Topping(id: id, name: shown, price: price.toDouble());
+    return Topping(
+      id: id,
+      name: shown,
+      price: price.toDouble(),
+      nameTranslations: parseNameTranslations(json['nameTranslations']),
+    );
   }
 
   @override

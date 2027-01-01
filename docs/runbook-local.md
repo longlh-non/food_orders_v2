@@ -87,7 +87,7 @@ About `r` and `R` in the `flutter run` terminal: Flutter 3.47 lists **`r` = hot 
 - Menu pictures are in `backend/data/images/`. `IMAGES_DIR=/path` overrides it.
 - Both are git-ignored (they hold customer names and your photos); never commit them.
 
-**Schema version:** the database upgrades itself step by step on start. It's at **version 12** now:
+**Schema version:** the database upgrades itself step by step on start. It's at **version 15** now:
 - 1: orders;
 - 2: menu;
 - 3: categories and toppings;
@@ -99,9 +99,12 @@ About `r` and `R` in the `flutter run` terminal: Flutter 3.47 lists **`r` = hot 
 - 9: old `delivered` orders become `finished`, old `ready` orders become `preparing`;
 - 10: `payment_method` also accepts `bank_transfer_static` (the no-amount QR);
 - 11: the `staff_sessions` table (staff login; token hashes only);
-- 12: the `order_status_log` table (who changed which order's status; see **Ai đã đổi trạng thái đơn?** below).
+- 12: the `order_status_log` table (who changed which order's status; see **Ai đã đổi trạng thái đơn?** below);
+- 13: the customer order key (`customer_key_hash`);
+- 14: when the payment was finished (`payment_finished_at`);
+- 15: the translated menu names (`menu_name_translations`, see 3c).
 
-Steps 8 through 12 **can't be undone**, so back up first. Restart the backend before you reload the apps, so every upgrade has run.
+Steps 8 through 15 **can't be undone**, so back up first. Restart the backend before you reload the apps, so every upgrade has run.
 
 Check it with `sqlite3 backend/data/orders.db "PRAGMA user_version"`. A failed step rolls back completely and leaves the old version.
 
@@ -248,6 +251,33 @@ The restaurant app moves orders through these statuses: "Chờ thanh toán" (`aw
 4. **Then** reload both apps (hard refresh). A tab left open from before doesn't know "Đã phục vụ" and hides those orders; its status changes get 400 or 401 until it is reloaded and signed in.
 
 **Unverified (owner acceptance):** these steps on your machine and in your browser; agents have not clicked through them.
+
+---
+
+## 3c. Translate a menu name
+
+In another language than Vietnamese, the customer app shows a translation under each dish, drink and topping name. The translations are in the table `menu_name_translations`, by the **exact Vietnamese name**. Make a backup first (section 3). Changes show on the next menu load, with no restart.
+
+```bash
+# see the translations of one item
+sqlite3 backend/data/orders.db "SELECT locale, text FROM menu_name_translations WHERE name_vi = (SELECT name FROM menu_items WHERE id = 'tra-da')"
+# add or correct one (the name comes from the item, so it can't be mistyped)
+sqlite3 backend/data/orders.db "INSERT OR REPLACE INTO menu_name_translations (name_vi, locale, text) SELECT name, 'en', 'Chicken sticky rice' FROM menu_items WHERE id = 'xoi-ga'"
+# the same for a topping
+sqlite3 backend/data/orders.db "INSERT OR REPLACE INTO menu_name_translations (name_vi, locale, text) SELECT name, 'en', 'Extra pate' FROM toppings WHERE id = 'pate'"
+# what is missing: names with fewer than the 9 languages
+sqlite3 backend/data/orders.db "SELECT m.name, count(t.locale) FROM (SELECT name FROM menu_items UNION SELECT name FROM toppings) m LEFT JOIN menu_name_translations t ON t.name_vi = m.name AND t.locale IN ('en','de','es','fr','ru','lo','ja','zh','ko') GROUP BY m.name HAVING count(t.locale) < 9"
+# remove one
+sqlite3 backend/data/orders.db "DELETE FROM menu_name_translations WHERE name_vi = (SELECT name FROM menu_items WHERE id = 'tra-da') AND locale = 'en'"
+```
+
+- **Replace the ids with your own** (`xoi-ga` and `pate` are examples; list them with `SELECT id, name FROM menu_items` or `toppings`). An id that doesn't exist adds nothing and gives no error.
+- **Language codes:** `en`, `de`, `es`, `fr`, `ru`, `lo`, `ja`, `zh`, `ko`. A wrong code such as `jp` is stored but never shown; the "missing" command then still lists the name.
+- **At most 100 characters,** on one line. A longer one is refused or skipped.
+- **Renaming an item drops its translations:** it shows in Vietnamese until you add them again under the new name. So does a new item.
+- **An apostrophe** in a text is typed twice: `'Riz gluant à l''omelette'`.
+- Orders, the restaurant app and the reports always use the Vietnamese name.
+- On a server, use the path and user from `docs/deploy.md` (11a.9 for Docker).
 
 ---
 
@@ -447,7 +477,7 @@ The customer site asks for the language when that browser has none saved: tap on
 
 To forget the choice (back to Vietnamese, and the customer site asks again): in Chrome open DevTools (F12), then Application, Local storage, pick the site, delete the key `food_orders_locale`, and reload. Clearing the site's data in the browser settings does the same.
 
-Not translated, on purpose: the monthly CSV and Excel reports, server error messages, and menu item names and descriptions (they stay as stored in the database). Prices always show as `25.000 VNĐ`. The browser tab title follows the language; the installed-app name (`web/manifest.json`) stays "Đặt Món".
+Not translated, on purpose: the monthly CSV and Excel reports, server error messages, menu item descriptions, and menu names in the restaurant app. In the customer app, dishes, drinks and toppings keep their Vietnamese name, with the translation in small print below; section 3c shows how to correct one. Prices always show as `25.000 VNĐ`. The browser tab title follows the language; the installed-app name (`web/manifest.json`) stays "Đặt Món".
 
 ### Add an 11th language
 
@@ -636,6 +666,7 @@ The customer site on the internet has no website password (the restaurant site s
 - **Prices come from the menu, not from the phone.** If you change a price or mark something sold out while a customer has the cart open, their order is refused with "Thực đơn vừa thay đổi. Vui lòng kiểm tra lại giỏ hàng rồi đặt lại:" and the list of what changed (for example "{name} đã hết"). If the app cannot tell what changed, it shows the shorter text "Thực đơn vừa thay đổi (có món hết hoặc đổi giá). Vui lòng kiểm tra lại giỏ hàng rồi đặt lại." They check the cart and order again. Nothing is wrong.
 - **"Bạn đặt đơn hơi nhanh. Vui lòng thử lại sau ít phút."** (HTTP 429, "too many orders"): one address sent more than 20 orders in 10 minutes, or all customers together reached 60 orders in 10 minutes. **Tell the customer to wait a few minutes and try again, or order at the counter.** If it happens during a normal busy hour, everyone on the shop's own wifi shares one address and one limit of 20 per 10 minutes: ask customers to use mobile data, or raise the numbers (a code change). A phone that was refused is not counted again while it is refused, so waiting does not make it longer.
 - **"Hiện có nhiều đơn chuyển khoản chưa thanh toán. Vui lòng chọn tiền mặt hoặc thử lại sau."** (HTTP 503, "transfer busy"): more than 30 "Chuyển khoản" orders are waiting for payment in total, or more than 5 from one address. **Cancel or move on the unpaid transfer orders on your screen** (a cancel, "Đã nhận chuyển khoản" or "Chuyển sang tiền mặt" frees a place), or ask the customer to pay cash. Cash orders are never refused by this.
+- **"Bạn có đơn đang chờ thanh toán. ..."** (the "Thanh toán" button in the cart is off): this phone has a "Chuyển khoản" order you haven't confirmed yet. The customer can order again as soon as you confirm the payment, cancel the order or switch it to cash. The customer can also switch it to cash on its payment page; then collect the cash. Unpaid cash orders don't block. **Confirm transfers promptly, and clear the waiting column at the end of the day**: these orders never expire, so a forgotten one keeps that customer blocked. It is a reminder, not protection: another phone or a private window gets round it.
 - If the live connection is refused ("too many open streams") the customer's page checks for updates every 15 to 30 seconds instead; nothing to do.
 
 **For staff**
@@ -813,5 +844,6 @@ Status (2026-11-23): the first five cards are done (in `docs/tasks/done/`); only
 - **Statuses:** the status picker, the confirmations and re-downloading a report after a status change (section 3b).
 - **Excel reports:** how Excel shows them compared with your sample files (section 4b).
 - **Languages:** the wording of 9 of the 10 languages (section 4c), that the globe picker works on real phones, and that Lao, Chinese, Japanese, Korean and Russian text draws without missing characters in a browser.
+- **Unpaid transfer blocks a new order (customer site, section 4f):** on a real phone, order by transfer, see the cart blocked, confirm it on the tablet, and order again without reloading.
 - **First-visit language question (customer site):** in a private window it appears, a pick survives a reload and it isn't asked again; the browser's back button closes it and keeps Vietnamese; all 10 names draw correctly on a phone on mobile data (fonts load on demand, so some may show as boxes for a moment); a screen reader reads the title and the selected language.
 - **Generated language files on CI:** `app_localizations*.dart` were generated with Flutter 3.50.1 locally; CI pins 3.47.7. Whether the checks give the same result there is unverified until CI runs.

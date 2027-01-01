@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../shared/api/order_repository.dart';
 import '../../shared/chime.dart';
+import '../../shared/counted_names.dart';
 import '../../shared/l10n.dart';
 import '../../shared/localized_labels.dart';
 import '../../shared/models/order.dart';
@@ -944,8 +945,13 @@ class _OrderCard extends StatelessWidget {
                             Text('${item.quantity}× ${item.name}'),
                             if (item.toppings.isNotEmpty)
                               Text(
-                                [for (final t in item.toppings) '+ ${t.name}']
-                                    .join(', '),
+                                countedNames(
+                                  item.toppings.map((t) => t.name),
+                                  each: item.quantity > 1
+                                      ? AppLocalizations.of(context)!
+                                            .toppingAmountEach
+                                      : null,
+                                ).map((name) => '+ $name').join(', '),
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                           ],

@@ -205,6 +205,183 @@ List<StoredOrderKey> pairs(Iterable<int> ns) => [
 ];
 
 void main() {
+  group('unpaidTransferOrders', () {
+    final due = now.add(const Duration(minutes: 3));
+    for (final (status, method, blocks) in [
+      ('awaiting_payment', 'bank_transfer_static', true),
+      ('awaiting_payment', 'bank_transfer', true),
+      ('awaiting_payment', 'cash', false),
+      ('preparing', 'bank_transfer_static', false),
+      ('paid', 'bank_transfer_static', false),
+      ('finished', 'bank_transfer_static', false),
+      ('cancelled', 'bank_transfer_static', false),
+      // Cancelled by the payment expiry, still inside the renew window.
+      ('cancelled', 'bank_transfer', false),
+    ]) {
+      test('$method, $status: ${blocks ? 'blocks' : 'allowed'}', () async {
+        final f = Fixture(stored: pairs([1]));
+        f.server[key(1)] = orderJson(
+          'o1',
+          status: status,
+          method: method,
+          due: method == 'bank_transfer' ? due : null,
+        );
+        await f.orders.start();
+        expect(f.orders.orders, hasLength(1));
+        expect(f.orders.unpaidTransferOrders, hasLength(blocks ? 1 : 0));
+        f.orders.dispose();
+      });
+    }
+
+    test('oldest first', () async {
+      final f = Fixture(stored: pairs([1, 2]));
+      for (final (n, hours) in [(1, 1), (2, 5)]) {
+        f.server[key(n)] = orderJson(
+          'o$n',
+          status: 'awaiting_payment',
+          method: 'bank_transfer_static',
+          age: Duration(hours: hours),
+        );
+      }
+      await f.orders.start();
+      expect(
+        [for (final o in f.orders.unpaidTransferOrders) o.id],
+        ['o2', 'o1'],
+      );
+      f.orders.dispose();
+    });
+  });
+
+  group('checkForUnpaid', () {
+    Map<String, Object?> unpaid(String id) => orderJson(
+      id,
+      status: 'awaiting_payment',
+      method: 'bank_transfer_static',
+    );
+
+    test('no stored keys: asks nothing', () async {
+      final f = Fixture();
+      await f.orders.start();
+      await f.orders.checkForUnpaid();
+      expect(f.fetches, isEmpty);
+      expect(f.streams, isEmpty);
+      f.orders.dispose();
+    });
+
+    test('an old copy: one request brings it up to date', () async {
+      final f = Fixture(stored: pairs([1]));
+      await f.orders.start();
+      f.server[key(1)] = unpaid('o1');
+      f.fetches.clear();
+      await f.orders.checkForUnpaid();
+      expect(f.fetches, hasLength(1));
+      expect(f.orders.unpaidTransferOrders.single.id, 'o1');
+      f.orders.dispose();
+    });
+
+    test('an order of another tab: found, and the stream follows it', () async {
+      final f = Fixture(stored: pairs([1]));
+      await f.orders.start();
+      await f.settle();
+      f.server[key(2)] = unpaid('o2');
+      f.storage = pairs([1, 2]);
+      f.fetches.clear();
+      await f.orders.checkForUnpaid();
+      await f.settle();
+      expect(f.fetches, [
+        [key(1), key(2)],
+      ]);
+      expect(f.orders.unpaidTransferOrders.single.id, 'o2');
+      expect(f.streams.last, [key(1), key(2)]);
+      expect(f.streams, hasLength(2));
+      expect(f.aborted, [true, false]); // the old stream is closed
+      f.orders.dispose();
+      await f.settle();
+      expect(f.aborted, [true, true]);
+      expect(f.timers.where((t) => t.isActive), isEmpty);
+    });
+
+    test('an answer that arrives after a new order was placed: the new key '
+        'is kept', () async {
+      final f = Fixture(stored: pairs([1]));
+      await f.orders.start();
+      f.nextKey = () => key(2);
+      final hold = f.holdFetch = Completer<void>();
+      final check = f.orders.checkForUnpaid();
+      await f.settle();
+      await f.orders.placeOrder(
+        Order.fromJson(orderJson('o2', status: 'awaiting_payment')),
+      );
+      hold.complete(); // the old answer knows nothing of o2
+      await check;
+      await f.settle();
+      expect(f.orders.keyFor('o2'), key(2));
+      expect([for (final p in f.storage) p.id], ['o1', 'o2']);
+      expect(f.orders.orders.map((o) => o.id), contains('o2'));
+      f.orders.dispose();
+    });
+
+    test('an answer older than a live update does not block again', () async {
+      final f = Fixture(stored: pairs([1]));
+      f.server[key(1)] = unpaid('o1');
+      final events = StreamController<List<int>>();
+      f.onStream = (_, _) => http.StreamedResponse(events.stream, 200);
+      await f.orders.start();
+      await f.settle();
+      final hold = f.holdFetch = Completer<void>();
+      final check = f.orders.checkForUnpaid(); // will answer "unpaid"
+      await f.settle();
+      final paid = orderJson(
+        'o1',
+        status: 'preparing',
+        method: 'bank_transfer_static',
+      );
+      events.add(utf8.encode('data: ${jsonEncode(paid)}\n\n'));
+      await f.settle();
+      expect(f.orders.unpaidTransferOrders, isEmpty);
+      hold.complete();
+      await check;
+      expect(f.orders.unpaidTransferOrders, isEmpty);
+      f.orders.dispose();
+      await events.close();
+    });
+
+    test('two requests at once: the one asked last wins, whichever answers '
+        'first', () async {
+      for (final lastAnswersFirst in [true, false]) {
+        final f = Fixture(stored: pairs([1]));
+        await f.orders.start();
+        await f.settle();
+        f.server[key(1)] = unpaid('o1');
+        final holdPoll = f.holdFetch = Completer<void>();
+        final poll = f.orders.refresh(); // will answer "unpaid"
+        await f.settle();
+        f.server[key(1)] = orderJson('o1');
+        final holdCheck = f.holdFetch = Completer<void>();
+        final check = f.orders.checkForUnpaid(); // will answer "preparing"
+        await f.settle();
+        final holds = [holdPoll, holdCheck];
+        for (final hold in lastAnswersFirst ? holds.reversed : holds) {
+          hold.complete();
+          await f.settle();
+        }
+        await Future.wait([poll, check]);
+        expect(f.orders.unpaidTransferOrders, isEmpty);
+        f.orders.dispose();
+      }
+    });
+
+    test('the request fails: keeps what it knew, does not throw', () async {
+      final f = Fixture(stored: pairs([1]));
+      f.server[key(1)] = unpaid('o1');
+      await f.orders.start();
+      f.fetchFails = true;
+      await f.orders.checkForUnpaid();
+      expect(f.orders.unpaidTransferOrders, hasLength(1));
+      f.orders.dispose();
+    });
+  });
+
   group('start', () {
     test(
       'two stored pairs: one fetch with both keys, a stream with both',
@@ -930,22 +1107,22 @@ void main() {
       await f.settle();
       var n = 2;
       f.nextKey = () => key(++n);
-      // Three placed orders leave a merge number each ...
+      // Every remembered order has one merge number: 2 loaded, 3 placed ...
       for (var i = 0; i < 3; i++) {
         await f.orders.placeOrder(Order.fromJson(orderJson('p$i')));
       }
-      expect(f.orders.mergeMarksForTest, 3);
+      expect(f.orders.mergeMarksForTest, 5);
       // ... one is pruned by a reply that no longer has it ...
       f.server.remove(key(3));
       await f.orders.refresh();
       expect(f.orders.contains('p0'), isFalse);
-      expect(f.orders.mergeMarksForTest, 2);
+      expect(f.orders.mergeMarksForTest, 4);
       // ... and the 20-pair cap drops the oldest ones with theirs.
       for (var i = 10; i < 30; i++) {
         await f.orders.placeOrder(Order.fromJson(orderJson('q$i')));
       }
       expect(f.orders.ids, hasLength(20));
-      expect(f.orders.mergeMarksForTest, lessThanOrEqualTo(20));
+      expect(f.orders.mergeMarksForTest, 20);
       f.orders.dispose();
     });
 

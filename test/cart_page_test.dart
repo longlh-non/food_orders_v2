@@ -1591,6 +1591,30 @@ void main() {
   }
 
   group('the confirmation screen', () {
+    testWidgets('an amount of a topping shows as x2, "each" for several '
+        'dishes', (tester) async {
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await openCart(tester, (r) async => echo(r));
+      const dish = MenuItem(
+        id: 'xoi-thit',
+        name: 'Xôi thịt',
+        description: '',
+        price: 25000,
+      );
+      const two = Topping(id: 'them-cha', name: 'Thêm chả', price: 5000);
+      const other = Topping(id: 'them-trung', name: 'Thêm trứng', price: 4000);
+      Cart.instance
+        ..add(dish, toppings: [two, two])
+        ..add(dish, toppings: [two, two])
+        ..add(dish, toppings: [two, two, other]);
+      await tester.pump();
+      await openConfirm(tester);
+      expect(inConfirm('+ Thêm chả x2 (mỗi phần)'), findsOneWidget);
+      expect(inConfirm('+ Thêm chả x2   + Thêm trứng'), findsOneWidget);
+    });
+
     testWidgets('opens with the order and the method, and sends nothing', (
       tester,
     ) async {

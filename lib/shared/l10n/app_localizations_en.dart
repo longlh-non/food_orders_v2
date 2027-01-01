@@ -422,11 +422,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get customerAddButton => 'Add';
 
   @override
-  String customerDishPrice(String name, String price) {
-    return '$name: $price';
-  }
-
-  @override
   String get customerPayNotFound => 'Order not found.';
 
   @override
@@ -772,4 +767,32 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get orderSwitchStaticNotSetUp =>
       'The transfer QR code is not set up on the server';
+
+  @override
+  String get customerUnpaidBlocksOrder =>
+      'You have an order waiting for payment. You can place a new order once the shop confirms it has received the money. If you have already paid or want to cancel that order, please tell the shop.';
+
+  @override
+  String get customerUnpaidOpenPayment => 'Open payment page';
+
+  @override
+  String customerIncreaseAmount(String name) {
+    return 'Increase amount: $name';
+  }
+
+  @override
+  String customerDecreaseAmount(String name) {
+    return 'Decrease amount: $name';
+  }
+
+  @override
+  String customerToppingLimit(int max) {
+    return 'At most $max toppings per dish';
+  }
+
+  @override
+  String get toppingAmountEach => 'each';
+
+  @override
+  String get customerChangeDish => 'Edit dish';
 }

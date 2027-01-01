@@ -409,11 +409,6 @@ class AppLocalizationsVi extends AppLocalizations {
   String get customerAddButton => 'Thêm';
 
   @override
-  String customerDishPrice(String name, String price) {
-    return '$name: $price';
-  }
-
-  @override
   String get customerPayNotFound => 'Không tìm thấy đơn hàng.';
 
   @override
@@ -761,4 +756,32 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get orderSwitchStaticNotSetUp =>
       'Chưa cài đặt mã QR chuyển khoản trên máy chủ';
+
+  @override
+  String get customerUnpaidBlocksOrder =>
+      'Bạn có đơn đang chờ thanh toán. Bạn có thể đặt đơn mới sau khi quán xác nhận đã nhận tiền. Nếu bạn đã trả tiền hoặc muốn hủy đơn đó, hãy báo với quán.';
+
+  @override
+  String get customerUnpaidOpenPayment => 'Mở trang thanh toán';
+
+  @override
+  String customerIncreaseAmount(String name) {
+    return 'Tăng số lượng: $name';
+  }
+
+  @override
+  String customerDecreaseAmount(String name) {
+    return 'Giảm số lượng: $name';
+  }
+
+  @override
+  String customerToppingLimit(int max) {
+    return 'Tối đa $max topping cho mỗi món';
+  }
+
+  @override
+  String get toppingAmountEach => 'mỗi phần';
+
+  @override
+  String get customerChangeDish => 'Chỉnh sửa món ăn';
 }

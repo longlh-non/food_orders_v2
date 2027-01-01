@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 // ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 
 import '../../shared/api/order_api_client.dart';
+import '../../shared/counted_names.dart';
 import '../../shared/l10n.dart';
 import '../../shared/models/menu_item.dart';
 import '../../shared/models/order.dart';
@@ -11,10 +14,13 @@ import '../../shared/localized_labels.dart';
 import '../state/cart.dart';
 import '../state/menu_state.dart';
 import '../state/my_orders.dart';
+import '../widgets/order_panel.dart';
+import '../widgets/translated_name.dart';
+import '../widgets/unpaid_order_notice.dart' show shortOrderId;
 import 'add_food_dialog.dart';
 import 'cart_page.dart';
-import 'payment_qr_page.dart';
-import 'static_qr_payment_page.dart';
+import 'payment_page_for.dart';
+import 'payment_qr_page.dart' show safeRenewableUntil;
 
 /// Home screen for the customer app.
 ///
@@ -137,7 +143,7 @@ class _MenuPageState extends State<MenuPage> {
     Order order,
   ) {
     final (prevStatus, prevMethod) = prev;
-    final id = _shortId(order.id);
+    final id = shortOrderId(order.id);
     if (prevStatus != order.status) {
       return order.expiredUnpaid
           ? l10n.customerOrderExpiredSnack(id)
@@ -170,9 +176,10 @@ class _MenuPageState extends State<MenuPage> {
     }).toList();
   }
 
-  /// The whole screen: app bar, category tiles, the menu tabs and the round
-  /// cart button. The page rebuilds when orders change ([_onOrdersChanged]); the
-  /// tabs also rebuild when the menu loads (`ListenableBuilder` on [_menu]).
+  /// The whole screen: app bar with the cart button, category tiles, the menu
+  /// tabs and, while the cart isn't empty, the order summary at the bottom.
+  /// The page rebuilds when orders change ([_onOrdersChanged]); the tabs also
+  /// rebuild when the menu loads (`ListenableBuilder` on [_menu]).
   @override
   Widget build(BuildContext context) {
     final myActive = _myActiveOrders;
@@ -180,23 +187,27 @@ class _MenuPageState extends State<MenuPage> {
     // while the customer visits the cart and comes back.
     return DefaultTabController(
       length: _tabs.length,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(AppLocalizations.of(context)!.customerMenuTitle),
-          actions: const [LanguagePicker()],
+      child: ListenableBuilder(
+        listenable: Cart.instance,
+        builder: (context, body) => Scaffold(
+          appBar: AppBar(
+            title: Text(AppLocalizations.of(context)!.customerMenuTitle),
+            actions: const [
+              LanguagePicker(),
+              _CartButton(),
+              // Room for a three-digit count, which grows to the right.
+              SizedBox(width: 16),
+            ],
+          ),
+          // Null, not an empty widget, while the cart is empty: the page then
+          // keeps the space for the iPhone home bar itself.
+          bottomNavigationBar: Cart.instance.isEmpty
+              ? null
+              : OrderSummaryBar(menu: _menu),
+          body: body,
         ),
-        // One cart button, round and red, docked in the middle of a slim
-        // bar at the bottom (decision NAV1). The cart opens as its own page
-        // on top (NAV2), so the chosen category is still there on return.
-        floatingActionButton: const _CartButton(),
-        floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-        bottomNavigationBar: const BottomAppBar(
-          shape: CircularNotchedRectangle(),
-          notchMargin: 6,
-          height: 56,
-          color: Colors.white,
-        ),
-        body: Column(
+        // Built once, so a cart change doesn't rebuild the whole menu.
+        child: Column(
           children: [
             const _CategoryBar(),
             Expanded(
@@ -248,30 +259,43 @@ class _MenuPageState extends State<MenuPage> {
   }
 }
 
-/// The round red cart button with a live count of items in the cart.
-/// Opens the cart page; the badge is hidden while the cart is empty.
+/// The round red cart button at the right end of the app bar, with a live
+/// count of items in the cart (hidden while it is empty). Opens the cart page.
 class _CartButton extends StatelessWidget {
   const _CartButton();
 
-  /// A floating button with a count badge. A `ListenableBuilder` rebuilds it
-  /// whenever the [Cart] calls `notifyListeners`.
   @override
   Widget build(BuildContext context) {
     final cart = Cart.instance;
     final scheme = Theme.of(context).colorScheme;
-    return ListenableBuilder(
-      listenable: cart,
-      builder: (context, _) => FloatingActionButton(
-        tooltip: AppLocalizations.of(context)!.customerCartTooltip,
-        shape: const CircleBorder(),
+    return IconButton.filled(
+      tooltip: AppLocalizations.of(context)!.customerCartTooltip,
+      // Colours set here, because an app bar may pass its own icon colour to
+      // its buttons. The circle is 40 px, the tap area 48, also on desktop.
+      style: IconButton.styleFrom(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
-        onPressed: () =>
-            Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => const CartPage())),
-        child: Badge(
-          label: cart.isEmpty ? null : Text('${cart.itemCount}'),
-          isLabelVisible: !cart.isEmpty,
+        fixedSize: const Size.square(40),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+      onPressed: () {
+        if (!isOnTop(context)) return;
+        Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => const CartPage()));
+      },
+      // Limited like the app bar's title, so a big count stays on screen.
+      icon: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.34,
+        child: ListenableBuilder(
+          listenable: cart,
+          builder: (context, icon) => Badge(
+            label: Text('${cart.itemCount}'),
+            isLabelVisible: !cart.isEmpty,
+            // White: the default red would hardly show on the red button.
+            backgroundColor: scheme.onPrimary,
+            textColor: scheme.primary,
+            child: icon,
+          ),
           child: const Icon(Icons.shopping_cart),
         ),
       ),
@@ -430,6 +454,22 @@ class _TabContent extends StatelessWidget {
   /// For the add dialog's toppings and drinks.
   final MenuState menu;
 
+  /// The space under the last row. The "Added" message covers about 56 px
+  /// there, and the last "+" must stay free for a second tap.
+  ///
+  /// With an empty cart: also the height the summary bar is about to take
+  /// (one dish, about 70 px), so the last row isn't covered when the first
+  /// dish brings it up, and the iPhone home bar. With the bar shown, it keeps
+  /// clear of the home bar itself.
+  double _roomBelow(BuildContext context) =>
+      16 +
+      56 +
+      (Cart.instance.isEmpty
+          ? 24 +
+                MediaQuery.textScalerOf(context).scale(46) +
+                MediaQuery.paddingOf(context).bottom
+          : 0);
+
   /// A scrolling list: the banner (if any orders are active), then a grid of
   /// [_MenuTile]s or an empty-category message. Gets its data from the parent.
   @override
@@ -446,22 +486,19 @@ class _TabContent extends StatelessWidget {
             ),
           )
         else
-          SliverPadding(
-            // Extra room at the bottom: the cart button sticks up above the
-            // bottom bar, and the last row must scroll fully clear of it.
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16 + 56),
-            sliver: SliverGrid(
+          ListenableBuilder(
+            listenable: Cart.instance,
+            builder: (context, grid) => SliverPadding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, _roomBelow(context)),
+              sliver: grid,
+            ),
+            child: SliverGrid(
               // Columns follow the width: tiles are at most 220 px wide, so a
-              // 360 px phone gets 2 columns and a laptop gets 4-6. The height
-              // is 250 px at the normal text size and grows by 16 px for each
-              // extra 1x of the phone's text scale (+8 px was the measured
-              // shortfall at 2x, doubled as margin). It fits a 2-line name and a
-              // long price; the 360 px fit tests in test/menu_page_test.dart
-              // check it at 2x.
+              // 360 px phone gets 2 columns and a laptop gets 4-6. All tiles
+              // are equally high: see [_MenuTile.heightFor].
               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 220,
-                mainAxisExtent:
-                    250 + 16 * (MediaQuery.textScalerOf(context).scale(1) - 1),
+                mainAxisExtent: _MenuTile.heightFor(context),
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
               ),
@@ -500,10 +537,6 @@ class _MenuMessage extends StatelessWidget {
     );
   }
 }
-
-/// Shows the last 4 chars of an order id — matches what the restaurant UI
-/// shows, so both sides can refer to orders by the same short identifier.
-String _shortId(String id) => id.substring(id.length - 4);
 
 /// A banner at the top of the menu listing this session's active orders.
 /// Rendered only when there's at least one; hidden otherwise.
@@ -546,7 +579,7 @@ class _MyOrdersBanner extends StatelessWidget {
                 child: Row(
                   children: [
                     Text(
-                      '#${_shortId(o.id)}',
+                      '#${shortOrderId(o.id)}',
                       style: TextStyle(color: scheme.onPrimaryContainer),
                     ),
                     const SizedBox(width: 12),
@@ -582,7 +615,7 @@ class _MyOrdersBanner extends StatelessWidget {
 /// One banner line. An old transfer order that is waiting for payment, or
 /// expired and still renewable, opens the payment page when tapped; a
 /// no-amount (`bank_transfer_static`) order waiting for payment opens
-/// [StaticQrPaymentPage]. A cash order is
+/// `StaticQrPaymentPage`. A cash order is
 /// never tappable, even in `awaiting_payment`, where it starts (it has no QR
 /// and nothing to pay online).
 class _BannerRow extends StatelessWidget {
@@ -609,9 +642,7 @@ class _BannerRow extends StatelessWidget {
     return InkWell(
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => opensStaticPayment
-              ? StaticQrPaymentPage(orderId: order.id)
-              : PaymentQrPage(orderId: order.id),
+          builder: (_) => paymentPageFor(order.id, order.paymentMethod),
         ),
       ),
       child: ConstrainedBox(
@@ -631,7 +662,51 @@ class _MenuTile extends StatelessWidget {
   final MenuState menu;
   const _MenuTile({required this.item, required this.menu});
 
-  /// A card with the picture, the name (two lines at most), the price and
+  /// The picture's height, the same in every tile (owner, 2027-01-01).
+  static const _picture = 96.0;
+
+  /// Tight on purpose: the lines and the 48 px price row bring their own air.
+  static const _textPadding = EdgeInsets.fromLTRB(12, 4, 6, 0);
+
+  /// The most lines of the translation under the name; the rest is cut.
+  static const _translationLines = 3;
+
+  /// The height of one line in [style] at the phone's text size.
+  static double _lineHeight(BuildContext context, TextStyle? style) {
+    final oneLine = TextPainter(
+      text: TextSpan(text: 'X', style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final height = oneLine.height;
+    oneLine.dispose();
+    return height;
+  }
+
+  /// The height of every tile: the picture, two lines of the name, the price
+  /// row and, in the other languages, three lines of translation. Shorter
+  /// texts leave room above the price. Measured at text x1.0 and x2.0: 202
+  /// and 248 px in Vietnamese, 258 and 360 px in the others.
+  static double heightFor(BuildContext context) {
+    final line = _lineHeight(context, Theme.of(context).textTheme.titleSmall);
+    final translation = AppLocalizations.of(context)!.localeName == 'vi'
+        ? 0.0
+        : _translationLines *
+              _lineHeight(context, TranslatedName.style(context));
+    final margin = CardTheme.of(context).margin ?? const EdgeInsets.all(4);
+    // The "+" needs 48 px to tap; a very large price is higher than that.
+    final priceRow = math.max(kMinInteractiveDimension, line);
+    return (margin.vertical +
+            _picture +
+            _textPadding.vertical +
+            2 * line +
+            translation +
+            priceRow)
+        .ceilToDouble();
+  }
+
+  /// A card with the picture, the Vietnamese name (two lines at most), in
+  /// other languages the translation under it, the price and
   /// the "+" button, which calls [_add] (null when sold out). A sold-out card
   /// is drawn at half opacity with the [_SoldOutLabel] on top, undimmed.
   @override
@@ -641,12 +716,18 @@ class _MenuTile extends StatelessWidget {
     return Stack(
       children: [
         Positioned.fill(child: Opacity(opacity: 0.5, child: card)),
-        const Positioned(
+        Positioned(
           left: 0,
           right: 0,
           top: 0,
-          height: 96,
-          child: Center(child: _SoldOutLabel()),
+          height: _picture,
+          // Shrinks instead of being cut off: long in some languages.
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10),
+            child: Center(
+              child: FittedBox(fit: BoxFit.scaleDown, child: _SoldOutLabel()),
+            ),
+          ),
         ),
       ],
     );
@@ -655,27 +736,35 @@ class _MenuTile extends StatelessWidget {
   /// The card itself: picture on top, then the name, then price and "+".
   Widget _card(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final l10n = AppLocalizations.of(context)!;
     // White rounded card with a soft shadow (from the customer theme's
     // cardTheme).
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _TileImage(item: item, height: 96),
+          SizedBox(
+            height: _picture,
+            child: _TileImage(item: item),
+          ),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 6, 4),
+              padding: _textPadding,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // The menu's own description isn't shown (owner decision TILE1).
                   Text(
                     item.name,
                     style: text.titleSmall,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  // The description isn't shown (owner decision TILE1); the
-                  // space pushes the price row to the bottom of the card.
+                  TranslatedName(
+                    item.nameFor(l10n.localeName),
+                    vietnamese: item.name,
+                    maxLines: _translationLines,
+                  ),
                   const Spacer(),
                   Row(
                     children: [
@@ -692,8 +781,7 @@ class _MenuTile extends StatelessWidget {
                         ),
                       ),
                       AddItemButton(
-                        tooltip: AppLocalizations.of(context)!
-                            .customerAddItem(item.name),
+                        tooltip: l10n.customerAddItem(item.name),
                         onPressed: item.available ? () => _add(context) : null,
                       ),
                     ],
@@ -736,11 +824,11 @@ class _MenuTile extends StatelessWidget {
       Cart.instance.add(drink);
     }
     if (!context.mounted) return;
+    final l10n = AppLocalizations.of(context)!;
     final added = [
       item.name,
-      for (final d in choice.drinks) d.name,
+      ...countedNames(choice.drinks.map((d) => d.name)),
     ].join(' + ');
-    final l10n = AppLocalizations.of(context)!;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -778,15 +866,14 @@ class _SoldOutLabel extends StatelessWidget {
   }
 }
 
-/// The item's picture from `/api/images/<name>`, cropped to fill a block
-/// of [height]. With no picture, while it loads, or when it fails (missing
+/// The item's picture from `/api/images/<name>`, cropped to fill the
+/// space it gets. With no picture, while it loads, or when it fails (missing
 /// file, offline), the placeholder shows instead, so the tile always looks
-/// complete and keeps the same size.
+/// complete.
 class _TileImage extends StatelessWidget {
-  const _TileImage({required this.item, required this.height});
+  const _TileImage({required this.item});
 
   final MenuItem item;
-  final double height;
 
   /// Tiles are at most 220 px wide (about 170 px on a phone); decoding at
   /// 480 px keeps photos sharp on phone screens up to 3x pixel density,
@@ -798,16 +885,14 @@ class _TileImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = OrderApiClient.imageUrlFor(item);
-    if (url == null) return _TileImagePlaceholder(height: height);
-    final placeholder = _TileImagePlaceholder(height: height);
-    return SizedBox(
-      height: height,
-      width: double.infinity,
+    const placeholder = _TileImagePlaceholder();
+    if (url == null) return placeholder;
+    return SizedBox.expand(
       child: Image.network(
         url,
         fit: BoxFit.cover,
         cacheWidth: _decodeWidth,
-        semanticLabel: item.name,
+        semanticLabel: item.nameFor(AppLocalizations.of(context)!.localeName),
         // The placeholder until the first frame is ready (a cached picture
         // arrives synchronously and shows at once), so a tile is never blank.
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
@@ -820,16 +905,13 @@ class _TileImage extends StatelessWidget {
 
 /// Coloured block with an icon, shown when there is no picture to show.
 class _TileImagePlaceholder extends StatelessWidget {
-  const _TileImagePlaceholder({required this.height});
+  const _TileImagePlaceholder();
 
-  final double height;
-
-  /// A block of [height] filled with a theme colour and a restaurant icon.
+  /// The whole space filled with a theme colour and a restaurant icon.
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: height,
+    return SizedBox.expand(
       child: ColoredBox(
         color: scheme.secondaryContainer,
         child: Icon(

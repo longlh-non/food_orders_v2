@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 
+import '../../shared/counted_names.dart';
 import '../../shared/l10n.dart';
 import '../../shared/localized_labels.dart';
 import '../../shared/models/order.dart';
@@ -38,10 +39,10 @@ List<OrderStatus> allowedTargets(Order order, {bool expired = false}) {
 /// The items of [order] in one line, for the payment-received popup:
 /// `2× Xôi thịt (+ Thêm chả, + Thêm trứng), 1× Trà đá`. Nothing is cut and
 /// accents stay (unlike the customer's transfer note, which banks limit).
-String orderItemsSummary(Order order) => [
+String orderItemsSummary(AppLocalizations l10n, Order order) => [
   for (final item in order.items)
     '${item.quantity}× ${item.name}'
-        '${item.toppings.isEmpty ? '' : ' (${[for (final t in item.toppings) '+ ${t.name}'].join(', ')})'}',
+        '${item.toppings.isEmpty ? '' : ' (${countedNames(item.toppings.map((t) => t.name), each: item.quantity > 1 ? l10n.toppingAmountEach : null).map((name) => '+ $name').join(', ')})'}',
 ].join(', ');
 
 /// Asks "did you receive the payment?" for the unpaid [order] (its items,
@@ -61,7 +62,7 @@ Future<OrderStatus?> confirmPaymentReceived(BuildContext context, Order order) {
       actionsOverflowButtonSpacing: 12,
       content: Text(
         l10n.orderPaymentReceivedQuestion(
-          orderItemsSummary(order),
+          orderItemsSummary(l10n, order),
           formatVnd(order.total),
           name.isEmpty ? l10n.orderCustomerNameMissing : name,
         ),

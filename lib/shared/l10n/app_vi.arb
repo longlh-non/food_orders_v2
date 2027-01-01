@@ -564,18 +564,6 @@
   "@customerAddButton": {
     "description": "Add dialog: confirm adding to the cart."
   },
-  "customerDishPrice": "{name}: {price}",
-  "@customerDishPrice": {
-    "description": "Add dialog: the dish and its price with the ticked toppings.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      },
-      "price": {
-        "type": "String"
-      }
-    }
-  },
   "customerPayNotFound": "Không tìm thấy đơn hàng.",
   "@customerPayNotFound": {
     "description": "Payment page: the order is not in the list."
@@ -1064,5 +1052,48 @@
   "orderSwitchStaticNotSetUp": "Chưa cài đặt mã QR chuyển khoản trên máy chủ",
   "@orderSwitchStaticNotSetUp": {
     "description": "Restaurant: snackbar when a cash order can't be switched to transfer because the server has no transfer QR picture (503)."
+  },
+  "customerUnpaidBlocksOrder": "Bạn có đơn đang chờ thanh toán. Bạn có thể đặt đơn mới sau khi quán xác nhận đã nhận tiền. Nếu bạn đã trả tiền hoặc muốn hủy đơn đó, hãy báo với quán.",
+  "@customerUnpaidBlocksOrder": {
+    "description": "Cart: why no new order can be sent while a bank transfer order is waiting for staff to confirm the money."
+  },
+  "customerUnpaidOpenPayment": "Mở trang thanh toán",
+  "@customerUnpaidOpenPayment": {
+    "description": "Cart: button under the unpaid order, opens its payment page."
+  },
+  "customerIncreaseAmount": "Tăng số lượng: {name}",
+  "@customerIncreaseAmount": {
+    "description": "Add-food dialog: tooltip and screen-reader label of a row's plus button.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "customerDecreaseAmount": "Giảm số lượng: {name}",
+  "@customerDecreaseAmount": {
+    "description": "Add-food dialog: tooltip and screen-reader label of a row's minus button.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "customerToppingLimit": "Tối đa {max} topping cho mỗi món",
+  "@customerToppingLimit": {
+    "description": "Add-food dialog: why no more toppings can be added; {max} is 10.",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "toppingAmountEach": "mỗi phần",
+  "@toppingAmountEach": {
+    "description": "After a repeated topping when there are several of the dish: \"Thêm chả x2 (mỗi phần)\", two on each dish. Shown in both apps."
+  },
+  "customerChangeDish": "Chỉnh sửa món ăn",
+  "@customerChangeDish": {
+    "description": "Cart and slide-up order panel: under a dish whose toppings can be changed; tapping opens the topping dialog."
   }
 }

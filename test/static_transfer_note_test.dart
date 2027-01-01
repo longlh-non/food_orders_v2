@@ -28,6 +28,22 @@ void main() {
     expect(plainText('Trà đá'), 'Tra da');
   });
 
+  test('repeated toppings are counted with a plain x', () {
+    expect(
+      staticTransferNote([
+        item(2, 'Xôi', toppings: ['Thêm chả', 'Thêm trứng', 'Thêm chả']),
+      ]),
+      '2 Xoi (Them cha x2, Them trung)',
+    );
+    final long = staticTransferNote([
+      item(1, 'Xôi thịt', toppings: List.filled(10, 'Thêm rau (giá, cải, …)')),
+      item(1, 'Trà đá'),
+    ]);
+    expect(long, startsWith('1 Xoi thit (Them rau (gia, cai, ) x10)'));
+    expect(long.length, lessThanOrEqualTo(maxTransferNoteLength));
+    expect(long, matches(RegExp(r'^[ -~]+$')));
+  });
+
   test('an empty topping list adds no brackets; several are joined', () {
     expect(staticTransferNote([item(1, 'Trà đá')]), '1 Tra da');
     expect(

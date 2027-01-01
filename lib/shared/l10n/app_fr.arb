@@ -110,7 +110,6 @@
   "customerBack": "Retour",
   "customerEditItem": "Modifier {name}",
   "customerAddButton": "Ajouter",
-  "customerDishPrice": "{name}: {price}",
   "customerPayNotFound": "Commande introuvable.",
   "customerPayChecking": "Vérification du paiement…",
   "customerPayCancelled": "Votre commande a été annulée.",
@@ -207,5 +206,12 @@
   "orderStatusChangeQuestion": "Voulez-vous vraiment changer le statut de la commande de « {from} » à « {to} » ?",
   "orderSwitchPaymentMethod": "Changer le mode de paiement",
   "orderSwitchMethodQuestion": "Voulez-vous changer le mode de paiement de « {current} » à « {other} » ?",
-  "orderSwitchStaticNotSetUp": "Le code QR de virement n’est pas configuré sur le serveur"
+  "orderSwitchStaticNotSetUp": "Le code QR de virement n’est pas configuré sur le serveur",
+  "customerUnpaidBlocksOrder": "Vous avez une commande en attente de paiement. Vous pourrez en passer une nouvelle dès que le restaurant aura confirmé la réception de l'argent. Si vous avez déjà payé ou souhaitez annuler cette commande, prévenez le restaurant.",
+  "customerUnpaidOpenPayment": "Ouvrir la page de paiement",
+  "customerIncreaseAmount": "Augmenter la quantité : {name}",
+  "customerDecreaseAmount": "Diminuer la quantité : {name}",
+  "customerToppingLimit": "{max} suppléments maximum par plat",
+  "toppingAmountEach": "par plat",
+  "customerChangeDish": "Modifier le plat"
 }

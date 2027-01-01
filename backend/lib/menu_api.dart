@@ -39,7 +39,10 @@ class MenuApi {
     // shows up on the next GET without restarting the backend.
     router.get('/menu', (Request req) {
       final rows = _db.select('$_selectItems ORDER BY rowid');
-      return _json([for (final row in rows) _itemJson(row)]);
+      final translations = _allNameTranslations();
+      return _json([
+        for (final row in rows) _itemJson(row, translations[row['name']]),
+      ]);
     });
 
     // POST /menu (staff only): add a menu item. Answers 201 with the new item
@@ -134,7 +137,7 @@ class MenuApi {
         _db.execute('COMMIT');
         return Response(
           201,
-          body: jsonEncode(_itemJson(row)),
+          body: jsonEncode(_itemJson(row, _nameTranslations(name))),
           headers: {
             'Content-Type': 'application/json',
             'Cache-Control': 'no-store',
@@ -200,18 +203,24 @@ class MenuApi {
       ]);
       if (_db.updatedRows == 0) return Response.notFound('Menu item not found');
       final row = _db.select('$_selectItems WHERE id = ?', [id]).first;
-      return _json(_itemJson(row));
+      return _json(_itemJson(row, _nameTranslations(row['name'] as String)));
     });
 
     // GET /toppings (public, read-only): 200 with every topping in insertion
-    // order, as `{id, name, price}`.
+    // order, as `{id, name, price, nameTranslations}`.
     router.get('/toppings', (Request req) {
       final rows = _db.select(
         'SELECT id, name, price FROM toppings ORDER BY rowid',
       );
+      final translations = _allNameTranslations();
       return _json([
         for (final row in rows)
-          {'id': row['id'], 'name': row['name'], 'price': row['price']},
+          {
+            'id': row['id'],
+            'name': row['name'],
+            'price': row['price'],
+            'nameTranslations': translations[row['name']] ?? const {},
+          },
       ]);
     });
 
@@ -219,6 +228,41 @@ class MenuApi {
         .addMiddleware(corsHeaders())
         .addHandler(router.call);
   }
+
+  /// Every usable translation, by Vietnamese name, then language code. One
+  /// query per list request; read each time, so an edit shows at once.
+  Map<String, Map<String, String>> _allNameTranslations() => _byName(
+    _db.select('SELECT name_vi, locale, text FROM menu_name_translations'),
+  );
+
+  /// The usable translations of one name; empty when there are none.
+  Map<String, String> _nameTranslations(String name) =>
+      _byName(
+        _db.select(
+          'SELECT name_vi, locale, text FROM menu_name_translations '
+          'WHERE name_vi = ?',
+          [name],
+        ),
+      )[name] ??
+      const {};
+}
+
+/// Groups rows of `menu_name_translations` by name. The table is edited by
+/// hand: an entry that is blank, longer than [maxMenuNameUnits] or has a
+/// control character is left out, so it can't break the menu.
+Map<String, Map<String, String>> _byName(ResultSet rows) {
+  final result = <String, Map<String, String>>{};
+  for (final row in rows) {
+    final text = row['text'];
+    if (text is! String ||
+        text.trim().isEmpty ||
+        text.length > maxMenuNameUnits ||
+        _hasControl(text)) {
+      continue;
+    }
+    (result[row['name_vi'] as String] ??= {})[row['locale'] as String] = text;
+  }
+  return result;
 }
 
 /// The columns of `menu_items` that `GET /menu` and the `PATCH` reply read.
@@ -226,8 +270,9 @@ const _selectItems =
     'SELECT id, name, description, price, category, allow_toppings, image, '
     'available FROM menu_items';
 
-/// One menu row in the `GET /menu` shape (also the `PATCH` reply).
-Map<String, Object?> _itemJson(Row row) => {
+/// One menu row in the `GET /menu` shape (also the `PATCH` and `POST` replies),
+/// with the [translations] of its name.
+Map<String, Object?> _itemJson(Row row, Map<String, String>? translations) => {
   'id': row['id'],
   'name': row['name'],
   'description': row['description'],
@@ -243,6 +288,8 @@ Map<String, Object?> _itemJson(Row row) => {
   },
   // false = sold out (the column is 0 or 1).
   'available': row['available'] == 1,
+  // `name` stays Vietnamese; the customer app picks a language from these.
+  'nameTranslations': translations ?? const {},
 };
 
 /// Highest menu price staff can set, in VND (MENU-EDIT3).

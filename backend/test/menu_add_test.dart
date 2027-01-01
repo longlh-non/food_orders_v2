@@ -81,6 +81,7 @@ void main() {
         'allowToppings': true,
         'image': 'xoi-la-cam.webp',
         'available': true,
+        'nameTranslations': <String, Object?>{},
       });
       expect(count(), before + 1);
     });
@@ -177,6 +178,9 @@ void main() {
       'JSON string': '"x"',
       'unknown key id': valid({'id': 'x'}),
       'unknown key available': valid({'available': false}),
+      'unknown key nameTranslations': valid({
+        'nameTranslations': {'en': 'x'},
+      }),
       'unknown key paymentDueAt': valid({'paymentDueAt': 'x'}),
       'missing name': {'price': 1, 'category': 'food'},
       'missing price': {'name': 'x', 'category': 'food'},

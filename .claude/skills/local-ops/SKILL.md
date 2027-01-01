@@ -235,6 +235,7 @@ sqlite3 backend/data/orders.db "UPDATE menu_items SET available = 0 WHERE id = '
 sqlite3 backend/data/orders.db "UPDATE menu_items SET available = 1 WHERE id = 'tra-da'"
 ```
 
+- **Translated names:** in other languages the customer app shows a translation under the Vietnamese name, from the table `menu_name_translations`. A renamed or new item has none until it is added: commands in `docs/runbook-local.md`, section 3c.
 - **Picture names:** lowercase letters, digits and `-` only, ending in `.jpg`, `.jpeg`, `.png` or `.webp`. An iPhone photo called `IMG_1234.JPG` must be renamed first, e.g. to `xoi-thit.jpg`. The table refuses names with `/`, spaces, capitals or `%`. A name that breaks the rule in another way (e.g. `.gif`) is returned as `null`, so no picture shows.
 - **Adding a picture:** copy the file into the images folder, then set the name. The folder is public: only public pictures go in it, never the data folder or a database backup (the route does not check content).
   - The folder is `backend/data/images/` by default (git-ignored, created when the backend starts). `IMAGES_DIR=/path` overrides it; a built binary must set it (like `ORDERS_DB`). The backend is built with `dart build cli`, not `dart compile exe`, which refuses the `sqlite3` build hook: see `docs/deploy.md`.

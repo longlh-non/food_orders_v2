@@ -110,7 +110,6 @@
   "customerBack": "뒤로",
   "customerEditItem": "{name} 수정",
   "customerAddButton": "추가",
-  "customerDishPrice": "{name}: {price}",
   "customerPayNotFound": "주문을 찾을 수 없습니다.",
   "customerPayChecking": "결제를 확인하는 중…",
   "customerPayCancelled": "주문이 취소되었습니다.",
@@ -207,5 +206,12 @@
   "orderStatusChangeQuestion": "주문 상태를 {from}에서 {to}(으)로 변경하시겠습니까?",
   "orderSwitchPaymentMethod": "결제 방법 변경",
   "orderSwitchMethodQuestion": "결제 방법을 {current}에서 {other}(으)로 변경하시겠습니까?",
-  "orderSwitchStaticNotSetUp": "서버에 이체용 QR 코드가 설정되어 있지 않습니다"
+  "orderSwitchStaticNotSetUp": "서버에 이체용 QR 코드가 설정되어 있지 않습니다",
+  "customerUnpaidBlocksOrder": "결제 대기 중인 주문이 있습니다. 매장에서 입금을 확인하면 새로 주문할 수 있습니다. 이미 결제했거나 그 주문을 취소하고 싶다면 매장에 알려 주세요.",
+  "customerUnpaidOpenPayment": "결제 페이지 열기",
+  "customerIncreaseAmount": "수량 늘리기: {name}",
+  "customerDecreaseAmount": "수량 줄이기: {name}",
+  "customerToppingLimit": "토핑은 메뉴당 최대 {max}개입니다",
+  "toppingAmountEach": "메뉴당",
+  "customerChangeDish": "메뉴 변경"
 }
