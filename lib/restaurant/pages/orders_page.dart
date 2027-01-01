@@ -135,10 +135,11 @@ const kTwoColumnMinWidth = 720.0;
 ///
 /// `waiting` holds the orders whose payment staff still have to confirm
 /// (`awaiting_payment` and not lapsed), newest placed first. `handled` holds
-/// everything else, by payment time ([Order.sortTime]), newest first; equal
-/// times go by status: preparing, paid, finished, cancelled. A lapsed order is
-/// shown as cancelled, so it is in `handled` and ranks as cancelled. The id
-/// decides last, so the order never changes between two rebuilds.
+/// everything else, grouped by status: preparing, paid, finished, cancelled.
+/// Inside a group the earliest payment ([Order.sortTime]) is on top: first
+/// come, first served. A lapsed order is shown as cancelled, so it is in
+/// `handled` and ranks as cancelled. The id decides last, so the order never
+/// changes between two rebuilds.
 ({List<Order> handled, List<Order> waiting}) splitOrders(
   List<Order> orders,
   DateTime now,
@@ -161,10 +162,10 @@ const kTwoColumnMinWidth = 720.0;
   // compareTo, not ==: a payment time is UTC and a placed time local, and
   // DateTime's == also compares that.
   handled.sort((a, b) {
-    final byTime = b.sortTime.compareTo(a.sortTime);
-    if (byTime != 0) return byTime;
     final byStatus = rank(a).compareTo(rank(b));
-    return byStatus != 0 ? byStatus : b.id.compareTo(a.id);
+    if (byStatus != 0) return byStatus;
+    final byTime = a.sortTime.compareTo(b.sortTime);
+    return byTime != 0 ? byTime : a.id.compareTo(b.id);
   });
   waiting.sort((a, b) {
     final byTime = b.placedAt.compareTo(a.placedAt);
