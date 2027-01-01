@@ -110,7 +110,6 @@
   "customerBack": "戻る",
   "customerEditItem": "{name}を編集",
   "customerAddButton": "追加",
-  "customerDishPrice": "{name}: {price}",
   "customerPayNotFound": "注文が見つかりません。",
   "customerPayChecking": "支払いを確認しています…",
   "customerPayCancelled": "ご注文はキャンセルされました。",
@@ -209,5 +208,10 @@
   "orderSwitchMethodQuestion": "支払い方法を「{current}」から「{other}」に変更しますか？",
   "orderSwitchStaticNotSetUp": "振込用QRコードがサーバーに設定されていません",
   "customerUnpaidBlocksOrder": "お支払い待ちの注文があります。お店が入金を確認すると、新しい注文ができます。すでにお支払い済みの場合や、その注文を取り消したい場合は、お店の人にお知らせください。",
-  "customerUnpaidOpenPayment": "支払いページを開く"
+  "customerUnpaidOpenPayment": "支払いページを開く",
+  "customerIncreaseAmount": "数量を増やす: {name}",
+  "customerDecreaseAmount": "数量を減らす: {name}",
+  "customerToppingLimit": "トッピングは1品につき{max}個までです",
+  "toppingAmountEach": "1品につき",
+  "customerChangeDish": "料理を変更"
 }

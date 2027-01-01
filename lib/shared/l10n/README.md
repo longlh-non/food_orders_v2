@@ -305,6 +305,20 @@ the cart) and `customerUnpaidOpenPayment` (its button).
 - `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
   **unverified**. No plural messages.
 
+## Amounts of toppings and drinks (add-food-dialog-amounts)
+
+5 keys were added to all 10 files: `customerChangeDish` (under a dish in the
+cart, instead of a pencil), `customerIncreaseAmount`,
+`customerDecreaseAmount` (the dialog's plus and minus), `customerToppingLimit`
+and `toppingAmountEach` ("mỗi phần", both apps). `customerDishPrice` was
+removed: the dialog shows no total any more.
+
+- `vi`: "Chỉnh sửa món ăn" is the owner's wording (accents added); the others
+  are agent drafts, awaiting owner acceptance.
+- `en`: drafted.
+- `zh`, `lo`, `es`, `fr`, `ru`, `de`, `ko`, `ja`: machine-quality drafts,
+  **unverified**. No plural messages.
+
 ## Where to record a review
 
 The per-language sign-off table is the "Language review log" in

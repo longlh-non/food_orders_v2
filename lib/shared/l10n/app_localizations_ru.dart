@@ -430,11 +430,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get customerAddButton => 'Добавить';
 
   @override
-  String customerDishPrice(String name, String price) {
-    return '$name: $price';
-  }
-
-  @override
   String get customerPayNotFound => 'Заказ не найден.';
 
   @override
@@ -789,4 +784,25 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get customerUnpaidOpenPayment => 'Открыть страницу оплаты';
+
+  @override
+  String customerIncreaseAmount(String name) {
+    return 'Увеличить количество: $name';
+  }
+
+  @override
+  String customerDecreaseAmount(String name) {
+    return 'Уменьшить количество: $name';
+  }
+
+  @override
+  String customerToppingLimit(int max) {
+    return 'Максимум добавок на блюдо: $max';
+  }
+
+  @override
+  String get toppingAmountEach => 'на порцию';
+
+  @override
+  String get customerChangeDish => 'Изменить блюдо';
 }

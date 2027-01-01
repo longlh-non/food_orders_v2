@@ -7,45 +7,45 @@ import '../../shared/models/topping.dart';
 /// One line in the cart: a dish plus the toppings chosen for it.
 ///
 /// Two lines are the same line when they have the same dish and the same
-/// **set** of toppings, whatever order the toppings were picked in. So
+/// toppings in the same amounts, whatever order they were picked in. So
 /// "Xôi thịt + chả" added twice is one line with quantity 2, while plain
 /// "Xôi thịt" is a separate line.
 class CartLine {
-  /// Makes a line for [item] with [toppings]. A topping listed twice is kept
-  /// once, and the stored list can't be changed afterwards, so a line's
+  /// Makes a line for [item] with [toppings]; a topping listed twice means
+  /// two of it. The stored list can't be changed afterwards, so a line's
   /// identity can't shift while it is a key in the cart's map.
   CartLine(this.item, [List<Topping> toppings = const []])
-    : toppings = List.unmodifiable(_uniqueById(toppings));
+    : toppings = List.unmodifiable(toppings);
 
   final MenuItem item;
 
-  /// In the order they were picked, each topping at most once.
+  /// In the order they were picked; an amount is a repeat (chả, chả).
   final List<Topping> toppings;
 
   /// The price of one unit: the dish plus its toppings.
   double get unitPrice =>
       toppings.fold(item.price, (sum, topping) => sum + topping.price);
 
-  Set<String> get _toppingIds => {for (final t in toppings) t.id};
+  /// How many of each topping, by id.
+  Map<String, int> get _amounts {
+    final amounts = <String, int>{};
+    for (final t in toppings) {
+      amounts[t.id] = (amounts[t.id] ?? 0) + 1;
+    }
+    return amounts;
+  }
 
   @override
   bool operator ==(Object other) =>
       other is CartLine &&
       other.item.id == item.id &&
-      setEquals(other._toppingIds, _toppingIds);
+      mapEquals(other._amounts, _amounts);
 
   @override
-  int get hashCode =>
-      Object.hash(item.id, Object.hashAllUnordered(_toppingIds));
-
-  /// Drops repeated toppings (same id), keeping the first and the order.
-  static List<Topping> _uniqueById(List<Topping> toppings) {
-    final seen = <String>{};
-    return [
-      for (final t in toppings)
-        if (seen.add(t.id)) t,
-    ];
-  }
+  int get hashCode => Object.hash(
+    item.id,
+    Object.hashAllUnordered([for (final t in toppings) t.id]),
+  );
 }
 
 /// Session-local shopping cart for the customer app.
@@ -85,7 +85,7 @@ class Cart extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Gives [line] (all its units) a new set of [toppings], keeping its place.
+  /// Gives [line] (all its units) new [toppings], keeping its place.
   /// If another line already has that dish and those toppings, the two merge
   /// where the first of them is. Does nothing if [line] is no longer there.
   void changeToppings(CartLine line, List<Topping> toppings) {

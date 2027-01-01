@@ -429,11 +429,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get customerAddButton => 'Ajouter';
 
   @override
-  String customerDishPrice(String name, String price) {
-    return '$name: $price';
-  }
-
-  @override
   String get customerPayNotFound => 'Commande introuvable.';
 
   @override
@@ -795,4 +790,25 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get customerUnpaidOpenPayment => 'Ouvrir la page de paiement';
+
+  @override
+  String customerIncreaseAmount(String name) {
+    return 'Augmenter la quantité : $name';
+  }
+
+  @override
+  String customerDecreaseAmount(String name) {
+    return 'Diminuer la quantité : $name';
+  }
+
+  @override
+  String customerToppingLimit(int max) {
+    return '$max suppléments maximum par plat';
+  }
+
+  @override
+  String get toppingAmountEach => 'par plat';
+
+  @override
+  String get customerChangeDish => 'Modifier le plat';
 }

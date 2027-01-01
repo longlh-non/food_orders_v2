@@ -110,7 +110,6 @@
   "customerBack": "Back",
   "customerEditItem": "Edit {name}",
   "customerAddButton": "Add",
-  "customerDishPrice": "{name}: {price}",
   "customerPayNotFound": "Order not found.",
   "customerPayChecking": "Checking payment…",
   "customerPayCancelled": "Your order was cancelled.",
@@ -209,5 +208,10 @@
   "orderSwitchMethodQuestion": "Do you want to change the payment method from {current} to {other}?",
   "orderSwitchStaticNotSetUp": "The transfer QR code is not set up on the server",
   "customerUnpaidBlocksOrder": "You have an order waiting for payment. You can place a new order once the shop confirms it has received the money. If you have already paid or want to cancel that order, please tell the shop.",
-  "customerUnpaidOpenPayment": "Open payment page"
+  "customerUnpaidOpenPayment": "Open payment page",
+  "customerIncreaseAmount": "Increase amount: {name}",
+  "customerDecreaseAmount": "Decrease amount: {name}",
+  "customerToppingLimit": "At most {max} toppings per dish",
+  "toppingAmountEach": "each",
+  "customerChangeDish": "Edit dish"
 }

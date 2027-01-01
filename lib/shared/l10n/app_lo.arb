@@ -110,7 +110,6 @@
   "customerBack": "ກັບຄືນ",
   "customerEditItem": "ແກ້ໄຂ {name}",
   "customerAddButton": "ເພີ່ມ",
-  "customerDishPrice": "{name}: {price}",
   "customerPayNotFound": "ບໍ່ພົບຄຳສັ່ງຊື້.",
   "customerPayChecking": "ກຳລັງກວດສອບການຊຳລະ…",
   "customerPayCancelled": "ຄຳສັ່ງຊື້ຂອງທ່ານຖືກຍົກເລີກແລ້ວ.",
@@ -209,5 +208,10 @@
   "orderSwitchMethodQuestion": "ທ່ານຕ້ອງການປ່ຽນວິທີຊຳລະເງິນຈາກ {current} ເປັນ {other} ບໍ?",
   "orderSwitchStaticNotSetUp": "ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ QR ໂອນເງິນໃນເຊີບເວີ",
   "customerUnpaidBlocksOrder": "ທ່ານມີອໍເດີທີ່ກຳລັງລໍຖ້າການຊຳລະເງິນ. ທ່ານສາມາດສັ່ງໃໝ່ໄດ້ຫຼັງຈາກຮ້ານຢືນຢັນວ່າໄດ້ຮັບເງິນແລ້ວ. ຖ້າທ່ານຈ່າຍແລ້ວ ຫຼື ຕ້ອງການຍົກເລີກອໍເດີນັ້ນ, ກະລຸນາແຈ້ງຮ້ານ.",
-  "customerUnpaidOpenPayment": "ເປີດໜ້າຊຳລະເງິນ"
+  "customerUnpaidOpenPayment": "ເປີດໜ້າຊຳລະເງິນ",
+  "customerIncreaseAmount": "ເພີ່ມຈຳນວນ: {name}",
+  "customerDecreaseAmount": "ຫຼຸດຈຳນວນ: {name}",
+  "customerToppingLimit": "ທັອບປິ້ງສູງສຸດ {max} ຢ່າງຕໍ່ຈານ",
+  "toppingAmountEach": "ຕໍ່ຈານ",
+  "customerChangeDish": "ປ່ຽນແປງອາຫານ"
 }

@@ -147,6 +147,16 @@ void main() {
       await tester.pump();
       expect(find.text('Tổng cộng: 57.000 VNĐ'), findsOneWidget);
 
+      Cart.instance.clear();
+      for (var i = 0; i < 2; i++) {
+        Cart.instance.add(
+          item('xoi'),
+          toppings: [menu.toppings.first, menu.toppings.first],
+        );
+      }
+      await tester.pump();
+      expect(find.text('2× Xôi thịt (Thêm chả x2 (mỗi phần))'), findsOneWidget);
+
       Cart.instance.clear(); // what a placed order does
       await tester.pump();
       expect(bar, findsNothing);
@@ -231,6 +241,31 @@ void main() {
   });
 
   group('panel', () {
+    testWidgets('"Chỉnh sửa món ăn" instead of a pencil, only on a dish that '
+        'takes toppings; it opens the dialog', (tester) async {
+      addXoi();
+      Cart.instance.add(item('tra'));
+      await openMenu(tester);
+      await openPanel(tester);
+      expect(inPanel(find.byIcon(Icons.edit)), findsNothing);
+      final change = inPanel(find.text('Chỉnh sửa món ăn'));
+      expect(change, findsOneWidget);
+      expect(
+        find.ancestor(of: change, matching: find.byType(Card)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.ancestor(of: change, matching: find.byType(Card)),
+          matching: find.text('Xôi thịt'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(change);
+      await tester.pumpAndSettle();
+      expect(find.text('Sửa Xôi thịt'), findsOneWidget);
+    });
+
     testWidgets('plus, minus and toppings change the order; every way of '
         'closing keeps it and the chosen tab', (tester) async {
       addXoi();
@@ -246,7 +281,7 @@ void main() {
 
       await tester.tap(inPanel(find.byType(ListTile)));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Thêm thịt'));
+      await tester.tap(find.byTooltip('Tăng số lượng: Thêm thịt'));
       await tester.pump();
       await tester.tap(
         find.descendant(

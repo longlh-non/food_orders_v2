@@ -401,11 +401,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get customerAddButton => '添加';
 
   @override
-  String customerDishPrice(String name, String price) {
-    return '$name: $price';
-  }
-
-  @override
   String get customerPayNotFound => '找不到订单。';
 
   @override
@@ -737,4 +732,25 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get customerUnpaidOpenPayment => '打开付款页面';
+
+  @override
+  String customerIncreaseAmount(String name) {
+    return '增加数量：$name';
+  }
+
+  @override
+  String customerDecreaseAmount(String name) {
+    return '减少数量：$name';
+  }
+
+  @override
+  String customerToppingLimit(int max) {
+    return '每份最多 $max 份加料';
+  }
+
+  @override
+  String get toppingAmountEach => '每份';
+
+  @override
+  String get customerChangeDish => '更改菜品';
 }

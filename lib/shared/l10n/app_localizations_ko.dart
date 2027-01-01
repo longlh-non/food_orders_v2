@@ -401,11 +401,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get customerAddButton => '추가';
 
   @override
-  String customerDishPrice(String name, String price) {
-    return '$name: $price';
-  }
-
-  @override
   String get customerPayNotFound => '주문을 찾을 수 없습니다.';
 
   @override
@@ -743,4 +738,25 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get customerUnpaidOpenPayment => '결제 페이지 열기';
+
+  @override
+  String customerIncreaseAmount(String name) {
+    return '수량 늘리기: $name';
+  }
+
+  @override
+  String customerDecreaseAmount(String name) {
+    return '수량 줄이기: $name';
+  }
+
+  @override
+  String customerToppingLimit(int max) {
+    return '토핑은 메뉴당 최대 $max개입니다';
+  }
+
+  @override
+  String get toppingAmountEach => '메뉴당';
+
+  @override
+  String get customerChangeDish => '메뉴 변경';
 }

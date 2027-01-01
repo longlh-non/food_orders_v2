@@ -110,7 +110,6 @@
   "customerBack": "Назад",
   "customerEditItem": "Изменить: {name}",
   "customerAddButton": "Добавить",
-  "customerDishPrice": "{name}: {price}",
   "customerPayNotFound": "Заказ не найден.",
   "customerPayChecking": "Проверяем оплату…",
   "customerPayCancelled": "Ваш заказ отменён.",
@@ -209,5 +208,10 @@
   "orderSwitchMethodQuestion": "Изменить способ оплаты с «{current}» на «{other}»?",
   "orderSwitchStaticNotSetUp": "QR-код для перевода не настроен на сервере",
   "customerUnpaidBlocksOrder": "У вас есть заказ, ожидающий оплаты. Новый заказ можно оформить после того, как заведение подтвердит получение денег. Если вы уже оплатили или хотите отменить тот заказ, сообщите сотрудникам.",
-  "customerUnpaidOpenPayment": "Открыть страницу оплаты"
+  "customerUnpaidOpenPayment": "Открыть страницу оплаты",
+  "customerIncreaseAmount": "Увеличить количество: {name}",
+  "customerDecreaseAmount": "Уменьшить количество: {name}",
+  "customerToppingLimit": "Максимум добавок на блюдо: {max}",
+  "toppingAmountEach": "на порцию",
+  "customerChangeDish": "Изменить блюдо"
 }

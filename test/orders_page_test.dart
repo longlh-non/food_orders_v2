@@ -87,6 +87,23 @@ void main() {
     price: 4000,
   );
 
+  testWidgets('an amount of a topping shows as x2, "each" for several dishes', (
+    tester,
+  ) async {
+    OrderItem two(int quantity) => OrderItem(
+      menuItemId: 'xoi-thit',
+      name: 'Xôi thịt',
+      quantity: quantity,
+      price: 25000,
+      toppings: [withToppings.toppings.first, withToppings.toppings.first],
+    );
+    await pumpOrders(tester, [
+      orderWith([two(1), two(2)]),
+    ]);
+    expect(find.text('+ Thêm chả x2'), findsOneWidget);
+    expect(find.text('+ Thêm chả x2 (mỗi phần)'), findsOneWidget);
+  });
+
   testWidgets('shows toppings under the item that has them, only there', (
     tester,
   ) async {

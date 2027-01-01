@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../shared/api/order_api_client.dart';
+import '../../shared/counted_names.dart';
 import '../../shared/l10n.dart';
 import '../../shared/models/menu_item.dart';
 import '../../shared/models/order.dart';
@@ -770,7 +771,7 @@ class _MenuTile extends StatelessWidget {
     if (!context.mounted) return;
     final added = [
       item.name,
-      for (final d in choice.drinks) d.name,
+      ...countedNames(choice.drinks.map((d) => d.name)),
     ].join(' + ');
     final l10n = AppLocalizations.of(context)!;
     ScaffoldMessenger.of(context)

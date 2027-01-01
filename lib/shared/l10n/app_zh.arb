@@ -110,7 +110,6 @@
   "customerBack": "返回",
   "customerEditItem": "修改{name}",
   "customerAddButton": "添加",
-  "customerDishPrice": "{name}: {price}",
   "customerPayNotFound": "找不到订单。",
   "customerPayChecking": "正在确认付款…",
   "customerPayCancelled": "你的订单已被取消。",
@@ -209,5 +208,10 @@
   "orderSwitchMethodQuestion": "要将付款方式从“{current}”改为“{other}”吗？",
   "orderSwitchStaticNotSetUp": "服务器上尚未设置转账二维码",
   "customerUnpaidBlocksOrder": "您有一笔订单正在等待付款。店家确认收到款项后，您就可以下新订单。如果您已经付款或想取消该订单，请告知店家。",
-  "customerUnpaidOpenPayment": "打开付款页面"
+  "customerUnpaidOpenPayment": "打开付款页面",
+  "customerIncreaseAmount": "增加数量：{name}",
+  "customerDecreaseAmount": "减少数量：{name}",
+  "customerToppingLimit": "每份最多 {max} 份加料",
+  "toppingAmountEach": "每份",
+  "customerChangeDish": "更改菜品"
 }

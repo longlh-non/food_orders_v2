@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 
+import '../../shared/counted_names.dart';
 import '../../shared/l10n.dart';
 import '../../shared/money.dart';
 import '../pages/cart_page.dart';
@@ -23,13 +24,13 @@ class OrderSummaryBar extends StatelessWidget {
   final MenuState menu;
 
   /// For example "2× Xôi thịt (Thêm chả), 1× Trà đá".
-  static String _dishes() => [
+  static String _dishes(AppLocalizations l10n) => [
     for (final MapEntry(key: line, value: quantity)
         in Cart.instance.lines.entries)
       [
         '$quantity× ${line.item.name}',
         if (line.toppings.isNotEmpty)
-          '(${line.toppings.map((t) => t.name).join(', ')})',
+          '(${countedNames(line.toppings.map((t) => t.name), each: quantity > 1 ? l10n.toppingAmountEach : null).join(', ')})',
       ].join(' '),
   ].join(', ');
 
@@ -78,7 +79,7 @@ class OrderSummaryBar extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            _dishes(),
+                            _dishes(l10n),
                             style: text.bodyMedium,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,

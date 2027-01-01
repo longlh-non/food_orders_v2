@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use (material_ui migration: follow-up, needs owner approval for the new package)
 import 'package:flutter/material.dart';
 
+import '../../shared/counted_names.dart';
 import '../../shared/l10n.dart';
 import '../../shared/models/order.dart';
 import '../../shared/money.dart';
@@ -183,9 +184,10 @@ class _CheckoutConfirmPageState extends State<CheckoutConfirmPage> {
                         children: [
                           if (line.toppings.isNotEmpty)
                             Text(
-                              line.toppings
-                                  .map((t) => '+ ${t.name}')
-                                  .join('   '),
+                              countedNames(
+                                line.toppings.map((t) => t.name),
+                                each: qty > 1 ? l10n.toppingAmountEach : null,
+                              ).map((name) => '+ $name').join('   '),
                             ),
                           Text(
                             l10n.customerPricePerItem(

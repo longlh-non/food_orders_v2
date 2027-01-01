@@ -774,12 +774,6 @@ abstract class AppLocalizations {
   /// **'Thêm'**
   String get customerAddButton;
 
-  /// Add dialog: the dish and its price with the ticked toppings.
-  ///
-  /// In vi, this message translates to:
-  /// **'{name}: {price}'**
-  String customerDishPrice(String name, String price);
-
   /// Payment page: the order is not in the list.
   ///
   /// In vi, this message translates to:
@@ -1377,6 +1371,36 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Mở trang thanh toán'**
   String get customerUnpaidOpenPayment;
+
+  /// Add-food dialog: tooltip and screen-reader label of a row's plus button.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tăng số lượng: {name}'**
+  String customerIncreaseAmount(String name);
+
+  /// Add-food dialog: tooltip and screen-reader label of a row's minus button.
+  ///
+  /// In vi, this message translates to:
+  /// **'Giảm số lượng: {name}'**
+  String customerDecreaseAmount(String name);
+
+  /// Add-food dialog: why no more toppings can be added; {max} is 10.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tối đa {max} topping cho mỗi món'**
+  String customerToppingLimit(int max);
+
+  /// After a repeated topping when there are several of the dish: "Thêm chả x2 (mỗi phần)", two on each dish. Shown in both apps.
+  ///
+  /// In vi, this message translates to:
+  /// **'mỗi phần'**
+  String get toppingAmountEach;
+
+  /// Cart and slide-up order panel: under a dish whose toppings can be changed; tapping opens the topping dialog.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chỉnh sửa món ăn'**
+  String get customerChangeDish;
 }
 
 class _AppLocalizationsDelegate

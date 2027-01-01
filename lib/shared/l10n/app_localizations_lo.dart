@@ -406,11 +406,6 @@ class AppLocalizationsLo extends AppLocalizations {
   String get customerAddButton => 'ເພີ່ມ';
 
   @override
-  String customerDishPrice(String name, String price) {
-    return '$name: $price';
-  }
-
-  @override
   String get customerPayNotFound => 'ບໍ່ພົບຄຳສັ່ງຊື້.';
 
   @override
@@ -760,4 +755,25 @@ class AppLocalizationsLo extends AppLocalizations {
 
   @override
   String get customerUnpaidOpenPayment => 'ເປີດໜ້າຊຳລະເງິນ';
+
+  @override
+  String customerIncreaseAmount(String name) {
+    return 'ເພີ່ມຈຳນວນ: $name';
+  }
+
+  @override
+  String customerDecreaseAmount(String name) {
+    return 'ຫຼຸດຈຳນວນ: $name';
+  }
+
+  @override
+  String customerToppingLimit(int max) {
+    return 'ທັອບປິ້ງສູງສຸດ $max ຢ່າງຕໍ່ຈານ';
+  }
+
+  @override
+  String get toppingAmountEach => 'ຕໍ່ຈານ';
+
+  @override
+  String get customerChangeDish => 'ປ່ຽນແປງອາຫານ';
 }
