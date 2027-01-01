@@ -664,8 +664,9 @@ class _MenuTile extends StatelessWidget {
 
   /// The picture's height, the same in every tile (owner, 2027-01-01).
   static const _picture = 96.0;
-  static const _textPadding = EdgeInsets.fromLTRB(12, 10, 6, 4);
-  static const _nameToPrice = 4.0;
+
+  /// Tight on purpose: the lines and the 48 px price row bring their own air.
+  static const _textPadding = EdgeInsets.fromLTRB(12, 4, 6, 0);
 
   /// The most lines of the translation under the name; the rest is cut.
   static const _translationLines = 3;
@@ -684,8 +685,8 @@ class _MenuTile extends StatelessWidget {
 
   /// The height of every tile: the picture, two lines of the name, the price
   /// row and, in the other languages, three lines of translation. Shorter
-  /// texts leave room above the price. Measured at text x1.0 and x2.0: 216
-  /// and 262 px in Vietnamese, 272 and 374 px in the others.
+  /// texts leave room above the price. Measured at text x1.0 and x2.0: 202
+  /// and 248 px in Vietnamese, 258 and 360 px in the others.
   static double heightFor(BuildContext context) {
     final line = _lineHeight(context, Theme.of(context).textTheme.titleSmall);
     final translation = AppLocalizations.of(context)!.localeName == 'vi'
@@ -700,7 +701,6 @@ class _MenuTile extends StatelessWidget {
             _textPadding.vertical +
             2 * line +
             translation +
-            _nameToPrice +
             priceRow)
         .ceilToDouble();
   }
@@ -766,7 +766,6 @@ class _MenuTile extends StatelessWidget {
                     maxLines: _translationLines,
                   ),
                   const Spacer(),
-                  const SizedBox(height: _nameToPrice),
                   Row(
                     children: [
                       Expanded(

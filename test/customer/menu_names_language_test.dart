@@ -231,7 +231,7 @@ void main() {
 
     testWidgets('the Vietnamese menu keeps its tile height', (tester) async {
       await loadMenu();
-      for (final (scale, height) in [(1.0, 216.0), (2.0, 262.0)]) {
+      for (final (scale, height) in [(1.0, 202.0), (2.0, 248.0)]) {
         await show(tester, MenuPage(state: menu), 'vi', scale: scale);
         // Includes the card's margin.
         final box = tester.getSize(tile('Xôi thịt')).height;
@@ -254,10 +254,10 @@ void main() {
         ];
         await loadMenu();
         for (final (language, scale, height) in [
-          ('vi', 1.0, 216.0),
-          ('vi', 2.0, 262.0),
-          ('en', 1.0, 272.0),
-          ('en', 2.0, 374.0),
+          ('vi', 1.0, 202.0),
+          ('vi', 2.0, 248.0),
+          ('en', 1.0, 258.0),
+          ('en', 2.0, 360.0),
         ]) {
           await show(
             tester,
@@ -340,8 +340,8 @@ void main() {
             final l10n = AppLocalizations.of(tester.element(long))!;
             final label = tester.getRect(find.text(l10n.customerSoldOut));
             final card = tester.getRect(tile('$name $name'));
-            // The text starts 10 px below the picture.
-            expect(label.bottom, lessThan(tester.getRect(long).top - 10));
+            // The text starts 4 px below the picture.
+            expect(label.bottom, lessThan(tester.getRect(long).top - 4));
             expect(label.top, greaterThan(card.top));
             // Both styles set their line height, which the tile's height is
             // measured from. Fallback fonts still need a look on a phone.
