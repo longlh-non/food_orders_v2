@@ -38,7 +38,7 @@ A wrong word can hide pork, egg or beef from someone with an allergy or a religi
 | Nâu (Cà phê sữa) | Condensed milk | Vietnamese coffee with condensed milk |
 | Bò húc | Yes, Red Bull | Red Bull |
 
-**Not answered:** whether the soup powder of "Mì tôm" contains shrimp. The names don't say; staff should be able to tell a customer who asks.
+**Shrimp:** "Mì tôm" has no shrimp in it (owner, 2027-01-01), so no translation mentions it.
 
 **For a fluent reader**, the words the agent is least sure of:
 
